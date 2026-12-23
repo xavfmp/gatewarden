@@ -60,3 +60,15 @@ est arrêté.
 Pour tenir le design : faire évoluer le bouncer (contribution amont ou fork), ou
 retirer l'option. La panne doit dans tous les cas être détectée par Gatewarden
 lui-même pour afficher l'avertissement prévu.
+
+## Rechargement à chaud et streams (tâche 6)
+
+Validé : une réponse en cours se termine, une configuration invalide est refusée sans
+effet, relais TCP avec caddy-l4.
+
+**Écart à l'anti-objectif « un changement ne coupe pas les connexions » :** au
+rechargement, les WebSocket sont coupées immédiatement par défaut, et à l'expiration de
+`stream_close_delay` s'il est posé (mesuré : 30 s pour 30s). Elles ne sont jamais
+conservées indéfiniment. Gatewarden devra poser un délai long et le dire à
+l'utilisateur, ou regrouper les changements. Non testé : le sort des flux TCP
+layer4 pendant un rechargement.
