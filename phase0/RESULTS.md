@@ -20,3 +20,10 @@ version de Coraza ou du bouncer, ce type de conflit peut revenir.
 Liste complète : `licences.csv` (go-licenses 1.6.0). Apache-2.0, MIT, BSD-2/3, ISC et
 une CC0-1.0 (`zeebo/blake3`) : rien d'incompatible avec l'AGPL-3.0. L'outil ne relève
 qu'une licence principale par bibliothèque.
+
+## Protocoles, certificats (tâches 2 et 3)
+
+- HTTP/2, HTTP/3, ML-KEM (X25519MLKEM768, en HTTP/2 et 3), refus de TLS 1.1 : validés.
+- ACME HTTP-01 contre Pebble : validé. DNS-01 : seule la présence du module Cloudflare
+  est vérifiée (pas d'identifiants).
+- OCSP stapling d'un certificat chargé depuis un fichier : validé avec une autorité locale.

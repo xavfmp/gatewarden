@@ -8,16 +8,34 @@ services:
     command: ["caddy", "run", "--config", "/etc/caddy/bootstrap.json"]
     volumes:
       - ./bootstrap.json:/etc/caddy/bootstrap.json:ro
+      - ./certs:/certs:ro
     ports:
       # Uniquement le proxy, en local. L'API d'administration (2019) n'est jamais publiée.
       - "127.0.0.1:8443:443/tcp"
       - "127.0.0.1:8443:443/udp"
     networks:
       bench:
-        aliases: [site.test, protected.test]
+        aliases: [site.test, protected.test, acme.test, ocsp.test]
 
   upstream:
     build: ./upstream
+    networks: [bench]
+
+  # Serveur ACME de test : il valide les domaines sur le port 80 de Caddy.
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:2.10.3
+    command: ["-config", "/cfg/pebble-config.json"]
+    environment:
+      PEBBLE_VA_NOSLEEP: "1"
+    volumes:
+      - ./pebble-config.json:/cfg/pebble-config.json:ro
+    networks: [bench]
+
+  # Autorité locale et répondeur OCSP ; écrit les certificats dans ./certs.
+  ocsp:
+    build: ./ocsp
+    volumes:
+      - ./certs:/certs
     networks: [bench]
 
   tests:
@@ -27,7 +45,8 @@ services:
     volumes:
       - ./tests:/src
       - gomod:/go/pkg/mod
-    depends_on: [caddy, upstream]
+      - ./certs:/certs:ro
+    depends_on: [caddy, upstream, pebble, ocsp]
     networks:
       bench:
         # Adresse fixe : les tests CrowdSec la bannissent.

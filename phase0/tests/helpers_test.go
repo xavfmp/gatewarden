@@ -107,13 +107,16 @@ func internalRoots(t *testing.T) *x509.CertPool {
 }
 
 // newClient renvoie un client HTTPS qui fait confiance à l'autorité interne.
-// h3 choisit HTTP/3 (QUIC) ; sinon HTTP/2. tlsCfg peut être nil.
+// h3 choisit HTTP/3 (QUIC) ; sinon HTTP/2. tlsCfg peut être nil ; s'il porte déjà
+// des racines (RootCAs), elles sont conservées.
 func newClient(t *testing.T, h3 bool, tlsCfg *tls.Config) *http.Client {
 	t.Helper()
 	if tlsCfg == nil {
 		tlsCfg = &tls.Config{}
 	}
-	tlsCfg.RootCAs = internalRoots(t)
+	if tlsCfg.RootCAs == nil {
+		tlsCfg.RootCAs = internalRoots(t)
+	}
 	if h3 {
 		tr := &http3.Transport{TLSClientConfig: tlsCfg}
 		t.Cleanup(func() { tr.Close() })
