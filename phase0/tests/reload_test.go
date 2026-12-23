@@ -59,11 +59,19 @@ func TestReloadKeepsWebSocket(t *testing.T) {
 	echo(t, ws, "après")
 }
 
-// TestReloadWebSocketLifetime n'exige rien : il mesure combien de temps une
-// WebSocket survit à un rechargement, avec et sans stream_close_delay.
+// TestReloadWebSocketLifetime : après un rechargement, une WebSocket est coupée
+// tout de suite sans stream_close_delay, et au bout du délai avec. Elle n'est pas
+// conservée au-delà.
 func TestReloadWebSocketLifetime(t *testing.T) {
-	for _, delay := range []string{"", "30s"} {
-		mustLoad(t, baseConfig([]any{delayedRoute(delay)}))
+	cases := []struct {
+		delay    string
+		min, max time.Duration
+	}{
+		{"", 0, 5 * time.Second},
+		{"30s", 29 * time.Second, 40 * time.Second},
+	}
+	for _, c := range cases {
+		mustLoad(t, baseConfig([]any{delayedRoute(c.delay)}))
 		getEventually(t, newClient(t, false, nil), "https://site.test/")
 		ws := openWebSocket(t)
 		echo(t, ws, "avant")
@@ -73,12 +81,16 @@ func TestReloadWebSocketLifetime(t *testing.T) {
 			close(closed)
 		}()
 		start := time.Now()
-		mustLoad(t, changedConfig(delayedRoute(delay)))
+		mustLoad(t, changedConfig(delayedRoute(c.delay)))
 		select {
 		case <-closed:
-			t.Logf("stream_close_delay=%q : coupée %v après le rechargement", delay, time.Since(start).Round(100*time.Millisecond))
-		case <-time.After(40 * time.Second):
-			t.Logf("stream_close_delay=%q : toujours ouverte après 40 s", delay)
+			lived := time.Since(start)
+			t.Logf("stream_close_delay=%q : coupée %v après le rechargement", c.delay, lived.Round(100*time.Millisecond))
+			if lived < c.min || lived > c.max {
+				t.Errorf("stream_close_delay=%q : durée %v hors de [%v, %v]", c.delay, lived, c.min, c.max)
+			}
+		case <-time.After(c.max):
+			t.Errorf("stream_close_delay=%q : toujours ouverte après %v", c.delay, c.max)
 		}
 	}
 }

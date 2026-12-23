@@ -24,9 +24,10 @@ until docker compose exec -T crowdsec cscli lapi status >/dev/null 2>&1; do
 done
 
 # run_tests <passe CrowdSec> <motif>
+# --no-deps : sinon Compose relance les services arrêtés, dont CrowdSec.
 # Les fichiers écrits par go mod tidy sont rendus à l'utilisateur, pas à root.
 run_tests() {
-  docker compose run --rm -e OWNER="$(id -u):$(id -g)" -e CROWDSEC_PHASE="$1" tests \
+  docker compose run --rm --no-deps -e OWNER="$(id -u):$(id -g)" -e CROWDSEC_PHASE="$1" tests \
     sh -c 'go mod tidy && chown "$OWNER" go.mod go.sum && go test ./... -count=1 -v -run "$1"' sh "$2"
 }
 # selected <nom> : le motif demandé inclut-il ce test ?
@@ -38,7 +39,7 @@ if selected TestCrowdSecBanned; then
   run_tests banned TestCrowdSecBanned
   docker compose exec -T crowdsec cscli decisions delete --ip 172.30.0.10
 fi
-if selected TestCrowdSecDownFailOpen || selected TestCrowdSecDownLiveModeFailsClosed; then
+if selected TestCrowdSecDownFailOpen || selected TestCrowdSecDownLiveModeFailsOpen; then
   docker compose stop crowdsec
   # Redémarrer Caddy vide les décisions gardées en mémoire.
   docker compose restart caddy

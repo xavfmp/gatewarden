@@ -73,18 +73,25 @@ func TestWAFOverhead(t *testing.T) {
 	}
 }
 
-// TestWAFBodyCost n'exige rien : il mesure le temps de traitement d'un corps de
-// type autorisé, près de la limite de 128 Kio hors fichiers.
+// TestWAFBodyCost mesure le temps de réponse pour un corps de type autorisé, et
+// vérifie qu'il est accepté. Coraza 3.8.2 n'applique pas
+// SecRequestBodyNoFilesLimit : seul SecRequestBodyLimit borne ces corps.
 func TestWAFBodyCost(t *testing.T) {
 	c := loadWAF(t)
-	text := strings.Repeat("bonjour le monde ", 7000)
-	for contentType, body := range map[string]string{
-		"application/x-www-form-urlencoded": "q=" + text,
-		"application/json":                  `{"q":"` + text + `"}`,
-	} {
-		start := time.Now()
-		resp, err := c.Post("https://site.test/", contentType, strings.NewReader(body))
-		code := status(t, resp, err)
-		t.Logf("%s, %d Kio : statut %d en %v", contentType, len(body)>>10, code, time.Since(start))
+	c.Timeout = 2 * time.Minute
+	for _, size := range []int{116 << 10, 1 << 20} {
+		text := strings.Repeat("bonjour le monde ", size/17)
+		for contentType, body := range map[string]string{
+			"application/x-www-form-urlencoded": "q=" + text,
+			"application/json":                  `{"q":"` + text + `"}`,
+		} {
+			start := time.Now()
+			resp, err := c.Post("https://site.test/", contentType, strings.NewReader(body))
+			code := status(t, resp, err)
+			t.Logf("%s, %d Kio : statut %d en %v", contentType, len(body)>>10, code, time.Since(start))
+			if code != http.StatusOK {
+				t.Errorf("%s : corps refusé (%d), la mesure ne vaut rien", contentType, code)
+			}
+		}
 	}
 }

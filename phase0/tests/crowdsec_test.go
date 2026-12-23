@@ -5,6 +5,7 @@ package phase0
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"testing"
@@ -56,26 +57,35 @@ func TestCrowdSecBanned(t *testing.T) {
 
 // TestCrowdSecDownFailOpen : CrowdSec injoignable, le trafic continue de passer.
 func TestCrowdSecDownFailOpen(t *testing.T) {
-	phase(t, "down")
+	requireDown(t)
 	expectStatus(t, http.StatusOK)
 }
 
-// TestCrowdSecDownLiveModeFailsClosed : sans le mode « streaming », chaque
-// requête interroge CrowdSec ; s'il est injoignable, elle est refusée. C'est le
-// moyen disponible pour l'option « bloquer si indisponible » du design.
-func TestCrowdSecDownLiveModeFailsClosed(t *testing.T) {
+// requireDown saute le test hors de la passe « down », puis vérifie que
+// CrowdSec est bien injoignable : sinon le test ne prouverait rien.
+func requireDown(t *testing.T) {
+	t.Helper()
 	phase(t, "down")
-	// Limite du module, constatée : le bouncer 0.15.2 avale l'erreur et laisse
-	// passer (internal/core/decisions.go, retrieveDecision). Son option
-	// enable_hard_fails arrête Caddy tout entier au lieu de refuser la requête.
-	t.Skip("le bouncer 0.15.2 ne sait pas refuser quand CrowdSec est injoignable, voir RESULTS.md")
+	conn, err := net.DialTimeout("tcp", "crowdsec:8080", 2*time.Second)
+	if err == nil {
+		conn.Close()
+		t.Fatal("CrowdSec répond encore : la panne n'est pas simulée")
+	}
+}
+
+// TestCrowdSecDownLiveModeFailsOpen : même sans le mode « streaming », où chaque
+// requête interroge CrowdSec, une panne laisse passer. Le bouncer 0.15.2 avale
+// l'erreur (internal/core/decisions.go, retrieveDecision) et son option
+// enable_hard_fails arrête Caddy au lieu de refuser la requête. L'option
+// « bloquer si indisponible » du design n'est donc pas disponible.
+func TestCrowdSecDownLiveModeFailsOpen(t *testing.T) {
+	requireDown(t)
 	cfg := crowdsecConfig()
 	cfg["apps"].(map[string]any)["crowdsec"].(map[string]any)["enable_streaming"] = false
 	mustLoad(t, cfg)
-	// Le certificat interne existe déjà : la requête atteint le bouncer.
 	resp, _ := getEventually(t, newClient(t, false, nil), "https://site.test/")
-	if resp.StatusCode < 500 {
-		t.Fatalf("statut %d, attendu un refus", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("statut %d : le bouncer refuse désormais, mettre RESULTS.md à jour", resp.StatusCode)
 	}
 }
 

@@ -3,8 +3,8 @@
 ## Verdict : continuer avec Caddy
 
 Aucun point ne remet en cause l'approche. Trois écarts au design sont à trancher avant
-la phase 1 (CrowdSec « bloquer si indisponible », coupure des WebSocket, coût et
-réglages du WAF).
+la phase 1 (CrowdSec « bloquer si indisponible », coupure des WebSocket, et surtout
+le coût du WAF sur les corps de requête, qui ouvre un déni de service).
 
 | Promesse du design | Verdict | Preuve |
 |---|---|---|
@@ -15,7 +15,7 @@ réglages du WAF).
 | DNS-01 | non testé (module présent) | `check-image.sh` |
 | OCSP stapling | oui (autorités avec OCSP) | `TestOCSPStapling` |
 | WAF compatible ModSecurity | oui, avec réglages | `waf_test.go` |
-| Le WAF tient la charge | oui à 200 req/s en GET ; corps coûteux | `load_test.go` |
+| Le WAF tient la charge | oui à 200 req/s en GET ; **non pour de gros corps** | `load_test.go` |
 | CrowdSec | oui | `crowdsec_test.go` |
 | Bloquer si CrowdSec indisponible | **non** | voir tâche 5 |
 | Rechargement sans coupure | partiel : WebSocket coupées | `reload_test.go` |
@@ -75,7 +75,7 @@ est arrêté.
 - Mode « streaming » (défaut) : les décisions sont en mémoire. D'après le code, les
   bannissements connus restent appliqués pendant une panne ; après un redémarrage de
   Caddy, tout passe jusqu'au premier chargement réussi.
-- Mode « live » : l'erreur de l'API est journalisée puis la requête passe (testé).
+- Mode « live » : la requête passe aussi (`TestCrowdSecDownLiveModeFailsOpen`).
 - `enable_hard_fails` : d'après le code, arrête Caddy en entier (non testé).
 
 Pour tenir le design : faire évoluer le bouncer (contribution amont ou fork), ou
@@ -107,7 +107,24 @@ GET par seconde pendant 30 s, deux exécutions.
 Mémoire de Caddy observée : environ 80 Mio au maximum ; processeur jusqu'à 40 % d'un cœur
 (relevé `docker stats` toutes les quelques secondes).
 
-**Les corps de requête coûtent cher :** environ 0,6 s de processeur pour 116 Kio de JSON
-ou de formulaire. Quelques requêtes par seconde de ce type occupent plusieurs cœurs.
-La limite de débit et `SecRequestBodyNoFilesLimit` sont à prévoir dans le produit.
+**Risque de déni de service sur les corps de requête.** Temps de réponse mesuré avec le WAF
+pour un corps JSON ou de formulaire accepté : environ 0,6 s pour 116 Kio, **5,3 à 5,8 s pour
+1 Mio**, soit une croissance à peu près linéaire. Avec la limite à 100 Mio posée dans le banc,
+**une seule** requête pourrait occuper un cœur pendant plusieurs minutes (extrapolation, non
+mesurée). `tx.early_blocking` n'y change rien, ces types étant autorisés, et
+`SecRequestBodyNoFilesLimit` **n'est pas appliqué par Coraza 3.8.2**.
+
+À prévoir en phase 1, et à valider par un test : une limite de taille par type de contenu ou
+par chemin devant le WAF (handler `request_body` de Caddy, ou règle sur `Content-Length`,
+qui ne couvre pas les corps sans longueur annoncée), et une limite de débit.
+
 Le débit maximal n'a pas été cherché.
+
+## Points relevés à la relecture, non traités
+
+- L'API d'administration écoute sur `0.0.0.0:2019` dans le réseau du banc : `origins` n'est pas
+  un contrôle d'accès. En phase 1, utiliser une socket Unix ou la boucle locale.
+- Non testés : rechargement pendant une réponse en HTTP/3, flux `text/html` ou `text/plain`
+  à travers le WAF (risque de mise en tampon), configuration refusée au démarrage (port occupé).
+- Le banc : Ctrl+C peut le laisser tourner ; `go mod tidy` à chaque passe demande le réseau ;
+  `measure` ne vérifie pas le débit réellement atteint.
