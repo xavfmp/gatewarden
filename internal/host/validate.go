@@ -1,0 +1,92 @@
+package host
+
+import (
+	"net/netip"
+	"regexp"
+	"slices"
+	"strings"
+
+	"golang.org/x/net/idna"
+)
+
+var (
+	// label est un élément de nom de domaine, en ASCII (punycode compris).
+	label = `[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?`
+	// domainRE accepte un nom complet, éventuellement précédé de « *. ».
+	domainRE = regexp.MustCompile(`^(\*\.)?(` + label + `\.)*` + label + `$`)
+	// targetRE accepte un nom de machine ou de conteneur (tiret bas admis). Il
+	// exclut notamment { et }, que Caddy interpréterait comme une variable.
+	targetRE = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_.-]{0,251}[A-Za-z0-9_])?$`)
+)
+
+// Normalize met la saisie sous sa forme canonique : espaces retirés, domaines en
+// minuscules, sans point final, les noms internationaux en punycode.
+func (h *ProxyHost) Normalize() {
+	for i, d := range h.Domains {
+		d = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d)), ".")
+		rest, wildcard := strings.CutPrefix(d, "*.")
+		if ascii, err := idna.Lookup.ToASCII(rest); err == nil {
+			rest = ascii
+		}
+		if wildcard {
+			rest = "*." + rest
+		}
+		h.Domains[i] = rest
+	}
+	h.TargetHost = strings.TrimSpace(h.TargetHost)
+}
+
+// Validate renvoie les saisies refusées, au plus une par champ. L'hôte doit
+// avoir été normalisé.
+func (h ProxyHost) Validate() []FieldError {
+	var errs []FieldError
+	add := func(field, code string) { errs = append(errs, FieldError{field, code}) }
+
+	if code := h.domainsError(); code != "" {
+		add("domains", code)
+	}
+	if h.Scheme != "http" && h.Scheme != "https" {
+		add("scheme", "invalid")
+	}
+	if _, err := netip.ParseAddr(h.TargetHost); (err != nil && !targetRE.MatchString(h.TargetHost)) || strings.ContainsAny(h.TargetHost, "%{}") {
+		add("targetHost", "invalid_target")
+	}
+	if h.TargetPort < 1 || h.TargetPort > 65535 {
+		add("targetPort", "invalid_port")
+	}
+	switch h.TLS {
+	case TLSACME, TLSInternal:
+	case TLSNone:
+		for _, o := range []struct {
+			field string
+			set   bool
+		}{{"forceHttps", h.ForceHTTPS}, {"hsts", h.HSTS}, {"http3", h.HTTP3}} {
+			if o.set {
+				add(o.field, "needs_tls")
+			}
+		}
+	default:
+		add("tls", "invalid")
+	}
+	return errs
+}
+
+// domainsError renvoie le code du premier problème des domaines, ou "".
+func (h ProxyHost) domainsError() string {
+	if len(h.Domains) == 0 {
+		return "required"
+	}
+	for i, d := range h.Domains {
+		if len(d) > 253 || !domainRE.MatchString(d) {
+			return "invalid_domain"
+		}
+		if slices.Contains(h.Domains[:i], d) {
+			return "duplicate_domain"
+		}
+		// Un certificat public pour *.x exige DNS-01 (phase 1B).
+		if h.TLS == TLSACME && strings.HasPrefix(d, "*.") {
+			return "wildcard_needs_dns"
+		}
+	}
+	return ""
+}
