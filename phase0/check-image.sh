@@ -12,7 +12,8 @@ case "$version" in
 esac
 
 modules=$(docker run --rm "$IMAGE" caddy list-modules)
-for m in http.handlers.waf http.handlers.crowdsec crowdsec layer4 dns.providers.cloudflare; do
+dns="acmedns azure cloudflare desec digitalocean duckdns gandi godaddy googleclouddns hetzner infomaniak ionos linode namecheap netlify ovh porkbun powerdns rfc2136 route53 scaleway vultr"
+for m in http.handlers.waf http.handlers.crowdsec crowdsec layer4 $(for d in $dns; do echo "dns.providers.$d"; done); do
   echo "$modules" | grep -qx "$m" || { echo "module absent : $m" >&2; exit 1; }
 done
 echo "image conforme : $version"

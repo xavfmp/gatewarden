@@ -21,9 +21,20 @@ docker compose up -d --build
 | `internal/engine` | Processus Caddy et chargement par socket Unix |
 | `internal/auth` | Mots de passe, jetons, limitation |
 | `internal/api` | API JSON ; `changes.go` applique un changement en tout ou rien |
+| `internal/dnsprovider` | Catalogue des fournisseurs DNS |
 | `web` | Interface Svelte, embarquée dans le binaire |
+| `caddy/dns` | Fournisseurs DNS dont le module d'origine n'a pas de licence |
 | `caddy/wasi` | Module qui branche coraza-wasilibs dans Caddy |
 | `phase0` | Banc de validation du choix de Caddy |
+
+## Ajouter un fournisseur DNS
+
+1. `--with github.com/caddy-dns/<id>@<version>` dans le `Dockerfile` (vérifiez sa
+   licence).
+2. Une entrée dans `internal/dnsprovider/catalog.go` : le formulaire de
+   l'interface en découle.
+3. `phase0/check-image.sh`, puis `sh scripts/test.sh go` : Caddy y vérifie chaque
+   nom de réglage.
 
 ## Règles
 

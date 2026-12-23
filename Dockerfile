@@ -3,7 +3,11 @@
 # la machine et visent la plateforme demandée (compilation croisée, sans émulation).
 
 # --- Caddy avec les modules ------------------------------------------------
-# Modules : WAF Coraza, bouncer CrowdSec, streams TCP/UDP, DNS-01 (Cloudflare).
+# Modules : WAF Coraza, bouncer CrowdSec, streams TCP/UDP, DNS-01 (22
+# fournisseurs, décrits dans internal/dnsprovider).
+#
+# Le module local caddy/dns remplace quatre modules caddy-dns publiés sans
+# licence (DigitalOcean, DuckDNS, Namecheap, Vultr).
 #
 # Étiquette coraza.disabled_operators.validateSchema : Coraza 3.8.2 et le bouncer
 # CrowdSec (via crowdsec 1.8.1) demandent des versions incompatibles de
@@ -18,12 +22,31 @@ ARG TARGETOS
 ARG TARGETARCH
 ENV XCADDY_GO_BUILD_FLAGS="-ldflags '-w -s' -trimpath -tags nobadger,nomysql,nopgx,coraza.disabled_operators.validateSchema"
 COPY caddy/wasi /wasi
+COPY caddy/dns /dns
 RUN GOOS=$TARGETOS GOARCH=$TARGETARCH xcaddy build v2.11.9 \
     --with github.com/corazawaf/coraza-caddy/v2@v2.7.1 \
     --with github.com/hslatman/caddy-crowdsec-bouncer/http@v0.15.2 \
     --with github.com/mholt/caddy-l4@v0.1.3 \
     --with github.com/caddy-dns/cloudflare@v0.2.4 \
+    --with github.com/caddy-dns/ovh@v1.1.1 \
+    --with github.com/caddy-dns/gandi@v1.2.1 \
+    --with github.com/caddy-dns/route53@v1.6.3 \
+    --with github.com/caddy-dns/hetzner@v1.0.0 \
+    --with github.com/caddy-dns/scaleway@v0.2.2 \
+    --with github.com/caddy-dns/infomaniak@v1.1.0 \
+    --with github.com/caddy-dns/porkbun@v0.3.1 \
+    --with github.com/caddy-dns/godaddy@v1.2.0 \
+    --with github.com/caddy-dns/ionos@v1.3.0 \
+    --with github.com/caddy-dns/desec@v1.1.1 \
+    --with github.com/caddy-dns/rfc2136@v1.0.0 \
+    --with github.com/caddy-dns/acmedns@v0.7.0 \
+    --with github.com/caddy-dns/azure@v0.7.0 \
+    --with github.com/caddy-dns/googleclouddns@v1.1.0 \
+    --with github.com/caddy-dns/linode@v0.8.0 \
+    --with github.com/caddy-dns/netlify@v1.2.0 \
+    --with github.com/caddy-dns/powerdns@v1.0.2 \
     --with gatewarden.local/wasi=/wasi \
+    --with gatewarden.local/dns=/dns \
     --output /out/caddy
 
 # Caddy seul : utilisé par le banc de la phase 0.

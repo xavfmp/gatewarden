@@ -15,7 +15,7 @@ if [ "$what" = go ] || [ "$what" = all ]; then
       unformatted=$(gofmt -l cmd internal web/*.go)
       [ -z "$unformatted" ] || { echo "non formaté : $unformatted"; exit 1; }
       go vet ./cmd/... ./internal/... ./web
-      CGO_ENABLED=0 go test ./cmd/... ./internal/...'
+      CGO_ENABLED=0 go test -count=1 ./cmd/... ./internal/...'
 fi
 
 if [ "$what" = web ] || [ "$what" = all ]; then
