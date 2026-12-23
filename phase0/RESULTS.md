@@ -169,3 +169,24 @@ AppSec peut s'ajouter plus tard comme protection rapide contre les CVE.
 
 Les mesures des sections précédentes sans coraza-wasilibs (5 s par Mio) sont conservées pour
 mémoire et ne décrivent plus l'image actuelle.
+
+## Débit maximal (Caddy limité à 2 cœurs)
+
+`sh phase0/throughput/run.sh`. HTTPS en HTTP/2, 64 requêtes en parallèle pendant 20 s,
+trois exécutions, sans erreur. Client, service d'exemple et Caddy sur la même machine
+(8 processeurs virtuels QEMU).
+
+| Requête | WAF | req/s | p50 | p99 |
+|---|---|---|---|---|
+| GET avec paramètres | non | 17 000 à 18 500 | 3,3 ms | 9 ms |
+| GET avec paramètres | oui | environ 2 000 | 31 ms | 57 ms |
+| POST JSON 2 Kio | non | environ 14 800 | 4 ms | 11 ms |
+| POST JSON 2 Kio | oui | environ 1 140 | 54 ms | 104 ms |
+
+- Le WAF divise le débit par 9 (GET) à 13 (JSON) : environ **1 000 GET/s ou 570 POST JSON/s par
+  cœur** sur cette machine. Ses latences ci-dessus sont celles d'un proxy saturé.
+- Sans WAF, Caddy n'atteignait que 180 à 190 % de ses 200 % : ces débits sont des minimums.
+- Mémoire : environ 190 Mio avec le WAF chargé, jusqu'à 330 Mio sous charge JSON.
+- **Réglage à poser par Gatewarden :** `max_idle_conns_per_host` (32 par défaut). Avec 64
+  requêtes en parallèle, le réglage par défaut épuisait les ports vers le service et donnait
+  des erreurs 502, même sans WAF.

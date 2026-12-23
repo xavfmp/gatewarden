@@ -1,0 +1,5 @@
+# Surcharge du banc pour la mesure de débit : Caddy est limité à 2 cœurs, pour
+# que ce soit lui, et non le client de charge, qui sature.
+services:
+  caddy:
+    cpus: 2

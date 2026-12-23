@@ -65,6 +65,7 @@ Internet ──► Caddy (+ Coraza, bouncer CrowdSec, portail auth) ──► se
 
 Choix techniques (mes choix, que l'auteur n'a pas tranchés) :
 - **Backend :** Go, un seul binaire, qui lance et supervise Caddy.
+- **Connexions vers les services :** Gatewarden garde plus de connexions ouvertes que le défaut de Caddy (32), pour éviter des erreurs 502 sous charge.
 - **Base :** SQLite, avec sauvegarde simple (un fichier). PostgreSQL n'est pas prévu.
 - **Interface :** application web monopage en TypeScript, servie par le backend. Framework au choix du builder, à condition de produire une interface rapide et sobre, sans dépendre d'un service externe.
 - **Config :** à chaque modification, le backend régénère la config complète depuis la base et la charge dans Caddy ; en cas d'erreur, l'ancienne config reste active et l'erreur est affichée à l'utilisateur.
