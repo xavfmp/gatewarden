@@ -15,6 +15,7 @@ docker build -t gatewarden-caddy:phase0 phase0   # image Caddy avec ses modules
 sh phase0/check-image.sh                         # modules et version attendus
 sh phase0/run.sh                                 # banc de test complet
 sh phase0/run.sh WAF                             # seulement les tests dont le nom correspond
+sh phase0/wafcompare/run.sh                      # comparaison des WAF
 ```
 
 ## Licence

@@ -185,6 +185,13 @@ func wafHandler() map[string]any {
 			// Blocage dès la phase 1 (en-têtes) : une requête déjà condamnée
 			// n'a pas son corps analysé.
 			`SecAction "id:900120,phase:1,pass,nolog,setvar:tx.early_blocking=1"`,
+			// Hors fichiers, 1 Mio au plus : au-delà, l'analyse coûte trop cher.
+			// Placées avant CRS pour refuser sans exécuter ses règles. La première
+			// compte les paramètres (JSON, formulaires, champs multipart), la
+			// seconde les corps sans paramètres (XML, texte).
+			`SecRule ARGS_COMBINED_SIZE "@gt 1048576" "id:1001,phase:2,deny,status:413,log,msg:'Corps trop gros'"`,
+			`SecRule REQUEST_HEADERS:Content-Type "!@beginsWith multipart/form-data" "id:1002,phase:2,deny,status:413,log,msg:'Corps trop gros',chain"`,
+			`SecRule REQUEST_BODY_LENGTH "@gt 1048576"`,
 			"Include @owasp_crs/*.conf",
 			"SecRuleEngine On",
 			// Par défaut, Coraza rejette (413) tout corps de plus de 12,5 Mio.

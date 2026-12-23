@@ -13,12 +13,17 @@ ARG TARGETARCH
 # github.com/kaptinlin/jsonschema. On exclut l'opérateur @validateSchema, seul
 # utilisateur de cette bibliothèque dans Coraza ; OWASP CRS ne s'en sert pas.
 # Les autres étiquettes sont celles que xcaddy applique par défaut.
+#
+# Le module local wasi/ branche coraza-wasilibs dans Coraza : les mêmes règles
+# s'exécutent environ 15 fois plus vite (voir RESULTS.md).
 ENV XCADDY_GO_BUILD_FLAGS="-ldflags '-w -s' -trimpath -tags nobadger,nomysql,nopgx,coraza.disabled_operators.validateSchema"
+COPY wasi /wasi
 RUN GOOS=$TARGETOS GOARCH=$TARGETARCH xcaddy build v2.11.9 \
     --with github.com/corazawaf/coraza-caddy/v2@v2.7.1 \
     --with github.com/hslatman/caddy-crowdsec-bouncer/http@v0.15.2 \
     --with github.com/mholt/caddy-l4@v0.1.3 \
     --with github.com/caddy-dns/cloudflare@v0.2.4 \
+    --with gatewarden.local/wasi=/wasi \
     --output /out/caddy
 
 FROM caddy:2.11.9

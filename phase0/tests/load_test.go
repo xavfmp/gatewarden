@@ -92,6 +92,10 @@ func TestWAFBodyCost(t *testing.T) {
 			if code != http.StatusOK {
 				t.Errorf("%s : corps refusé (%d), la mesure ne vaut rien", contentType, code)
 			}
+			// Sans coraza-wasilibs, 1 Mio prend plus de 5 s.
+			if d := time.Since(start); d > 2*time.Second {
+				t.Errorf("%s : %v, l'accélérateur du WAF est-il présent ?", contentType, d)
+			}
 		}
 	}
 }

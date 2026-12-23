@@ -77,6 +77,7 @@ L'esprit : un tableau de bord simple, des listes avec un bouton « Ajouter », d
 Écrans :
 - **Tableau de bord :** nombre d'hôtes, certificats proches de l'expiration, état de Caddy / CrowdSec / WAF, requêtes et blocages des dernières 24 h.
 - **Hôtes proxy :** liste (domaine, cible, certificat, protection, état) avec recherche ; fiche en onglets *Détails* (domaines, schéma, cible, port, WebSocket), *SSL* (certificat, HTTP/3, HSTS), *Sécurité* (WAF, CrowdSec, authentification, listes d'accès), *Avancé* (réservé aux cas rares).
+- **WAF, au choix pour chaque site** (onglet *Sécurité*) : un interrupteur l'active ou non. Désactivé, le WAF est absent de la configuration du site et ne coûte rien. Proposé désactivé à la création d'un site (mon choix, à contester) ; la liste des hôtes montre quels sites sont protégés. Quand il est activé, l'interface permet aussi de régler la taille maximale des corps hors fichiers (1 Mio par défaut) et d'autoriser `PUT` / `DELETE` pour les API.
 - **Redirections, hôtes 404, streams :** même modèle.
 - **Certificats :** liste avec échéances, création Let's Encrypt (HTTP-01 ou DNS-01 avec choix du fournisseur), import d'un certificat personnalisé.
 - **Authentification :** annuaire local, connexion LDAP (test de connexion intégré), groupes, règles d'accès par domaine.

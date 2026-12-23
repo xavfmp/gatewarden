@@ -3,8 +3,8 @@
 ## Verdict : continuer avec Caddy
 
 Aucun point ne remet en cause l'approche. Trois écarts au design sont à trancher avant
-la phase 1 (CrowdSec « bloquer si indisponible », coupure des WebSocket, et surtout
-le coût du WAF sur les corps de requête, qui ouvre un déni de service).
+la phase 1 (CrowdSec « bloquer si indisponible », coupure des WebSocket, le coût du
+WAF sur les corps de requête étant depuis traité : voir la dernière section).
 
 | Promesse du design | Verdict | Preuve |
 |---|---|---|
@@ -15,7 +15,7 @@ le coût du WAF sur les corps de requête, qui ouvre un déni de service).
 | DNS-01 | non testé (module présent) | `check-image.sh` |
 | OCSP stapling | oui (autorités avec OCSP) | `TestOCSPStapling` |
 | WAF compatible ModSecurity | oui, avec réglages | `waf_test.go` |
-| Le WAF tient la charge | oui à 200 req/s en GET ; **non pour de gros corps** | `load_test.go` |
+| Le WAF tient la charge | oui à 200 req/s en GET ; gros corps accélérés et bornés | `load_test.go`, `waf_limit_test.go` |
 | CrowdSec | oui | `crowdsec_test.go` |
 | Bloquer si CrowdSec indisponible | **non** | voir tâche 5 |
 | Rechargement sans coupure | partiel : WebSocket coupées | `reload_test.go` |
@@ -154,3 +154,18 @@ Le débit maximal n'a pas été cherché.
 
 **Recommandation :** OWASP CRS avec coraza-wasilibs, plus une limite de taille par défaut.
 AppSec peut s'ajouter plus tard comme protection rapide contre les CVE.
+
+## Décision : CRS avec coraza-wasilibs et limite de taille (adoptée)
+
+- L'image principale embarque désormais coraza-wasilibs (`phase0/wasi/`).
+- Hors fichiers, un corps de plus de 1 Mio est refusé (413) en quelques dizaines de ms, pour
+  JSON, formulaire, champ multipart, XML, avec ou sans longueur annoncée
+  (`waf_limit_test.go`). Les règles doivent précéder CRS, sinon le refus arrive après
+  l'analyse complète.
+- Les fichiers envoyés en multipart ne sont pas concernés (limite totale : 100 Mio).
+- Coût restant, au pire : environ 0,4 s par requête de 1 Mio. La limite de débit reste à
+  prévoir. Le débit avec WAF au-delà de 200 req/s n'a pas été mesuré.
+- Dans le produit, le WAF s'active site par site.
+
+Les mesures des sections précédentes sans coraza-wasilibs (5 s par Mio) sont conservées pour
+mémoire et ne décrivent plus l'image actuelle.
