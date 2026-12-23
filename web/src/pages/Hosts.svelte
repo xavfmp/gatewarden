@@ -2,12 +2,13 @@
 <script lang="ts">
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import HostForm from "../components/HostForm.svelte";
-  import { ApiError, api, type Host } from "../lib/api";
+  import { ApiError, api, type Certificate, type Host } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
   let t = $derived(translator($locale));
   let hosts = $state<Host[] | null>(null);
   let search = $state("");
+  let failed = $state(new Set<number>()); // hôtes dont un certificat a échoué
   let editing = $state<Host | null | undefined>(undefined); // undefined : fiche fermée
   let deleting = $state<Host | null>(null);
   let error = $state<ApiError | null>(null);
@@ -20,6 +21,10 @@
   async function load() {
     try {
       hosts = await api<Host[]>("GET", "/api/hosts");
+      // Indication seulement : la liste reste utilisable sans elle.
+      api<Certificate[]>("GET", "/api/certificates")
+        .then((list) => (failed = new Set(list.filter((c) => c.state === "failed" || c.state === "expired").map((c) => c.hostId))))
+        .catch(() => {});
     } catch (e) {
       error = e as ApiError;
     }
@@ -65,6 +70,7 @@
             <span class="target">{h.scheme}://{h.targetHost}:{h.targetPort}</span>
           </div>
           <span class="meta">{t("hosts.certificate")} : {t(`tls.${h.tls}`)}</span>
+          {#if failed.has(h.id)}<a class="bad" href="#/certificates">{t("hosts.certificateProblem")}</a>{/if}
           <span class="meta">{t(h.enabled ? "hosts.enabled" : "hosts.disabled")}</span>
           <span class="buttons">
             <button type="button" class="quiet" onclick={() => (editing = h)}>{t("hosts.edit")}</button>

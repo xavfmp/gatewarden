@@ -18,6 +18,6 @@ describe("Hosts", () => {
     render(Hosts);
     await fireEvent.click(await screen.findByRole("button", { name: "Modifier" }));
     await fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
-    await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(spy.mock.calls.filter(([path]) => path === "/api/hosts")).toHaveLength(2));
   });
 });

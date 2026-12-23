@@ -18,6 +18,7 @@ import (
 	"gatewarden/internal/api"
 	"gatewarden/internal/auth"
 	"gatewarden/internal/caddycfg"
+	"gatewarden/internal/certs"
 	"gatewarden/internal/engine"
 	"gatewarden/internal/settings"
 	"gatewarden/internal/store"
@@ -73,6 +74,8 @@ func run() error {
 		return err
 	}
 	caddy := engine.New(cfg.CaddyBin, cfg.CaddySocket)
+	failures := certs.NewCollector()
+	caddy.Logs = failures
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := caddy.Start(startup, empty); err != nil {
@@ -99,7 +102,8 @@ func run() error {
 		return err
 	}
 	handler := api.NewRouter(service, api.RouterConfig{SetupToken: setupToken, Static: ui,
-		AllowProxied: cfg.AdminAllowProxy})
+		AllowProxied: cfg.AdminAllowProxy,
+		CertDir:      filepath.Join(cfg.DataDir, "caddy", "certificates"), CertErrors: failures})
 	srv := &http.Server{Addr: cfg.AdminAddr, Handler: handler,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}
 

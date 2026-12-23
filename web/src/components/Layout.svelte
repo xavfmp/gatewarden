@@ -5,7 +5,7 @@
 
   let { route, email, onlogout, children }: { route: string; email: string; onlogout: () => void; children: Snippet } = $props();
   let t = $derived(translator($locale));
-  const pages = [["#/", "nav.dashboard"], ["#/hosts", "nav.hosts"], ["#/users", "nav.users"], ["#/audit", "nav.audit"]] as const;
+  const pages = [["#/", "nav.dashboard"], ["#/hosts", "nav.hosts"], ["#/certificates", "nav.certificates"], ["#/users", "nav.users"], ["#/audit", "nav.audit"]] as const;
 </script>
 
 <div class="layout">

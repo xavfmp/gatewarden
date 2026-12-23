@@ -273,6 +273,36 @@ func TestTargetNeverSeesSessionCookie(t *testing.T) {
 	}
 }
 
+// TestCertificateStatus : un certificat obtenu est « valid » ; une obtention
+// impossible (nom que Pebble ne peut pas joindre) est « failed » avec sa raison.
+func TestCertificateStatus(t *testing.T) {
+	s := login(t)
+	s.create(t, hostFor("status.test", "internal", 8080))
+	s.create(t, hostFor("unreachable.test", "acme", 8080))
+	eventually(t, 90*time.Second, func() error {
+		resp, err := s.http.Get(admin + "/api/certificates")
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		var list []struct{ Domain, State, Error string }
+		if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+			return err
+		}
+		got := map[string]string{}
+		for _, c := range list {
+			got[c.Domain] = c.State
+			if c.State == "failed" && c.Error == "" {
+				return fmt.Errorf("échec sans raison : %s", c.Domain)
+			}
+		}
+		if got["status.test"] != "valid" || got["unreachable.test"] != "failed" {
+			return fmt.Errorf("%v", got)
+		}
+		return nil
+	})
+}
+
 // TestRestartRestoresHosts : après un redémarrage, les sites sont servis sans
 // aucune action (second passage de run.sh).
 func TestRestartRestoresHosts(t *testing.T) {

@@ -27,6 +27,9 @@ func (e *RejectedError) Error() string { return "configuration refusée : " + e.
 
 // Engine pilote un processus Caddy.
 type Engine struct {
+	// Logs reçoit une copie des journaux de Caddy ; à régler avant Start.
+	Logs io.Writer
+
 	bin, socket string
 	client      *http.Client
 	cmd         *exec.Cmd
@@ -64,6 +67,9 @@ func (e *Engine) Start(ctx context.Context, initial []byte) error {
 	}
 	e.cmd = exec.Command(e.bin, "run", "--config", file)
 	e.cmd.Stdout, e.cmd.Stderr = os.Stdout, os.Stderr
+	if e.Logs != nil {
+		e.cmd.Stderr = io.MultiWriter(os.Stderr, e.Logs)
+	}
 	if err := e.cmd.Start(); err != nil {
 		return err
 	}

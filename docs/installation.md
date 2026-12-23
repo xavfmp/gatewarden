@@ -49,6 +49,13 @@ connaissez, cliquez sur votre adresse dans l'interface.
 cible, certificat (onglet SSL). Si la cible est un autre conteneur, mettez-le sur
 le même réseau Docker que Gatewarden et indiquez son nom.
 
+## Certificats
+
+La page « Certificats » donne l'état et l'échéance de chaque nom. « Échec
+d'obtention » affiche la raison donnée par Caddy, qui réessaie de lui-même ; les
+causes habituelles sont un nom qui ne pointe pas vers la machine ou les ports 80
+et 443 fermés. Après un redémarrage, un échec n'apparaît qu'au nouvel essai.
+
 ## Réglages
 
 | Variable | Rôle |

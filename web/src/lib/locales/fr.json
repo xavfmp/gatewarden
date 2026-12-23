@@ -108,5 +108,18 @@
   "action.user.delete": "Administrateur supprimé",
   "error.email_taken": "Un compte utilise déjà cette adresse.",
   "error.self_delete": "Vous ne pouvez pas supprimer votre propre compte.",
-  "error.last_admin": "Il doit rester au moins un administrateur."
+  "error.last_admin": "Il doit rester au moins un administrateur.",
+  "nav.certificates": "Certificats",
+  "certificates.domain": "Nom",
+  "certificates.state": "État",
+  "certificates.expires": "Expire le",
+  "certificates.issuer": "Émetteur",
+  "certificates.empty": "Aucun hôte n’utilise de certificat.",
+  "certState.valid": "Valide",
+  "certState.expiring": "Expire bientôt",
+  "certState.expired": "Expiré",
+  "certState.pending": "En cours d’obtention",
+  "certState.failed": "Échec d’obtention",
+  "dashboard.certificates": "Certificats à surveiller",
+  "hosts.certificateProblem": "Problème de certificat"
 }

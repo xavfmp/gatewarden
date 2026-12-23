@@ -18,6 +18,8 @@ type RouterConfig struct {
 	Now          func() time.Time // horloge ; time.Now si nil
 	Static       fs.FS            // interface web ; aucune si nil
 	AllowProxied bool             // accepter les requêtes relayées par un proxy
+	CertDir      string           // dossier « certificates » de Caddy
+	CertErrors   CertErrors       // échecs d'obtention ; aucun si nil
 }
 
 // router porte l'état partagé des handlers.
@@ -38,6 +40,7 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt.authRoutes()
 	rt.hostRoutes()
 	rt.userRoutes()
+	rt.mux.HandleFunc("GET /api/certificates", rt.requireUser(rt.certificates))
 	rt.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusNotFound, "not_found") })
 	if cfg.Static != nil {
 		rt.mux.Handle("/", static(cfg.Static)) // « /api/ », plus précis, l'emporte

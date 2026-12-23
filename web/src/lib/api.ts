@@ -22,6 +22,17 @@ export interface Host {
   version: number;
 }
 
+/** État du certificat d'un nom. */
+export interface Certificate {
+  domain: string;
+  hostId: number;
+  mode: "acme" | "internal";
+  state: "valid" | "expiring" | "expired" | "pending" | "failed";
+  notAfter: number;
+  issuer: string;
+  error: string;
+}
+
 /** Entrée du journal d'audit. */
 export interface AuditEntry {
   at: number;

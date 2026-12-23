@@ -108,5 +108,18 @@
   "action.user.delete": "Administrator deleted",
   "error.email_taken": "An account already uses this address.",
   "error.self_delete": "You cannot delete your own account.",
-  "error.last_admin": "At least one administrator must remain."
+  "error.last_admin": "At least one administrator must remain.",
+  "nav.certificates": "Certificates",
+  "certificates.domain": "Name",
+  "certificates.state": "State",
+  "certificates.expires": "Expires",
+  "certificates.issuer": "Issuer",
+  "certificates.empty": "No host uses a certificate.",
+  "certState.valid": "Valid",
+  "certState.expiring": "Expiring soon",
+  "certState.expired": "Expired",
+  "certState.pending": "Being issued",
+  "certState.failed": "Issuance failed",
+  "dashboard.certificates": "Certificates needing attention",
+  "hosts.certificateProblem": "Certificate problem"
 }
