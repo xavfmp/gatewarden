@@ -43,3 +43,20 @@ Réglages indispensables, que Gatewarden devra poser lui-même :
 Limite à traiter dans le produit : CRS refuse par défaut `application/octet-stream`.
 Les services qui envoient du binaire brut (WebDAV, Nextcloud, registres d'images…)
 auront besoin d'exceptions par site ou par chemin.
+
+## CrowdSec, bouncer 0.15.2 (tâche 5)
+
+Validé : requête autorisée, adresse bannie refusée (403), trafic maintenu quand CrowdSec
+est arrêté.
+
+**Écart au design : « bloquer si indisponible » n'est pas possible avec ce module.**
+
+- Mode « streaming » (défaut) : les décisions sont en mémoire. D'après le code, les
+  bannissements connus restent appliqués pendant une panne ; après un redémarrage de
+  Caddy, tout passe jusqu'au premier chargement réussi.
+- Mode « live » : l'erreur de l'API est journalisée puis la requête passe (testé).
+- `enable_hard_fails` : d'après le code, arrête Caddy en entier (non testé).
+
+Pour tenir le design : faire évoluer le bouncer (contribution amont ou fork), ou
+retirer l'option. La panne doit dans tous les cas être détectée par Gatewarden
+lui-même pour afficher l'avertissement prévu.

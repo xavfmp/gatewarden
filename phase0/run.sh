@@ -7,7 +7,7 @@ pattern=${1:-.}
 
 trap 'docker compose --profile test down -v' EXIT
 mkdir -p certs
-docker compose up -d --build caddy upstream pebble ocsp
+docker compose up -d --build caddy upstream pebble ocsp crowdsec
 # Racine qui signe le certificat HTTPS de l'API de Pebble.
 docker compose cp pebble:/test/certs/pebble.minica.pem certs/
 # Attendre que le répondeur OCSP ait créé les certificats.
@@ -16,6 +16,31 @@ until [ -s certs/leaf.pem ] && docker compose logs ocsp | grep -q -i 'waiting\|a
   i=$((i + 1)); [ "$i" -lt 60 ] || { docker compose logs ocsp; exit 1; }
   sleep 1
 done
+# Attendre que l'API locale de CrowdSec réponde.
+i=0
+until docker compose exec -T crowdsec cscli lapi status >/dev/null 2>&1; do
+  i=$((i + 1)); [ "$i" -lt 60 ] || { docker compose logs crowdsec; exit 1; }
+  sleep 1
+done
+
+# run_tests <passe CrowdSec> <motif>
 # Les fichiers écrits par go mod tidy sont rendus à l'utilisateur, pas à root.
-docker compose run --rm -e OWNER="$(id -u):$(id -g)" tests \
-  sh -c 'go mod tidy && chown "$OWNER" go.mod go.sum && go test ./... -count=1 -v -run "$1"' sh "$pattern"
+run_tests() {
+  docker compose run --rm -e OWNER="$(id -u):$(id -g)" -e CROWDSEC_PHASE="$1" tests \
+    sh -c 'go mod tidy && chown "$OWNER" go.mod go.sum && go test ./... -count=1 -v -run "$1"' sh "$2"
+}
+# selected <nom> : le motif demandé inclut-il ce test ?
+selected() { echo "$1" | grep -qE "$pattern"; }
+
+run_tests allowed "$pattern"
+if selected TestCrowdSecBanned; then
+  docker compose exec -T crowdsec cscli decisions add --ip 172.30.0.10
+  run_tests banned TestCrowdSecBanned
+  docker compose exec -T crowdsec cscli decisions delete --ip 172.30.0.10
+fi
+if selected TestCrowdSecDownFailOpen || selected TestCrowdSecDownLiveModeFailsClosed; then
+  docker compose stop crowdsec
+  # Redémarrer Caddy vide les décisions gardées en mémoire.
+  docker compose restart caddy
+  run_tests down 'TestCrowdSecDown'
+fi

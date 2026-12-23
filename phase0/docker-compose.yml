@@ -38,6 +38,17 @@ services:
       - ./certs:/certs
     networks: [bench]
 
+  # Moteur de décision CrowdSec, sans les services en ligne.
+  crowdsec:
+    image: crowdsecurity/crowdsec:v1.8.3
+    environment:
+      BOUNCER_KEY_gatewarden: phase0-test-key  # clé de test uniquement
+      DISABLE_ONLINE_API: "true"
+      NO_HUB_UPGRADE: "true"
+      # Base jetable : le banc est détruit après chaque exécution.
+      CROWDSEC_BYPASS_DB_VOLUME_CHECK: "true"
+    networks: [bench]
+
   tests:
     image: golang:1.27-alpine
     profiles: [test]
@@ -46,7 +57,7 @@ services:
       - ./tests:/src
       - gomod:/go/pkg/mod
       - ./certs:/certs:ro
-    depends_on: [caddy, upstream, pebble, ocsp]
+    depends_on: [caddy, upstream, pebble, ocsp, crowdsec]
     networks:
       bench:
         # Adresse fixe : les tests CrowdSec la bannissent.
