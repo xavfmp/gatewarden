@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
+	"os"
+	"path/filepath"
 
 	_ "modernc.org/sqlite" // pilote SQLite en Go pur (pas de cgo)
 )
@@ -37,6 +39,12 @@ func openWith(path string, migrations fs.FS) (*Store, error) {
 	q := url.Values{"_txlock": {"immediate"}}
 	q.Add("_pragma", "busy_timeout(5000)")
 	q.Add("_pragma", "foreign_keys(1)")
+	// La base contient des empreintes de mots de passe et des identifiants : elle
+	// est créée, ou resserrée, avant que SQLite n'y touche. Les fichiers -wal et
+	// -shm héritent de ses droits.
+	if err := makePrivate(path); err != nil {
+		return nil, err
+	}
 	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: path}).EscapedPath()+"?"+q.Encode())
 	if err != nil {
 		return nil, err
@@ -52,6 +60,31 @@ func openWith(path string, migrations fs.FS) (*Store, error) {
 		return nil, err
 	}
 	return &Store{db: db}, nil
+}
+
+// makePrivate crée path au besoin et limite à leur propriétaire la base et tous
+// les fichiers qui en dérivent (journaux et copies de sauvegarde).
+func makePrivate(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	f.Close()
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if err := os.Chmod(path+suffix, 0o600); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	backups, err := filepath.Glob(path + ".v*.bak")
+	if err != nil {
+		return err
+	}
+	for _, backup := range backups {
+		if err := os.Chmod(backup, 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Close ferme la base.

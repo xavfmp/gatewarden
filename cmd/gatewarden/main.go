@@ -32,6 +32,8 @@ func main() {
 
 // run ouvre la base, lance Caddy et sert l'interface jusqu'à un signal d'arrêt.
 func run() error {
+	// Tout fichier créé ensuite (base, certificats, clés) reste privé.
+	syscall.Umask(0o077)
 	cfg, err := settings.Load(os.Getenv)
 	if err != nil {
 		return err
@@ -91,7 +93,9 @@ func run() error {
 
 	// Si Caddy meurt, Gatewarden s'arrête en erreur : Docker relance le tout.
 	var crashed error
+	stopped := make(chan struct{}) // fermé quand les requêtes en cours sont finies
 	go func() {
+		defer close(stopped)
 		select {
 		case <-ctx.Done():
 		case <-caddy.Done():
@@ -107,5 +111,8 @@ func run() error {
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	// ListenAndServe rend la main dès le début de l'arrêt : on attend sa fin
+	// avant de fermer Caddy et la base.
+	<-stopped
 	return crashed
 }

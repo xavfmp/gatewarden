@@ -4,6 +4,8 @@ services:
     build: .
     image: gatewarden:dev
     restart: unless-stopped
+    # Laisse finir les requêtes et arrête Caddy proprement avant d'être tué.
+    stop_grace_period: 30s
     ports:
       - "80:80"
       - "443:443"

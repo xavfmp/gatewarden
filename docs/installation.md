@@ -72,14 +72,15 @@ docker compose stop
 ```
 
 ```sh
-docker compose run --rm --no-deps -v "$PWD":/sauvegarde --entrypoint tar gatewarden -czf /sauvegarde/gatewarden-data.tgz -C /data .
+docker compose run --rm --no-deps -v "$PWD":/sauvegarde --entrypoint sh gatewarden -c 'umask 077; tar -czf /sauvegarde/gatewarden-data.tgz -C /data .'
 ```
 
 ```sh
 docker compose start
 ```
 
-Pour restaurer, remplacez `-czf` par `-xzf` sur un volume vide.
+L'archive appartient à `root` et n'est lisible que par lui. Pour restaurer,
+remplacez `-czf` par `-xzf` sur un volume vide.
 
 ## Mettre à jour
 

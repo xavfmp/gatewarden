@@ -34,6 +34,9 @@ func migrate(db *sql.DB, path string, migrations fs.FS) error {
 		if _, err := db.Exec("VACUUM INTO ?", backup); err != nil {
 			return fmt.Errorf("sauvegarde avant migration : %w", err)
 		}
+		if err := os.Chmod(backup, 0o600); err != nil {
+			return err
+		}
 	}
 	for i := current; i < len(names); i++ {
 		script, err := fs.ReadFile(migrations, names[i])
