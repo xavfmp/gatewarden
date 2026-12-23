@@ -1,0 +1,264 @@
+// Tests de bout en bout : tout passe par l'API publique et le réseau, comme pour
+// un utilisateur.
+package e2e
+
+import (
+	"bytes"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/quic-go/quic-go/http3"
+)
+
+const (
+	admin    = "http://gatewarden:81"
+	email    = "e2e@exemple.test"
+	password = "mot de passe des tests e2e" // compte jetable du banc
+)
+
+// session est un client connecté à l'API.
+type session struct {
+	http *http.Client
+	csrf string
+}
+
+// call envoie une requête à l'API et décode la réponse.
+func (s *session) call(t *testing.T, method, path string, body any) (int, map[string]any) {
+	t.Helper()
+	data, _ := json.Marshal(body)
+	req, err := http.NewRequest(method, admin+path, bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-CSRF-Token", s.csrf)
+	resp, err := s.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out map[string]any
+	json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+// login crée le compte au premier appel, puis se connecte.
+func login(t *testing.T) *session {
+	t.Helper()
+	jar, _ := cookiejar.New(nil)
+	s := &session{http: &http.Client{Jar: jar, Timeout: 30 * time.Second}}
+	eventually(t, 30*time.Second, func() error {
+		resp, err := s.http.Get(admin + "/api/health")
+		if err == nil {
+			resp.Body.Close()
+		}
+		return err
+	})
+	if _, out := s.call(t, "GET", "/api/setup", nil); out["needed"] == true {
+		if code, out := s.call(t, "POST", "/api/setup", map[string]string{"token": os.Getenv("SETUP_TOKEN"), "email": email, "password": password}); code != 201 {
+			t.Fatalf("initialisation : %d %v", code, out)
+		}
+	}
+	code, out := s.call(t, "POST", "/api/login", map[string]string{"email": email, "password": password})
+	if code != 200 {
+		t.Fatalf("connexion : %d %v", code, out)
+	}
+	s.csrf = out["csrf"].(string)
+	return s
+}
+
+// hostFor décrit un hôte vers le service d'exemple.
+func hostFor(domain, tlsMode string, port int) map[string]any {
+	return map[string]any{"domains": []string{domain}, "scheme": "http", "targetHost": "upstream",
+		"targetPort": port, "tls": tlsMode, "http3": tlsMode != "none", "enabled": true}
+}
+
+// create ajoute un hôte et renvoie sa réponse.
+func (s *session) create(t *testing.T, h map[string]any) map[string]any {
+	t.Helper()
+	code, out := s.call(t, "POST", "/api/hosts", h)
+	if code != 201 {
+		t.Fatalf("création : %d %v", code, out)
+	}
+	return out
+}
+
+// eventually répète check jusqu'à réussite ou expiration.
+func eventually(t *testing.T, d time.Duration, check func() error) {
+	t.Helper()
+	deadline := time.Now().Add(d)
+	for {
+		err := check()
+		if err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+}
+
+// pool charge des certificats au format PEM.
+func pool(pem []byte, err error) (*x509.CertPool, error) {
+	if err != nil {
+		return nil, err
+	}
+	p := x509.NewCertPool()
+	if !p.AppendCertsFromPEM(pem) {
+		return nil, fmt.Errorf("certificats illisibles")
+	}
+	return p, nil
+}
+
+// internalRoots lit la racine de l'autorité interne dans le volume de données.
+func internalRoots() (*x509.CertPool, error) {
+	return pool(os.ReadFile("/gwdata/caddy/pki/authorities/local/root.crt"))
+}
+
+// pebbleRoots demande à Pebble la racine de ses certificats.
+func pebbleRoots() (*x509.CertPool, error) {
+	api, err := pool(os.ReadFile("/src/certs/pebble.minica.pem"))
+	if err != nil {
+		return nil, err
+	}
+	c := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: api}}}
+	resp, err := c.Get("https://pebble:15000/roots/0")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	return pool(io.ReadAll(resp.Body))
+}
+
+// fetch lit https://domain/ avec les racines données, en HTTP/2 ou en HTTP/3.
+func fetch(roots func() (*x509.CertPool, error), domain string, h3 bool) (status int, proto, body string, err error) {
+	ca, err := roots()
+	if err != nil {
+		return 0, "", "", err
+	}
+	cfg := &tls.Config{RootCAs: ca}
+	var rt http.RoundTripper
+	if h3 {
+		tr := &http3.Transport{TLSClientConfig: cfg}
+		defer tr.Close()
+		rt = tr
+	} else {
+		tr := &http.Transport{TLSClientConfig: cfg, ForceAttemptHTTP2: true, DisableKeepAlives: true}
+		rt = tr
+	}
+	resp, err := (&http.Client{Transport: rt, Timeout: 5 * time.Second}).Get("https://" + domain + "/")
+	if err != nil {
+		return 0, "", "", err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	return resp.StatusCode, resp.Proto, string(data), err
+}
+
+// serves attend que domain réponde status avec le protocole proto.
+func serves(t *testing.T, roots func() (*x509.CertPool, error), domain string, h3 bool, status int, proto string) {
+	t.Helper()
+	eventually(t, 60*time.Second, func() error {
+		got, p, body, err := fetch(roots, domain, h3)
+		if err != nil {
+			return err
+		}
+		if got != status || p != proto || (status == 200 && body != "ok") {
+			return fmt.Errorf("%s : %d %s %q", domain, got, p, body)
+		}
+		return nil
+	})
+}
+
+// TestSetupThenHostInternalTLS : du premier démarrage à un site servi en HTTP/2
+// et HTTP/3 avec l'autorité interne.
+func TestSetupThenHostInternalTLS(t *testing.T) {
+	if os.Getenv("E2E_PHASE") != "" {
+		t.Skip()
+	}
+	login(t).create(t, hostFor("internal.test", "internal", 8080))
+	serves(t, internalRoots, "internal.test", false, 200, "HTTP/2.0")
+	serves(t, internalRoots, "internal.test", true, 200, "HTTP/3.0")
+}
+
+// TestACMEHost : un certificat est obtenu auprès d'un serveur ACME.
+func TestACMEHost(t *testing.T) {
+	login(t).create(t, hostFor("acme.test", "acme", 8080))
+	serves(t, pebbleRoots, "acme.test", false, 200, "HTTP/2.0")
+}
+
+// TestForceHTTPS : HTTP redirige vers HTTPS.
+func TestForceHTTPS(t *testing.T) {
+	h := hostFor("redirect.test", "internal", 8080)
+	h["forceHttps"] = true
+	login(t).create(t, h)
+	c := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := c.Get("http://redirect.test/chemin?q=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 308 || resp.Header.Get("Location") != "https://redirect.test/chemin?q=1" {
+		t.Fatal(resp.StatusCode, resp.Header.Get("Location"))
+	}
+}
+
+// TestUnreachableTarget : cible injoignable → 502, et l'hôte reste corrigeable.
+func TestUnreachableTarget(t *testing.T) {
+	s := login(t)
+	created := s.create(t, hostFor("down.test", "internal", 9999))
+	serves(t, internalRoots, "down.test", false, 502, "HTTP/2.0")
+	fixed := hostFor("down.test", "internal", 8080)
+	fixed["version"] = created["version"]
+	if code, out := s.call(t, "PUT", fmt.Sprintf("/api/hosts/%v", created["id"]), fixed); code != 200 {
+		t.Fatalf("%d %v", code, out)
+	}
+	serves(t, internalRoots, "down.test", false, 200, "HTTP/2.0")
+}
+
+// TestRestartRestoresHosts : après un redémarrage, les sites sont servis sans
+// aucune action (second passage de run.sh).
+func TestRestartRestoresHosts(t *testing.T) {
+	if os.Getenv("E2E_PHASE") != "restart" {
+		t.Skip("lancé par run.sh après le redémarrage")
+	}
+	serves(t, internalRoots, "internal.test", false, 200, "HTTP/2.0")
+	serves(t, pebbleRoots, "acme.test", false, 200, "HTTP/2.0")
+}
+
+// TestAdminNotOnProxyPorts : les ports du proxy ne donnent jamais l'interface.
+func TestAdminNotOnProxyPorts(t *testing.T) {
+	for _, host := range []string{"gatewarden", "internal.test", "inconnu.test"} {
+		req, _ := http.NewRequest("GET", "http://gatewarden/api/setup", nil)
+		req.Host = host
+		resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if strings.Contains(string(body), "needed") {
+			t.Fatalf("%s : l'API d'administration répond sur le port 80", host)
+		}
+	}
+}
+
+// TestCaddyAdminNotOnNetwork : l'API de Caddy n'écoute que sur une socket Unix.
+func TestCaddyAdminNotOnNetwork(t *testing.T) {
+	login(t)
+	if c, err := net.DialTimeout("tcp", "gatewarden:2019", 2*time.Second); err == nil {
+		c.Close()
+		t.Fatal("le port 2019 répond")
+	}
+}

@@ -1,0 +1,52 @@
+# Suite de bout en bout : l'image publiée, un service cible et un serveur ACME de
+# test. Lancée par run.sh ; aucun port n'est publié sur la machine.
+name: gatewarden-e2e
+
+services:
+  gatewarden:
+    build: ../..
+    image: gatewarden:e2e
+    environment:
+      GATEWARDEN_ACME_EMAIL: e2e@exemple.test
+      GATEWARDEN_ACME_CA: https://pebble:14000/dir
+      GATEWARDEN_ACME_CA_ROOT: /certs/pebble.minica.pem
+    volumes:
+      - data:/data
+      - ./certs:/certs:ro
+    networks:
+      e2e:
+        aliases: [internal.test, acme.test, redirect.test, down.test]
+
+  upstream:
+    build: ../../phase0/upstream
+    networks: [e2e]
+
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:2.10.3
+    command: ["-config", "/cfg/pebble-config.json"]
+    environment:
+      PEBBLE_VA_NOSLEEP: "1"
+    volumes:
+      - ./pebble-config.json:/cfg/pebble-config.json:ro
+    networks: [e2e]
+
+  tests:
+    image: golang:1.27-alpine
+    profiles: [test]
+    working_dir: /src
+    environment:
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+      E2E_PHASE: ${E2E_PHASE:-}
+    volumes:
+      - .:/src
+      - gomod:/go/pkg/mod
+      # Racine de l'autorité interne, créée par Caddy.
+      - data:/gwdata:ro
+    networks: [e2e]
+
+networks:
+  e2e:
+
+volumes:
+  data:
+  gomod:
