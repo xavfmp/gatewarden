@@ -23,6 +23,13 @@ async function submit(status: number, body: unknown) {
 }
 
 describe("HostForm", () => {
+  it("ouvre la page DNS à part, sans perdre la saisie", async () => {
+    setLocale("fr");
+    render(HostForm, { props: { host: null, onsaved: () => {}, oncancel: () => {} } });
+    await fireEvent.click(screen.getByRole("tab", { name: "SSL" }));
+    expect(screen.getByRole("link", { name: "DNS" }).getAttribute("target")).toBe("_blank");
+  });
+
   it("propose la validation DNS avec Let's Encrypt, et l'oublie sinon", async () => {
     setLocale("fr");
     const spy = vi.fn().mockImplementation(async () => new Response("{}", { status: 201 }));

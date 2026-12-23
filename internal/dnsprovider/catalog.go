@@ -55,8 +55,8 @@ var catalog = []Provider{
 	{"duckdns", "DuckDNS", []Field{secret("api_token")}},
 	{"gandi", "Gandi", []Field{secret("bearer_token")}},
 	{"godaddy", "GoDaddy", []Field{secret("api_token")}},
-	{"googleclouddns", "Google Cloud DNS", []Field{value("gcp_project", "p"), {Key: "gcp_application_default", Secret: true, Required: true, File: true, Example: `{"type":"service_account"}`}}},
-	{"hetzner", "Hetzner", []Field{secret("auth_api_token")}},
+	{"googleclouddns", "Google Cloud DNS", []Field{value("gcp_project", "p"), {Key: "gcp_application_default", Secret: true, Required: true, File: true, Example: `{"type":"service_account","client_email":"a@p.iam.gserviceaccount.com","private_key":"x"}`}}},
+	{"hetzner", "Hetzner", []Field{secret("api_token")}},
 	{"infomaniak", "Infomaniak", []Field{secret("api_token")}},
 	{"ionos", "IONOS", []Field{secret("auth_api_token")}},
 	{"linode", "Linode", []Field{secret("api_token")}},
@@ -106,7 +106,7 @@ func Check(id string, values map[string]string) []host.FieldError {
 			if f.Required {
 				errs = append(errs, host.FieldError{Field: f.Key, Code: "required"})
 			}
-		case len(v) > limit || (!f.File && strings.Contains(v, "{")):
+		case len(v) > limit || (!f.File && strings.Contains(v, "{")) || (f.File && !validFile(v)):
 			errs = append(errs, host.FieldError{Field: f.Key, Code: "invalid"})
 		}
 	}

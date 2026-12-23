@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"errors"
 	"net"
 	"net/http"
 
@@ -40,11 +41,18 @@ func (rt *router) changePassword(w http.ResponseWriter, r *http.Request, s store
 	cookie, _ := r.Cookie(cookieName) // présent : requireUser l'a lu
 	newHash := auth.HashPassword(in.New)
 	err = rt.service.store.Tx(r.Context(), func(tx *sql.Tx) error {
+		if err := store.PasswordUnchanged(tx, id, hash); err != nil {
+			return err
+		}
 		if err := store.SetPassword(tx, id, newHash, auth.HashToken(cookie.Value)); err != nil {
 			return err
 		}
 		return store.AddAudit(tx, rt.config.Now(), s.Email, "user.password", s.Email, "")
 	})
+	if errors.Is(err, store.ErrPasswordChanged) {
+		fail(w, http.StatusUnauthorized, "invalid_credentials")
+		return
+	}
 	if err != nil {
 		internalError(w, err)
 		return

@@ -22,9 +22,7 @@
   async function load() {
     try {
       hosts = await api<Host[]>("GET", "/api/hosts");
-      api<DnsAccount[]>("GET", "/api/dns/accounts")
-        .then((list) => (accounts = list))
-        .catch(() => {});
+      loadAccounts();
       // Indication seulement : la liste reste utilisable sans elle.
       api<Certificate[]>("GET", "/api/certificates")
         .then((list) => (failed = new Set(list.filter((c) => c.state === "failed" || c.state === "expired").map((c) => c.hostId))))
@@ -47,7 +45,19 @@
     }
     await load();
   }
+
+  /**
+   * Relit les comptes DNS proposés dans la fiche d'un hôte. Appelé aussi au
+   * retour sur la fenêtre : la page DNS s'ouvre dans un autre onglet.
+   */
+  function loadAccounts() {
+    api<DnsAccount[]>("GET", "/api/dns/accounts")
+      .then((list) => (accounts = list))
+      .catch(() => {});
+  }
 </script>
+
+<svelte:window onfocus={loadAccounts} />
 
 {#if editing !== undefined}
   <HostForm {accounts} host={editing} oncancel={() => { editing = undefined; load(); }} onsaved={() => { editing = undefined; load(); }} />

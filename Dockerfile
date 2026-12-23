@@ -31,7 +31,7 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH xcaddy build v2.11.9 \
     --with github.com/caddy-dns/ovh@v1.1.1 \
     --with github.com/caddy-dns/gandi@v1.2.1 \
     --with github.com/caddy-dns/route53@v1.6.3 \
-    --with github.com/caddy-dns/hetzner@v1.0.0 \
+    --with github.com/caddy-dns/hetzner/v2@v2.0.1 \
     --with github.com/caddy-dns/scaleway@v0.2.2 \
     --with github.com/caddy-dns/infomaniak@v1.1.0 \
     --with github.com/caddy-dns/porkbun@v0.3.1 \

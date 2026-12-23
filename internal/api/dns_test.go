@@ -97,14 +97,14 @@ func TestSecretsNeverReturned(t *testing.T) {
 func TestFileSetting(t *testing.T) {
 	c, f, s, _ := signedIn(t)
 	s.options.DataDir = t.TempDir()
-	c.expect(t, "POST", "/api/dns/accounts", `{"name":"g","provider":"googleclouddns","settings":{"gcp_project":"p","gcp_application_default":"{\"k\":\"clef privée\"}"}}`, 201, "")
+	c.expect(t, "POST", "/api/dns/accounts", `{"name":"g","provider":"googleclouddns","settings":{"gcp_project":"p","gcp_application_default":"{\"type\":\"service_account\",\"client_email\":\"a@b.test\",\"private_key\":\"clef privée\"}"}}`, 201, "")
 	c.expect(t, "POST", "/api/hosts", wildcard, http.StatusCreated, "")
 	files, _ := filepath.Glob(filepath.Join(s.options.DataDir, "dns", "*"))
 	if len(files) != 1 || !strings.Contains(f.last(), files[0]) || strings.Contains(f.last(), "clef privée") {
 		t.Fatal(files, f.last())
 	}
 	info, _ := os.Stat(files[0])
-	if data, _ := os.ReadFile(files[0]); info.Mode().Perm() != 0o600 || string(data) != `{"k":"clef privée"}` {
+	if data, _ := os.ReadFile(files[0]); info.Mode().Perm() != 0o600 || !strings.Contains(string(data), "clef privée") || !strings.Contains(string(data), "oauth2.googleapis.com") {
 		t.Fatal(info.Mode(), string(data))
 	}
 }

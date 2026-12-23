@@ -83,6 +83,8 @@ fournisseur le permet :
 | Gandi | Jeton d'accès personnel avec la gestion de la configuration technique des domaines |
 | Cloudflare | Jeton d'API avec `Zone / DNS / Edit` et `Zone / Zone / Read` |
 | AWS Route 53 | `route53:ListHostedZonesByName`, `ListResourceRecordSets`, `ChangeResourceRecordSets`, `GetChange` |
+| Google Cloud DNS | Clé JSON d'un compte de service (seul type accepté) avec le rôle « Administrateur DNS » |
+| Hetzner | Jeton de la console Hetzner (API Cloud) ; l'ancienne console DNS est fermée |
 | Autres | Un jeton limité à la gestion des enregistrements DNS |
 
 > Seule la chaîne RFC 2136 est essayée de bout en bout. Pour les autres

@@ -60,7 +60,7 @@ func TestCheck(t *testing.T) {
 		"clé inconnue": {code("gandi", map[string]string{"bearer_token": "x", "autre": "y"}), "autre invalid"},
 		"variable":     {code("gandi", map[string]string{"bearer_token": "{file./etc/shadow}"}), "bearer_token invalid"},
 		"trop long":    {code("gandi", map[string]string{"bearer_token": strings.Repeat("a", 5000)}), "bearer_token invalid"},
-		"fichier JSON": {code("googleclouddns", map[string]string{"gcp_project": "p", "gcp_application_default": `{"type":"service_account"}`}), ""},
+		"fichier JSON": {code("googleclouddns", map[string]string{"gcp_project": "p", "gcp_application_default": `{"type":"service_account","client_email":"a@b.test","private_key":"K"}`}), ""},
 		"facultatif":   {code("cloudflare", map[string]string{"api_token": "x"}), ""},
 	} {
 		if tc.got != tc.want {
@@ -98,5 +98,31 @@ func TestCaddyAcceptsEveryProvider(t *testing.T) {
 			lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 			t.Errorf("%s : %s", p.ID, lines[len(lines)-1])
 		}
+	}
+}
+
+// TestServiceAccountOnly : une « clé » Google d'un autre type ferait lire des
+// fichiers par Caddy et les enverrait ailleurs ; elle est refusée, et le fichier
+// écrit ne garde que les champs d'un compte de service, envoyés à Google.
+func TestServiceAccountOnly(t *testing.T) {
+	bad := []string{
+		`{"type":"external_account","token_url":"https://x.test/","credential_source":{"file":"/data/gatewarden.db"}}`,
+		`{"type":"impersonated_service_account"}`,
+		`{"type":"service_account"}`,
+		`[1]`, `pas du JSON`,
+	}
+	for _, key := range bad {
+		if errs := Check("googleclouddns", map[string]string{"gcp_project": "p", "gcp_application_default": key}); len(errs) != 1 {
+			t.Error(key, errs)
+		}
+		if _, ok := ServiceAccountKey(key); ok {
+			t.Error("accepté :", key)
+		}
+	}
+	got, ok := ServiceAccountKey(`{"type":"service_account","client_email":"a@b.test","private_key":"K","private_key_id":"i",` +
+		`"token_uri":"https://x.test/","universe_domain":"x.test","credential_source":{"file":"/etc/passwd"}}`)
+	want := `{"client_email":"a@b.test","private_key":"K","private_key_id":"i","token_uri":"https://oauth2.googleapis.com/token","type":"service_account"}`
+	if !ok || got != want {
+		t.Fatal(got, ok)
 	}
 }

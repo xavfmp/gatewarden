@@ -135,7 +135,7 @@
   "host.validation": "Validation du certificat",
   "host.validationHttp": "Par HTTP (ports 80 et 443)",
   "host.validationDns": "Par DNS : {name}",
-  "host.validationHelp": "La validation par DNS est nécessaire pour les noms en *. Les comptes se gèrent ici :",
+  "host.validationHelp": "La validation par DNS est nécessaire pour les noms en *. Les comptes se gèrent ici (nouvel onglet) :",
   "error.dns_needs_acme": "La validation par DNS ne sert qu’avec Let’s Encrypt.",
   "error.name_taken": "Ce nom est déjà utilisé.",
   "error.dns_in_use": "Ce compte est utilisé par au moins un hôte. Changez d’abord la validation de ces hôtes.",

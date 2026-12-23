@@ -46,6 +46,21 @@ func (s *Store) Credentials(ctx context.Context, email string) (id int64, hash s
 	return id, hash, err
 }
 
+// ErrPasswordChanged : le mot de passe a changé depuis sa vérification.
+var ErrPasswordChanged = errors.New("mot de passe modifié entre-temps")
+
+// PasswordUnchanged vérifie, dans la transaction qui va s'y fier, que
+// l'empreinte vérifiée plus tôt est toujours celle du compte : la vérification
+// est lente et se fait hors transaction.
+func PasswordUnchanged(tx *sql.Tx, userID int64, hash string) error {
+	var current string
+	err := tx.QueryRow("SELECT password_hash FROM users WHERE id=?", userID).Scan(&current)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && current != hash) {
+		return ErrPasswordChanged
+	}
+	return err
+}
+
 // CreateSession ouvre une session et supprime les sessions expirées.
 func CreateSession(tx *sql.Tx, tokenHash string, userID int64, csrf string, now, expires time.Time) error {
 	if _, err := tx.Exec("DELETE FROM sessions WHERE expires_at <= ?", now.Unix()); err != nil {

@@ -122,7 +122,7 @@
         <option value={null}>{t("host.validationHttp")}</option>
         {#each accounts as a (a.id)}<option value={a.id}>{t("host.validationDns", { name: a.name })}</option>{/each}
       </select>
-      <p class="help">{t("host.validationHelp")} <a href="#/dns">{t("nav.dns")}</a></p>
+      <p class="help">{t("host.validationHelp")} <a href="#/dns" target="_blank">{t("nav.dns")}</a></p>
       {@render problem("dnsAccountId")}
     {/if}
     {#if form.tls !== "none"}

@@ -28,6 +28,13 @@ func (s *Service) optionsWith(accounts []store.DNSAccount) (caddycfg.Options, er
 				s.Secrets.Add(v)
 			}
 			if f.File && v != "" {
+				// Revérifié ici : la base a pu être écrite par une version qui
+				// acceptait tout.
+				key, ok := dnsprovider.ServiceAccountKey(v)
+				if !ok {
+					return o, fmt.Errorf("compte DNS %q : clé de compte de service non valide", a.Name)
+				}
+				v = key
 				path, err := writeSecretFile(filepath.Join(o.DataDir, "dns"), fmt.Sprintf("%d-%s", a.ID, f.Key), v)
 				if err != nil {
 					return o, err

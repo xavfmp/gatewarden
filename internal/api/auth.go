@@ -149,11 +149,18 @@ func (rt *router) login(w http.ResponseWriter, r *http.Request) {
 	rt.throttle.Reset(ip)
 	token, csrf, now := auth.NewToken(), auth.NewToken(), rt.config.Now()
 	err = rt.service.store.Tx(r.Context(), func(tx *sql.Tx) error {
+		if err := store.PasswordUnchanged(tx, id, hash); err != nil {
+			return err
+		}
 		if err := store.CreateSession(tx, auth.HashToken(token), id, csrf, now, now.Add(sessionTime)); err != nil {
 			return err
 		}
 		return store.AddAudit(tx, now, email, "user.login", email, ip)
 	})
+	if errors.Is(err, store.ErrPasswordChanged) {
+		fail(w, http.StatusUnauthorized, "invalid_credentials")
+		return
+	}
 	if err != nil {
 		internalError(w, err)
 		return

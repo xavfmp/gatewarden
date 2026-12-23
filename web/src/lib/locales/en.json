@@ -135,7 +135,7 @@
   "host.validation": "Certificate validation",
   "host.validationHttp": "Over HTTP (ports 80 and 443)",
   "host.validationDns": "Over DNS: {name}",
-  "host.validationHelp": "DNS validation is required for *. names. Manage accounts here:",
+  "host.validationHelp": "DNS validation is required for *. names. Manage accounts here (new tab):",
   "error.dns_needs_acme": "DNS validation only applies to Let’s Encrypt.",
   "error.name_taken": "This name is already used.",
   "error.dns_in_use": "This account is used by at least one host. Change those hosts’ validation first.",
