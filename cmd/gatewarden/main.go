@@ -53,6 +53,7 @@ func run() error {
 	options := caddycfg.Options{
 		AdminSocket: cfg.CaddySocket, DataDir: cfg.DataDir,
 		ACMEEmail: cfg.ACMEEmail, ACMECA: cfg.ACMECA, ACMECARoot: cfg.ACMECARoot,
+		KeepSessionCookie: cfg.AdminAllowProxy,
 	}
 	// Caddy démarre vide, puis reçoit la configuration de la base : si elle est
 	// refusée, l'interface reste disponible pour la corriger.

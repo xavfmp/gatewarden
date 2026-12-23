@@ -12,11 +12,12 @@ import (
 	"time"
 
 	"gatewarden/internal/auth"
+	"gatewarden/internal/caddycfg"
 	"gatewarden/internal/store"
 )
 
 const (
-	cookieName  = "gw_session"
+	cookieName  = caddycfg.SessionCookie
 	sessionTime = 12 * time.Hour
 	minPassword = 12
 	maxPassword = 1024

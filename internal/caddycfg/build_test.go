@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -204,5 +205,28 @@ func TestExactBeforeWildcard(t *testing.T) {
 // une cible HTTP.
 func TestTargetReceivesRequestedHost(t *testing.T) {
 	s := built(t, opts, []host.ProxyHost{h(1, "a.fr", func(p *host.ProxyHost) { p.Scheme = "https" })}, https...)
-	has(t, s, `"headers":{"request":{"set":{"Host":["{http.request.hostport}"]}}}`)
+	has(t, s, `"set":{"Host":["{http.request.hostport}"]}`)
+}
+
+// TestSessionCookieNotForwarded : une cible ne reçoit jamais le cookie de
+// session de Gatewarden, et garde les autres.
+func TestSessionCookieNotForwarded(t *testing.T) {
+	hosts := []host.ProxyHost{h(1, "a.fr")}
+	s := built(t, opts, hosts, https...)
+	has(t, s, `"replace":{"Cookie":[{"replace":"","search_regexp":"(^|;)\\s*gw_session=[^;]*"}]}`)
+	o := opts
+	o.KeepSessionCookie = true
+	lacks(t, built(t, o, hosts, https...), `gw_session`)
+
+	re := regexp.MustCompile(sessionCookieRE)
+	for in, want := range map[string]string{
+		"a=1; gw_session=x; b=2":         "a=1; b=2",
+		"gw_session=x; b=2":              "; b=2",
+		"gw_session=x; gw_session=y":     "",
+		"a=1; xgw_session=x; gw_other=2": "a=1; xgw_session=x; gw_other=2",
+	} {
+		if got := re.ReplaceAllString(in, ""); got != want {
+			t.Errorf("%q → %q, attendu %q", in, got, want)
+		}
+	}
 }

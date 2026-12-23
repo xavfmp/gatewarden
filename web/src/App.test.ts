@@ -1,0 +1,41 @@
+/** Application : la déconnexion n'est annoncée que si le serveur l'a faite. */
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import App from "./App.svelte";
+import { setLocale } from "./lib/i18n";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+/** Serveur factice connecté ; la déconnexion se comporte selon logout. */
+function server(logout: () => Promise<Response>) {
+  const reply = (body: unknown) => new Response(JSON.stringify(body));
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path === "/api/logout") return logout();
+    if (path === "/api/setup") return reply({ needed: false });
+    if (path === "/api/me") return reply({ email: "a@b.fr", csrf: "c" });
+    if (path === "/api/status") return reply({ caddy: true, lastError: "" });
+    return reply([]);
+  }));
+}
+
+describe("déconnexion", () => {
+  it("reste dans l'application si le serveur est injoignable", async () => {
+    setLocale("fr");
+    server(() => Promise.reject(new TypeError("down")));
+    render(App);
+    await fireEvent.click(await screen.findByRole("button", { name: "Se déconnecter" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Gatewarden ne répond pas");
+    expect(screen.queryByRole("button", { name: "Se connecter" })).toBeNull();
+  });
+
+  it("revient à la connexion quand le serveur confirme", async () => {
+    setLocale("fr");
+    server(async () => new Response("{}"));
+    render(App);
+    await fireEvent.click(await screen.findByRole("button", { name: "Se déconnecter" }));
+    expect(await screen.findByRole("button", { name: "Se connecter" })).toBeTruthy();
+  });
+});

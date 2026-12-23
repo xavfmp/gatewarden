@@ -1,7 +1,7 @@
 <!-- Choisit l'écran : initialisation, connexion ou application. -->
 <script lang="ts">
   import Layout from "./components/Layout.svelte";
-  import { api, onUnauthorized, setCsrf } from "./lib/api";
+  import { ApiError, api, onUnauthorized, setCsrf } from "./lib/api";
   import { locale, translator } from "./lib/i18n";
   import Audit from "./pages/Audit.svelte";
   import Dashboard from "./pages/Dashboard.svelte";
@@ -38,9 +38,21 @@
   }
   boot();
 
-  /** Ferme la session. */
+  let logoutError = $state("");
+
+  /** Ferme la session. On ne l'annonce que si le serveur l'a fermée : sinon elle
+   *  resterait ouverte à l'insu de l'utilisateur. */
   async function logout() {
-    await api("POST", "/api/logout", {}).catch(() => {});
+    logoutError = "";
+    try {
+      await api("POST", "/api/logout", {});
+    } catch (e) {
+      const code = (e as ApiError).code;
+      if (code !== "unauthorized") {
+        logoutError = code;
+        return;
+      }
+    }
     setCsrf("");
     screen = "login";
   }
@@ -54,6 +66,7 @@
   <Login ondone={enter} />
 {:else if screen === "app"}
   <Layout {route} {email} onlogout={logout}>
+    {#if logoutError}<div class="alert" role="alert">{t(`error.${logoutError}`)}</div>{/if}
     {#if route === "#/hosts"}<Hosts />{:else if route === "#/audit"}<Audit />{:else}<Dashboard />{/if}
   </Layout>
 {:else}

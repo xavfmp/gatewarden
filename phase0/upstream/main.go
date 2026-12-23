@@ -30,6 +30,10 @@ func main() {
 	})
 	mux.HandleFunc("POST /upload", upload)
 	mux.HandleFunc("GET /sse", sse)
+	// Renvoie les en-têtes reçus : sert à vérifier ce que le proxy transmet.
+	mux.HandleFunc("GET /headers", func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Write(w)
+	})
 	mux.HandleFunc("GET /slow", slow)
 	mux.HandleFunc("GET /ws", websocket)
 	log.Fatal(http.ListenAndServe(":8080", mux))

@@ -20,7 +20,18 @@ type Options struct {
 	ACMEEmail   string
 	ACMECA      string // vide : Let's Encrypt
 	ACMECARoot  string // racine PEM de ACMECA, pour les tests
+	// KeepSessionCookie transmet le cookie de l'interface aux cibles : seulement
+	// quand on a choisi de la placer derrière un proxy.
+	KeepSessionCookie bool
 }
+
+// SessionCookie est le nom du cookie de session de l'interface.
+const SessionCookie = "gw_session"
+
+// sessionCookieRE désigne ce cookie dans un en-tête Cookie, et lui seul. Les
+// cookies ignorent les ports : un site servi sous le même nom que l'interface le
+// recevrait sans ce retrait.
+const sessionCookieRE = `(^|;)\s*gw_session=[^;]*`
 
 // object est un objet JSON de la configuration.
 type object = map[string]any
@@ -65,7 +76,7 @@ func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
 			}
 		}
 		if h.TLS == host.TLSNone {
-			add(&plain, &plainWild, proxy(h))
+			add(&plain, &plainWild, proxy(h, o))
 			continue
 		}
 		wildcards = append(wildcards, wild...)
@@ -73,14 +84,14 @@ func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
 		if headers := responseHeaders(h, http3); headers != nil {
 			chain = append(chain, headers)
 		}
-		add(&secure, &secureWild, append(chain, proxy(h))...)
+		add(&secure, &secureWild, append(chain, proxy(h, o))...)
 		if h.ForceHTTPS {
 			add(&plain, &plainWild, object{
 				"handler": "static_response", "status_code": 308,
 				"headers": object{"Location": []string{"https://{http.request.host}{http.request.uri}"}},
 			})
 		} else {
-			add(&plain, &plainWild, proxy(h))
+			add(&plain, &plainWild, proxy(h, o))
 		}
 	}
 	secure, plain = append(secure, secureWild...), append(plain, plainWild...)
@@ -202,7 +213,7 @@ func responseHeaders(h host.ProxyHost, serverHasHTTP3 bool) any {
 }
 
 // proxy renvoie le handler qui relaie vers la cible de h.
-func proxy(h host.ProxyHost) object {
+func proxy(h host.ProxyHost, o Options) object {
 	transport := object{
 		"protocol": "http",
 		// 32 par défaut : sous charge, les ports vers la cible s'épuisent (502).
@@ -215,11 +226,15 @@ func proxy(h host.ProxyHost) object {
 		}
 		transport["tls"] = tls
 	}
+	// La cible voit le nom demandé, en HTTPS aussi (Caddy le remplacerait par
+	// l'adresse de la cible).
+	request := object{"set": object{"Host": []string{"{http.request.hostport}"}}}
+	if !o.KeepSessionCookie {
+		request["replace"] = object{"Cookie": []any{object{"search_regexp": sessionCookieRE, "replace": ""}}}
+	}
 	return object{
-		"handler": "reverse_proxy",
-		// La cible voit le nom demandé, en HTTPS aussi (Caddy le remplacerait
-		// par l'adresse de la cible).
-		"headers":   object{"request": object{"set": object{"Host": []string{"{http.request.hostport}"}}}},
+		"handler":   "reverse_proxy",
+		"headers":   object{"request": request},
 		"upstreams": []any{object{"dial": net.JoinHostPort(h.TargetHost, strconv.Itoa(h.TargetPort))}},
 		"transport": transport,
 		// Les WebSocket survivent 24 h à un changement de configuration.

@@ -256,6 +256,23 @@ func TestAdminThroughProxyRefused(t *testing.T) {
 	}
 }
 
+// TestTargetNeverSeesSessionCookie : le cookie de l'interface n'est pas relayé.
+func TestTargetNeverSeesSessionCookie(t *testing.T) {
+	login(t).create(t, hostFor("cookie.test", "none", 8080))
+	req, _ := http.NewRequest("GET", "http://gatewarden/headers", nil)
+	req.Host = "cookie.test"
+	req.Header.Set("Cookie", "a=1; gw_session=secret; b=2")
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if s := string(body); !strings.Contains(s, "Cookie: a=1; b=2") || strings.Contains(s, "gw_session") {
+		t.Fatal(s)
+	}
+}
+
 // TestRestartRestoresHosts : après un redémarrage, les sites sont servis sans
 // aucune action (second passage de run.sh).
 func TestRestartRestoresHosts(t *testing.T) {
