@@ -75,3 +75,16 @@ func TestValidate(t *testing.T) {
 		}
 	}
 }
+
+// TestDNSChallenge : DNS-01 exige Let's Encrypt, et permet les jokers.
+func TestDNSChallenge(t *testing.T) {
+	account := int64(1)
+	h := ProxyHost{Domains: []string{"*.a.fr"}, Scheme: "http", TargetHost: "app", TargetPort: 80, TLS: TLSACME, DNSAccountID: &account}
+	if errs := h.Validate(); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	h.TLS, h.Domains = TLSInternal, []string{"a.fr"}
+	if errs := h.Validate(); len(errs) != 1 || errs[0] != (FieldError{"dnsAccountId", "dns_needs_acme"}) {
+		t.Fatal(errs)
+	}
+}

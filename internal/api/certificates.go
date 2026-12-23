@@ -86,7 +86,7 @@ func (rt *router) certificates(w http.ResponseWriter, r *http.Request, _ store.S
 			}
 			c.State = certState(info, at, rt.config.Now())
 			if c.State == stateFailed {
-				c.Error = message
+				c.Error = rt.service.Secrets.Redact(message)
 			}
 			out = append(out, c)
 		}

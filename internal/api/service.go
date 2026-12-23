@@ -6,6 +6,8 @@ import (
 	"sync"
 
 	"gatewarden/internal/caddycfg"
+	"gatewarden/internal/dnsprovider"
+	"gatewarden/internal/host"
 	"gatewarden/internal/store"
 )
 
@@ -20,6 +22,8 @@ type Service struct {
 	store   *store.Store
 	engine  Engine
 	options caddycfg.Options
+	// Secrets masque les identifiants DNS dans les messages et les journaux.
+	Secrets *dnsprovider.Redactor
 
 	write sync.Mutex // un seul changement de configuration à la fois
 
@@ -29,7 +33,7 @@ type Service struct {
 
 // NewService assemble la base, le moteur et les options de génération.
 func NewService(s *store.Store, e Engine, o caddycfg.Options) *Service {
-	return &Service{store: s, engine: e, options: o}
+	return &Service{store: s, engine: e, options: o, Secrets: &dnsprovider.Redactor{}}
 }
 
 // LastError renvoie le dernier échec de chargement non résolu, ou "".
@@ -45,7 +49,7 @@ func (s *Service) setLastError(err error) {
 	defer s.mu.Unlock()
 	s.lastError = ""
 	if err != nil {
-		s.lastError = err.Error()
+		s.lastError = s.Secrets.Redact(err.Error())
 	}
 }
 
@@ -57,17 +61,31 @@ func (s *Service) Reapply(ctx context.Context) {
 	s.reapplyLocked(ctx)
 }
 
+// apply génère la configuration de hosts et la charge dans Caddy.
+func (s *Service) apply(ctx context.Context, hosts []host.ProxyHost) error {
+	accounts, err := s.store.ListDNSAccounts(ctx)
+	if err != nil {
+		return err
+	}
+	options, err := s.optionsWith(accounts)
+	if err != nil {
+		return err
+	}
+	cfg, err := caddycfg.Build(hosts, options)
+	if err != nil {
+		return err
+	}
+	return s.engine.Apply(ctx, cfg)
+}
+
 // reapplyLocked est Reapply quand le verrou d'écriture est déjà tenu.
 func (s *Service) reapplyLocked(ctx context.Context) {
 	hosts, err := s.store.ListHosts(ctx)
 	if err == nil {
-		var cfg []byte
-		if cfg, err = caddycfg.Build(hosts, s.options); err == nil {
-			err = s.engine.Apply(ctx, cfg)
-		}
+		err = s.apply(ctx, hosts)
 	}
 	s.setLastError(err)
 	if err != nil {
-		log.Printf("configuration non appliquée : %v", err)
+		log.Printf("configuration non appliquée : %s", s.Secrets.Redact(err.Error()))
 	}
 }

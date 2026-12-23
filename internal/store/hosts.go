@@ -59,7 +59,7 @@ func queryHost(ctx context.Context, q querier, id int64) (host.ProxyHost, error)
 func queryHosts(ctx context.Context, q querier, id int64) ([]host.ProxyHost, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT h.id, h.scheme, h.target_host, h.target_port, h.tls, h.force_https, h.hsts,
-		       h.http3, h.skip_target_verify, h.enabled, h.version, d.domain
+		       h.http3, h.skip_target_verify, h.enabled, h.version, h.dns_account_id, d.domain
 		FROM hosts h JOIN host_domains d ON d.host_id = h.id
 		WHERE ?1 = 0 OR h.id = ?1
 		ORDER BY h.id, d.position`, id)
@@ -72,7 +72,7 @@ func queryHosts(ctx context.Context, q querier, id int64) ([]host.ProxyHost, err
 		var h host.ProxyHost
 		var domain string
 		if err := rows.Scan(&h.ID, &h.Scheme, &h.TargetHost, &h.TargetPort, &h.TLS, &h.ForceHTTPS, &h.HSTS,
-			&h.HTTP3, &h.SkipTargetVerify, &h.Enabled, &h.Version, &domain); err != nil {
+			&h.HTTP3, &h.SkipTargetVerify, &h.Enabled, &h.Version, &h.DNSAccountID, &domain); err != nil {
 			return nil, err
 		}
 		if n := len(hosts); n == 0 || hosts[n-1].ID != h.ID {
@@ -85,10 +85,13 @@ func queryHosts(ctx context.Context, q querier, id int64) ([]host.ProxyHost, err
 
 // CreateHost enregistre h et remplit son ID et sa version.
 func CreateHost(tx *sql.Tx, h *host.ProxyHost) error {
+	if err := checkAccount(tx, h.DNSAccountID); err != nil {
+		return err
+	}
 	res, err := tx.Exec(`
-		INSERT INTO hosts (scheme, target_host, target_port, tls, force_https, hsts, http3, skip_target_verify, enabled)
-		VALUES (?,?,?,?,?,?,?,?,?)`,
-		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled)
+		INSERT INTO hosts (scheme, target_host, target_port, tls, force_https, hsts, http3, skip_target_verify, enabled, dns_account_id)
+		VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled, h.DNSAccountID)
 	if err != nil {
 		return err
 	}
@@ -102,11 +105,14 @@ func CreateHost(tx *sql.Tx, h *host.ProxyHost) error {
 // UpdateHost remplace l'hôte h.ID si h.Version est la version enregistrée, puis
 // incrémente la version. Sinon ErrStale ou ErrNotFound.
 func UpdateHost(tx *sql.Tx, h *host.ProxyHost) error {
+	if err := checkAccount(tx, h.DNSAccountID); err != nil {
+		return err
+	}
 	res, err := tx.Exec(`
 		UPDATE hosts SET scheme=?, target_host=?, target_port=?, tls=?, force_https=?, hsts=?,
-		       http3=?, skip_target_verify=?, enabled=?, version=version+1
+		       http3=?, skip_target_verify=?, enabled=?, dns_account_id=?, version=version+1
 		WHERE id=? AND version=?`,
-		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled,
+		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled, h.DNSAccountID,
 		h.ID, h.Version)
 	if err != nil {
 		return err

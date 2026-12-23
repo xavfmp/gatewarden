@@ -32,10 +32,10 @@ func version(t *testing.T, s *Store) (v int) {
 // TestOpenCreatesSchema : une base neuve reçoit le schéma courant.
 func TestOpenCreatesSchema(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "gw.db"))
-	if v := version(t, s); v != 1 {
+	if v := version(t, s); v != 2 {
 		t.Fatalf("version %d", v)
 	}
-	for _, table := range []string{"hosts", "host_domains", "users", "sessions", "audit"} {
+	for _, table := range []string{"hosts", "host_domains", "users", "sessions", "audit", "dns_accounts"} {
 		if _, err := s.db.Exec("SELECT * FROM " + table); err != nil {
 			t.Error(err)
 		}
@@ -138,5 +138,37 @@ func TestFailedMigrationLeavesVersion(t *testing.T) {
 	defer s.Close()
 	if _, err := s.db.Exec("SELECT * FROM b"); err == nil || version(t, s) != 1 {
 		t.Fatal("la migration n'a pas été annulée")
+	}
+}
+
+// TestMigrateFrom1A : une base de la version précédente garde ses hôtes et leurs
+// domaines, et elle est copiée avant.
+func TestMigrateFrom1A(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gw.db")
+	first, err := os.ReadFile("migrations/0001_init.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := openWith(path, fstest.MapFS{"0001_init.sql": {Data: first}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = old.db.Exec(`INSERT INTO hosts (scheme,target_host,target_port,tls,force_https,hsts,http3,skip_target_verify,enabled)
+		VALUES ('http','app',80,'acme',0,0,0,0,1); INSERT INTO host_domains VALUES ('a.fr',1,0)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	hosts, err := s.ListHosts(t.Context())
+	if err != nil || len(hosts) != 1 || len(hosts[0].Domains) != 1 || hosts[0].DNSAccountID != nil {
+		t.Fatal(hosts, err)
+	}
+	if _, err := os.Stat(path + ".v1.bak"); err != nil {
+		t.Fatal(err)
 	}
 }

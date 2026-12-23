@@ -230,3 +230,26 @@ func TestSessionCookieNotForwarded(t *testing.T) {
 		}
 	}
 }
+
+// TestDNSPolicies : une politique par compte DNS utilisé, avec ses réglages.
+func TestDNSPolicies(t *testing.T) {
+	o := opts
+	o.DNSResolvers = []string{"192.0.2.1:53"}
+	o.DNSAccounts = map[int64]DNSAccount{
+		1: {Provider: "gandi", Settings: map[string]string{"bearer_token": "t1"}},
+		2: {Provider: "ovh", Settings: map[string]string{"endpoint": "ovh-eu"}},
+		3: {Provider: "gandi", Settings: map[string]string{"bearer_token": "inutilisé"}},
+	}
+	use := func(account int64) func(*host.ProxyHost) {
+		return func(p *host.ProxyHost) { p.TLS = host.TLSACME; p.DNSAccountID = &account }
+	}
+	hosts := []host.ProxyHost{h(1, "*.a.fr", use(1)), h(2, "b.fr", use(2)), h(3, "c.fr", func(p *host.ProxyHost) { p.TLS = host.TLSACME })}
+	s := built(t, o, hosts, "apps", "tls")
+	has(t, s, `"challenges":{"dns":{"provider":{"bearer_token":"t1","name":"gandi"},"resolvers":["192.0.2.1:53"]}}`,
+		`"provider":{"endpoint":"ovh-eu","name":"ovh"}`, `"subjects":["*.a.fr"]`, `"subjects":["b.fr"]`, `"subjects":["c.fr"]`)
+	lacks(t, s, "inutilisé")
+	has(t, built(t, o, hosts), `"config":{"persist":false}`)
+	if _, err := Build([]host.ProxyHost{h(1, "a.fr", use(9))}, o); err == nil {
+		t.Fatal("compte absent accepté")
+	}
+}

@@ -1,6 +1,9 @@
 package settings
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 // env construit une fonction de lecture d'environnement à partir d'une table.
 func env(m map[string]string) func(string) string {
@@ -14,7 +17,7 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Settings{DataDir: "/data", AdminAddr: ":81", CaddyBin: "/usr/bin/caddy", CaddySocket: "/run/gatewarden/caddy.sock"}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }

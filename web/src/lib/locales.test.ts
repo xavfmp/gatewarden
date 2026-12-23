@@ -22,6 +22,13 @@ function serverCodes(): string[] {
 }
 
 describe("traductions", () => {
+  it("chaque réglage de fournisseur DNS a un libellé", () => {
+    const catalog = readFileSync("../internal/dnsprovider/catalog.go", "utf8");
+    const keys = [...catalog.matchAll(/(?:secret|value)\("(\w+)"|Key: "(\w+)"/g)].map((m) => m[1] ?? m[2]);
+    expect(keys.length).toBeGreaterThan(30);
+    for (const key of keys) expect(Object.keys(fr), key).toContain(`dnsField.${key}`);
+  });
+
   it("fr et en ont les mêmes clés, toutes remplies", () => {
     expect(Object.keys(en).sort()).toEqual(Object.keys(fr).sort());
     for (const text of [...Object.values(en), ...Object.values(fr)]) expect(text).not.toBe("");

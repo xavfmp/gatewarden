@@ -37,8 +37,8 @@ h2 { font-size: 1.25rem; margin: 0 0 1rem; }
 a { color: var(--accent); }
 :focus-visible { outline: 3px solid var(--warn); outline-offset: 2px; }
 
-button, input, select { font: inherit; color: inherit; border-radius: 4px; }
-input, select { width: 100%; padding: 0.45rem 0.6rem; background: var(--surface); border: 1px solid var(--line); }
+button, input, select, textarea { font: inherit; color: inherit; border-radius: 4px; }
+input, select, textarea { width: 100%; padding: 0.45rem 0.6rem; background: var(--surface); border: 1px solid var(--line); }
 input[type="checkbox"] { width: auto; }
 [aria-invalid="true"] { border-color: var(--danger); }
 button { padding: 0.45rem 0.9rem; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; cursor: pointer; }

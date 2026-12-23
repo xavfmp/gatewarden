@@ -10,12 +10,14 @@ services:
       GATEWARDEN_ACME_EMAIL: e2e@exemple.test
       GATEWARDEN_ACME_CA: https://pebble:14000/dir
       GATEWARDEN_ACME_CA_ROOT: /certs/pebble.minica.pem
+      # Vérification de propagation DNS-01 auprès du serveur DNS du banc.
+      GATEWARDEN_ACME_DNS_RESOLVERS: dnsserver:53
     volumes:
       - data:/data
       - ./certs:/certs:ro
     networks:
       e2e:
-        aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test]
+        aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test, app.dns01.test]
 
   upstream:
     build: ../../phase0/upstream
@@ -23,11 +25,17 @@ services:
 
   pebble:
     image: ghcr.io/letsencrypt/pebble:2.10.3
-    command: ["-config", "/cfg/pebble-config.json"]
+    # Pebble interroge le serveur DNS du banc, qui relaie à Docker le reste.
+    command: ["-config", "/cfg/pebble-config.json", "-dnsserver", "dnsserver:53"]
     environment:
       PEBBLE_VA_NOSLEEP: "1"
     volumes:
       - ./pebble-config.json:/cfg/pebble-config.json:ro
+    networks: [e2e]
+
+  # Autorité de la zone dns01.test, modifiable avec une clé TSIG (RFC 2136).
+  dnsserver:
+    build: ./dns
     networks: [e2e]
 
   tests:

@@ -20,6 +20,31 @@ export interface Host {
   skipTargetVerify: boolean;
   enabled: boolean;
   version: number;
+  dnsAccountId: number | null;
+}
+
+/** Réglage d'un fournisseur DNS. */
+export interface DnsField {
+  key: string;
+  secret: boolean;
+  required: boolean;
+  file: boolean;
+}
+
+/** Fournisseur DNS embarqué. */
+export interface DnsProvider {
+  id: string;
+  name: string;
+  fields: DnsField[];
+}
+
+/** Compte DNS tel que l'API le montre : sans les secrets. */
+export interface DnsAccount {
+  id: number;
+  name: string;
+  provider: string;
+  values: Record<string, string>;
+  secretsSet: string[];
 }
 
 /** État du certificat d'un nom. */

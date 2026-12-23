@@ -23,6 +23,25 @@ async function submit(status: number, body: unknown) {
 }
 
 describe("HostForm", () => {
+  it("propose la validation DNS avec Let's Encrypt, et l'oublie sinon", async () => {
+    setLocale("fr");
+    const spy = vi.fn().mockImplementation(async () => new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", spy);
+    const accounts = [{ id: 4, name: "Mon OVH", provider: "ovh", values: {}, secretsSet: [] }];
+    render(HostForm, { props: { host: null, accounts, onsaved: () => {}, oncancel: () => {} } });
+    await fireEvent.input(screen.getByLabelText("Noms de domaine"), { target: { value: "*.a.fr" } });
+    await fireEvent.click(screen.getByRole("tab", { name: "SSL" }));
+    const validation = screen.getByLabelText("Validation du certificat") as HTMLSelectElement;
+    validation.selectedIndex = 1;
+    await fireEvent.change(validation);
+    await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(JSON.parse(spy.mock.calls[0][1].body).dnsAccountId).toBe(4));
+    await fireEvent.change(screen.getByLabelText("Certificat"), { target: { value: "internal" } });
+    expect(screen.queryByLabelText("Validation du certificat")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(JSON.parse(spy.mock.calls[1][1].body).dnsAccountId).toBeNull());
+  });
+
   it("envoie la saisie puis signale l'enregistrement", async () => {
     const { spy, onsaved } = await submit(201, { id: 1 });
     await waitFor(() => expect(onsaved).toHaveBeenCalled());

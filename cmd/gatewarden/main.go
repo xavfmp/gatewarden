@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
@@ -66,6 +67,7 @@ func run() error {
 		AdminSocket: cfg.CaddySocket, DataDir: cfg.DataDir,
 		ACMEEmail: cfg.ACMEEmail, ACMECA: cfg.ACMECA, ACMECARoot: cfg.ACMECARoot,
 		KeepSessionCookie: cfg.AdminAllowProxy,
+		DNSResolvers:      cfg.ACMEDNSResolvers,
 	}
 	// Caddy démarre vide, puis reçoit la configuration de la base : si elle est
 	// refusée, l'interface reste disponible pour la corriger.
@@ -74,8 +76,11 @@ func run() error {
 		return err
 	}
 	caddy := engine.New(cfg.CaddyBin, cfg.CaddySocket)
+	service := api.NewService(db, caddy, options)
+	// Les journaux de Caddy passent par le masque des secrets DNS, puis vont sur
+	// la sortie d'erreur et au relevé des échecs de certificat.
 	failures := certs.NewCollector()
-	caddy.Logs = failures
+	caddy.Stderr = service.Secrets.Writer(io.MultiWriter(os.Stderr, failures))
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := caddy.Start(startup, empty); err != nil {
@@ -86,7 +91,6 @@ func run() error {
 		defer cancel()
 		caddy.Stop(shutdown)
 	}()
-	service := api.NewService(db, caddy, options)
 	service.Reapply(startup)
 
 	// Tant qu'aucun compte n'existe, un jeton affiché ici permet de le créer.

@@ -43,7 +43,15 @@ func (s *Service) change(ctx context.Context, at time.Time, user, action string,
 		if err != nil {
 			return err
 		}
-		cfg, err := caddycfg.Build(hosts, s.options)
+		accounts, err := store.DNSAccountsIn(ctx, tx)
+		if err != nil {
+			return err
+		}
+		options, err := s.optionsWith(accounts)
+		if err != nil {
+			return err
+		}
+		cfg, err := caddycfg.Build(hosts, options)
 		if err != nil {
 			return err
 		}
@@ -51,7 +59,10 @@ func (s *Service) change(ctx context.Context, at time.Time, user, action string,
 		if err := s.engine.Apply(ctx, cfg); err != nil {
 			// Un refus est sûr : l'ancienne configuration est restée.
 			var rejected *engine.RejectedError
-			sent = !errors.As(err, &rejected)
+			if sent = !errors.As(err, &rejected); !sent {
+				// Caddy peut citer un jeton dans son message.
+				rejected.Message = s.Secrets.Redact(rejected.Message)
+			}
 			return err
 		}
 		return store.AddAudit(tx, at, user, action, info.Object, info.Detail)

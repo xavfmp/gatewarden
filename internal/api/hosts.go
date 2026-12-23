@@ -26,6 +26,9 @@ func (rt *router) hostRoutes() {
 func hostError(w http.ResponseWriter, err error) {
 	var rejected *engine.RejectedError
 	switch {
+	case errors.Is(err, store.ErrNoAccount):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation",
+			"fields": []host.FieldError{{Field: "dnsAccountId", Code: "invalid"}}})
 	case errors.As(err, &rejected):
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "config_rejected", "detail": rejected.Message})
 	case errors.Is(err, store.ErrNotFound):

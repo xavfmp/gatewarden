@@ -4,16 +4,17 @@
 -->
 <script lang="ts">
   import { untrack } from "svelte";
-  import { ApiError, api, type Host } from "../lib/api";
+  import { ApiError, api, type DnsAccount, type Host } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
-  let { host, onsaved, oncancel }: { host: Host | null; onsaved: () => void; oncancel: () => void } = $props();
+  let { host, accounts = [], onsaved, oncancel }:
+    { host: Host | null; accounts?: DnsAccount[]; onsaved: () => void; oncancel: () => void } = $props();
   let t = $derived(translator($locale));
 
   // Copie de travail, prise à l'ouverture de la fiche.
   const start: Host = untrack(() => host) ?? {
     id: 0, domains: [], scheme: "http", targetHost: "", targetPort: 80, tls: "acme",
-    forceHttps: true, hsts: false, http3: true, skipTargetVerify: false, enabled: true, version: 0,
+    forceHttps: true, hsts: false, http3: true, skipTargetVerify: false, enabled: true, version: 0, dnsAccountId: null,
   };
   let form = $state({ ...start });
   let domains = $state(start.domains.join(", "));
@@ -22,7 +23,7 @@
   let failure = $state<ApiError | null>(null);
   let busy = $state(false);
 
-  const sslFields = ["tls", "forceHttps", "hsts", "http3"];
+  const sslFields = ["tls", "dnsAccountId", "forceHttps", "hsts", "http3"];
 
   /** Envoie la fiche ; les options liées au certificat tombent sans certificat. */
   async function save(event: SubmitEvent) {
@@ -35,6 +36,7 @@
       ...form,
       domains: domains.split(",").map((d) => d.trim()).filter(Boolean),
       targetPort: Number(form.targetPort),
+      dnsAccountId: form.tls === "acme" ? form.dnsAccountId : null,
       forceHttps: tls && form.forceHttps,
       hsts: tls && form.hsts,
       http3: tls && form.http3,
@@ -114,6 +116,15 @@
       {#each ["acme", "internal", "none"] as mode}<option value={mode}>{t(`tls.${mode}`)}</option>{/each}
     </select>
     {@render problem("tls")}
+    {#if form.tls === "acme"}
+      <label for="validation">{t("host.validation")}</label>
+      <select id="validation" bind:value={form.dnsAccountId} {...invalid("dnsAccountId")}>
+        <option value={null}>{t("host.validationHttp")}</option>
+        {#each accounts as a (a.id)}<option value={a.id}>{t("host.validationDns", { name: a.name })}</option>{/each}
+      </select>
+      <p class="help">{t("host.validationHelp")} <a href="#/dns">{t("nav.dns")}</a></p>
+      {@render problem("dnsAccountId")}
+    {/if}
     {#if form.tls !== "none"}
       <label class="check"><input type="checkbox" bind:checked={form.forceHttps} />{t("host.forceHttps")}</label>
       <label class="check"><input type="checkbox" bind:checked={form.http3} />{t("host.http3")}</label>

@@ -2,12 +2,13 @@
 <script lang="ts">
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import HostForm from "../components/HostForm.svelte";
-  import { ApiError, api, type Certificate, type Host } from "../lib/api";
+  import { ApiError, api, type Certificate, type DnsAccount, type Host } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
   let t = $derived(translator($locale));
   let hosts = $state<Host[] | null>(null);
   let search = $state("");
+  let accounts = $state<DnsAccount[]>([]);
   let failed = $state(new Set<number>()); // hôtes dont un certificat a échoué
   let editing = $state<Host | null | undefined>(undefined); // undefined : fiche fermée
   let deleting = $state<Host | null>(null);
@@ -21,6 +22,9 @@
   async function load() {
     try {
       hosts = await api<Host[]>("GET", "/api/hosts");
+      api<DnsAccount[]>("GET", "/api/dns/accounts")
+        .then((list) => (accounts = list))
+        .catch(() => {});
       // Indication seulement : la liste reste utilisable sans elle.
       api<Certificate[]>("GET", "/api/certificates")
         .then((list) => (failed = new Set(list.filter((c) => c.state === "failed" || c.state === "expired").map((c) => c.hostId))))
@@ -46,7 +50,7 @@
 </script>
 
 {#if editing !== undefined}
-  <HostForm host={editing} oncancel={() => { editing = undefined; load(); }} onsaved={() => { editing = undefined; load(); }} />
+  <HostForm {accounts} host={editing} oncancel={() => { editing = undefined; load(); }} onsaved={() => { editing = undefined; load(); }} />
 {:else}
   <div class="heading">
     <h1>{t("nav.hosts")}</h1>

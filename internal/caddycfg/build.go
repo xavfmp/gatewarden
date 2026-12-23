@@ -5,6 +5,8 @@ package caddycfg
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net"
 	"slices"
 	"strconv"
@@ -23,6 +25,14 @@ type Options struct {
 	// KeepSessionCookie transmet le cookie de l'interface aux cibles : seulement
 	// quand on a choisi de la placer derrière un proxy.
 	KeepSessionCookie bool
+	DNSAccounts       map[int64]DNSAccount // comptes désignés par les hôtes
+	DNSResolvers      []string             // vérification de propagation ; vide : ceux du système
+}
+
+// DNSAccount est le fournisseur DNS à configurer pour un compte.
+type DNSAccount struct {
+	Provider string
+	Settings map[string]string // réglages du module ; un fichier y est un chemin
 }
 
 // SessionCookie est le nom du cookie de session de l'interface.
@@ -47,6 +57,7 @@ func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
 	var secure, plain, secureWild, plainWild []any
 	var wildcards []string // jokers ayant un certificat
 	var acme, internal []string
+	byAccount := map[int64][]string{} // noms validés par DNS-01
 	http3 := false
 	for _, h := range sorted {
 		if !h.Enabled {
@@ -54,7 +65,11 @@ func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
 		}
 		switch h.TLS {
 		case host.TLSACME:
-			acme = append(acme, h.Domains...)
+			if h.DNSAccountID != nil {
+				byAccount[*h.DNSAccountID] = append(byAccount[*h.DNSAccountID], h.Domains...)
+			} else {
+				acme = append(acme, h.Domains...)
+			}
 		case host.TLSInternal:
 			internal = append(internal, h.Domains...)
 		}
@@ -116,7 +131,7 @@ func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
 			wildPolicies = append(wildPolicies, object{"subjects": wild, "issuers": []any{issuer}})
 		}
 	}
-	if len(acme) > 0 {
+	acmeIssuer := func() object {
 		issuer := object{"module": "acme"}
 		if o.ACMEEmail != "" {
 			issuer["email"] = o.ACMEEmail
@@ -127,14 +142,36 @@ func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
 		if o.ACMECARoot != "" {
 			issuer["trusted_roots_pem_files"] = []string{o.ACMECARoot}
 		}
-		policy(acme, issuer)
+		return issuer
+	}
+	if len(acme) > 0 {
+		policy(acme, acmeIssuer())
+	}
+	var named []string // noms validés par DNS-01
+	for _, id := range slices.Sorted(maps.Keys(byAccount)) {
+		account, ok := o.DNSAccounts[id]
+		if !ok {
+			return nil, fmt.Errorf("compte DNS %d inconnu", id)
+		}
+		provider := object{"name": account.Provider}
+		for key, value := range account.Settings {
+			provider[key] = value
+		}
+		dns := object{"provider": provider}
+		if len(o.DNSResolvers) > 0 {
+			dns["resolvers"] = o.DNSResolvers
+		}
+		issuer := acmeIssuer()
+		issuer["challenges"] = object{"dns": dns}
+		policy(byAccount[id], issuer)
+		named = append(named, byAccount[id]...)
 	}
 	if len(internal) > 0 {
 		policy(internal, object{"module": "internal"})
 	}
 	// Caddy ne demande pas de certificat pour un nom couvert par un joker : on
 	// l'exige, pour que ce nom ait celui que son hôte a choisi.
-	if automate := covered(append(slices.Clone(acme), internal...), wildcards); len(automate) > 0 {
+	if automate := covered(slices.Concat(acme, named, internal), wildcards); len(automate) > 0 {
 		tlsApp["certificates"] = object{"automate": automate}
 	}
 	if policies = append(policies, wildPolicies...); policies != nil {
@@ -142,7 +179,9 @@ func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
 	}
 
 	return json.Marshal(object{
-		"admin":   object{"listen": "unix/" + o.AdminSocket},
+		// persist false : la configuration contient les secrets DNS, Caddy ne
+		// doit pas la recopier sur disque.
+		"admin":   object{"listen": "unix/" + o.AdminSocket, "config": object{"persist": false}},
 		"storage": object{"module": "file_system", "root": o.DataDir + "/caddy"},
 		"apps": object{
 			"pki": object{"certificate_authorities": object{"local": object{"install_trust": false}}},

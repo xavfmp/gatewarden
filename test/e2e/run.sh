@@ -13,7 +13,7 @@ trap cleanup EXIT
 
 mkdir -p certs
 docker compose build
-docker compose up -d upstream pebble
+docker compose up -d upstream dnsserver pebble
 # Racine qui signe le certificat HTTPS de l'API de Pebble.
 docker compose cp pebble:/test/certs/pebble.minica.pem certs/
 docker compose up -d gatewarden
@@ -28,5 +28,9 @@ done
 export SETUP_TOKEN
 
 docker compose run --rm tests go test -v -count=1 ./...
+# La clé TSIG du compte DNS ne doit apparaître dans aucun journal.
+if docker compose logs gatewarden 2>&1 | grep -q "Z2F0ZXdhcmRlbi1lMmUtdHNpZy1rZXktMDEyMzQ1Njc="; then
+  echo "secret DNS présent dans les journaux" >&2; exit 1
+fi
 docker compose restart gatewarden
 E2E_PHASE=restart docker compose run --rm tests go test -v -count=1 -run TestRestartRestoresHosts ./...

@@ -54,6 +54,9 @@ func (h ProxyHost) Validate() []FieldError {
 	if h.TargetPort < 1 || h.TargetPort > 65535 {
 		add("targetPort", "invalid_port")
 	}
+	if h.DNSAccountID != nil && h.TLS != TLSACME {
+		add("dnsAccountId", "dns_needs_acme")
+	}
 	switch h.TLS {
 	case TLSACME, TLSInternal:
 	case TLSNone:
@@ -83,8 +86,8 @@ func (h ProxyHost) domainsError() string {
 		if slices.Contains(h.Domains[:i], d) {
 			return "duplicate_domain"
 		}
-		// Un certificat public pour *.x exige DNS-01 (phase 1B).
-		if h.TLS == TLSACME && strings.HasPrefix(d, "*.") {
+		// Un certificat public pour *.x exige DNS-01.
+		if h.TLS == TLSACME && h.DNSAccountID == nil && strings.HasPrefix(d, "*.") {
 			return "wildcard_needs_dns"
 		}
 	}

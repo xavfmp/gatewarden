@@ -25,6 +25,9 @@ type ProxyHost struct {
 	SkipTargetVerify bool     `json:"skipTargetVerify"` // cible https au certificat non vérifié
 	Enabled          bool     `json:"enabled"`
 	Version          int      `json:"version"` // refuse d'écraser une modification plus récente
+	// DNSAccountID désigne le compte DNS utilisé pour le certificat (DNS-01) ;
+	// nil : validation par HTTP.
+	DNSAccountID *int64 `json:"dnsAccountId"`
 }
 
 // FieldError signale une saisie refusée. Code est une clé de traduction.

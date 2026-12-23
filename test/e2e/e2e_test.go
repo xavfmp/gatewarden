@@ -303,6 +303,25 @@ func TestCertificateStatus(t *testing.T) {
 	})
 }
 
+// TestWildcardWithDNS01 : un certificat générique est obtenu en publiant le
+// défi dans un vrai serveur DNS (RFC 2136). La clé est celle de dns/named.conf.
+func TestWildcardWithDNS01(t *testing.T) {
+	if os.Getenv("E2E_PHASE") != "" {
+		t.Skip()
+	}
+	s := login(t)
+	code, account := s.call(t, "POST", "/api/dns/accounts", map[string]any{"name": "banc", "provider": "rfc2136",
+		"settings": map[string]string{"server": "dnsserver:53", "key_name": "gatewarden.", "key_alg": "hmac-sha256",
+			"key": "Z2F0ZXdhcmRlbi1lMmUtdHNpZy1rZXktMDEyMzQ1Njc="}})
+	if code != 201 {
+		t.Fatalf("compte : %d %v", code, account)
+	}
+	h := hostFor("*.dns01.test", "acme", 8080)
+	h["dnsAccountId"] = account["id"]
+	s.create(t, h)
+	serves(t, pebbleRoots, "app.dns01.test", false, 200, "HTTP/2.0")
+}
+
 // TestRestartRestoresHosts : après un redémarrage, les sites sont servis sans
 // aucune action (second passage de run.sh).
 func TestRestartRestoresHosts(t *testing.T) {

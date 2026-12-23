@@ -4,6 +4,7 @@ package settings
 import (
 	"fmt"
 	"net/url"
+	"strings"
 )
 
 // Settings rassemble les réglages fixés au démarrage.
@@ -17,6 +18,9 @@ type Settings struct {
 	ACMECARoot  string // racine PEM de cette autorité, pour les tests (GATEWARDEN_ACME_CA_ROOT)
 	// interface accessible derrière un proxy (GATEWARDEN_ADMIN_ALLOW_PROXY=true)
 	AdminAllowProxy bool
+	// résolveurs DNS de la vérification de propagation (DNS-01), séparés par des
+	// virgules (GATEWARDEN_ACME_DNS_RESOLVERS) ; vide : ceux du système
+	ACMEDNSResolvers []string
 }
 
 // Load lit les réglages avec getenv (os.Getenv en production) et applique les
@@ -38,6 +42,11 @@ func Load(getenv func(string) string) (Settings, error) {
 		ACMECARoot:  getenv("GATEWARDEN_ACME_CA_ROOT"),
 
 		AdminAllowProxy: getenv("GATEWARDEN_ADMIN_ALLOW_PROXY") == "true",
+	}
+	for _, r := range strings.Split(getenv("GATEWARDEN_ACME_DNS_RESOLVERS"), ",") {
+		if r = strings.TrimSpace(r); r != "" {
+			s.ACMEDNSResolvers = append(s.ACMEDNSResolvers, r)
+		}
 	}
 	if s.ACMECA != "" {
 		u, err := url.Parse(s.ACMECA)
