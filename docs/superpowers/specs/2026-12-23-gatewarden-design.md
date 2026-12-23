@@ -1,6 +1,6 @@
 # Gatewarden — design
 
-Date : 2026-12-23 · Statut : à valider
+Date : 2026-12-23 · Statut : validé, ajusté après la phase 0 (voir `phase0/RESULTS.md`)
 
 ## Intention
 
@@ -30,7 +30,7 @@ Un gestionnaire de reverse proxy avec interface web, dans l'esprit de Nginx Prox
 ## Anti-objectifs (ce qui serait un échec même si ça fonctionne)
 
 - Une interface qui demande de connaître la syntaxe du moteur pour les cas courants.
-- Une mise à jour ou un changement de réglage qui coupe les connexions en cours.
+- Une mise à jour ou un changement de réglage qui coupe les connexions en cours. Limite connue : après un changement de configuration, les WebSocket sont coupées au bout de 24 h ; l'interface le dit. (Un redémarrage du conteneur, lui, les coupe aussitôt.)
 - Une configuration qui ne se reconstruit pas depuis la base : la source de vérité est la base de Gatewarden, jamais un fichier édité à la main.
 - Un WAF ou un portail d'authentification qui, en cas de panne, laisse passer le trafic sans le dire (voir « Comportement en cas de panne »).
 
@@ -100,8 +100,8 @@ L'auteur veut un projet publié, utilisable par d'autres. Ce que cela implique d
 
 ## Comportement en cas de panne
 
-À décider par site et présenté clairement dans l'interface :
-- **CrowdSec ou WAF indisponible :** par défaut, le trafic continue de passer et un avertissement visible est affiché ; option « bloquer si indisponible » pour les sites sensibles.
+Présenté clairement dans l'interface :
+- **CrowdSec ou WAF indisponible :** le trafic continue de passer et un avertissement visible est affiché. L'option « bloquer si indisponible » est retirée : le bouncer 0.15.2 ne le permet pas. Elle pourra revenir si le module évolue.
 - **Portail d'authentification ou LDAP indisponible :** l'accès aux sites protégés est refusé (on ne laisse jamais passer sans authentification) ; les sessions déjà ouvertes continuent jusqu'à leur expiration.
 
 ## Phases
