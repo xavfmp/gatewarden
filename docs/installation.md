@@ -56,6 +56,48 @@ d'obtention » affiche la raison donnée par Caddy, qui réessaie de lui-même ;
 causes habituelles sont un nom qui ne pointe pas vers la machine ou les ports 80
 et 443 fermés. Après un redémarrage, un échec n'apparaît qu'au nouvel essai.
 
+## Certificats par DNS et noms en `*.`
+
+La validation par DNS (DNS-01) ne demande aucun port ouvert et permet les
+certificats génériques comme `*.exemple.fr`.
+
+1. Page « DNS » : « Ajouter un compte », choisissez le fournisseur et saisissez
+   ses identifiants.
+2. Dans la fiche d'un hôte, onglet SSL : certificat « Let’s Encrypt », puis
+   « Validation du certificat » : « Par DNS : *votre compte* ».
+
+Les noms doivent aussi pointer vers la machine (enregistrement A ou AAAA) pour
+que les visiteurs l'atteignent.
+
+Fournisseurs : acme-dns, AWS Route 53, Azure DNS, Cloudflare, deSEC,
+DigitalOcean, DuckDNS, Gandi, GoDaddy, Google Cloud DNS, Hetzner, Infomaniak,
+IONOS, Linode, Namecheap, Netlify, OVH, Porkbun, PowerDNS, RFC 2136 (BIND,
+Knot…), Scaleway, Vultr.
+
+Donnez au jeton le moins de droits possible, limités à la zone quand le
+fournisseur le permet :
+
+| Fournisseur | Droits |
+|-------------|--------|
+| OVH | Créez l'application et la clé sur la page « createToken » d'OVH, avec `GET`, `POST`, `PUT` et `DELETE` sur `/domain/zone/exemple.fr/*`. Point d'accès : `ovh-eu`, `ovh-ca` ou `ovh-us` |
+| Gandi | Jeton d'accès personnel avec la gestion de la configuration technique des domaines |
+| Cloudflare | Jeton d'API avec `Zone / DNS / Edit` et `Zone / Zone / Read` |
+| AWS Route 53 | `route53:ListHostedZonesByName`, `ListResourceRecordSets`, `ChangeResourceRecordSets`, `GetChange` |
+| Autres | Un jeton limité à la gestion des enregistrements DNS |
+
+> Seule la chaîne RFC 2136 est essayée de bout en bout. Pour les autres
+> fournisseurs, les réglages sont vérifiés par Caddy mais aucune émission n'a été
+> essayée : commencez avec le serveur d'essai de Let’s Encrypt
+> (`GATEWARDEN_ACME_CA`, ci-dessous).
+
+Les identifiants sont enregistrés **en clair** dans `/data` (lisible par le seul
+administrateur de la machine) : protégez vos sauvegardes. Ils ne sont jamais
+réaffichés et sont masqués dans les journaux. Modifier un compte : laissez un
+secret vide pour le conserver.
+
+Si votre réseau intercepte les requêtes DNS et que la vérification de propagation
+échoue, indiquez des résolveurs avec `GATEWARDEN_ACME_DNS_RESOLVERS`.
+
 ## Réglages
 
 | Variable | Rôle |
@@ -64,6 +106,7 @@ et 443 fermés. Après un redémarrage, un échec n'apparaît qu'au nouvel essai
 | `GATEWARDEN_ADMIN_BIND` | Adresse de la machine où publier le port 81 (défaut `127.0.0.1`) |
 | `GATEWARDEN_ADMIN_ALLOW_PROXY` | `true` pour accéder à l’interface à travers un reverse proxy (refusé par défaut) |
 | `GATEWARDEN_ACME_CA` | Autre serveur ACME (HTTPS), par exemple celui d'essai de Let’s Encrypt : `https://acme-staging-v02.api.letsencrypt.org/directory` |
+| `GATEWARDEN_ACME_DNS_RESOLVERS` | Résolveurs (séparés par des virgules) vérifiant la propagation DNS-01 |
 | `GATEWARDEN_ACME_CA_ROOT` | Certificat racine de ce serveur, s'il est privé |
 
 ## Exposer l'interface au réseau local
@@ -115,11 +158,14 @@ git pull && docker compose up -d --build
 La base est migrée au démarrage, après copie dans `gatewarden.db.vN.bak`. Une
 version plus ancienne refuse de démarrer sur une base plus récente.
 
+Depuis la version 1A : rien à faire. La base est migrée (copie
+`gatewarden.db.v1.bak`), les fichiers de données deviennent privés, et vos hôtes
+sont conservés. La première construction de l'image est plus longue.
+
 ## Limites connues
 
 - Pas encore dans l'interface : WAF, CrowdSec, authentification des sites,
-  redirections, streams, certificats importés, DNS-01 (donc pas de certificat
-  Let’s Encrypt pour `*.`), gestion des utilisateurs, statistiques.
+  redirections, streams, certificats importés, statistiques.
 - Après un changement de configuration, les WebSocket ouverts sont coupés au
   bout de 24 h ; un redémarrage du conteneur les coupe aussitôt.
 - La création du premier compte et la limite des essais de connexion s'appuient

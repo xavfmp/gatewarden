@@ -33,10 +33,15 @@ docker compose up -d --build
    licence).
 2. Une entrée dans `internal/dnsprovider/catalog.go` : le formulaire de
    l'interface en découle.
-3. `phase0/check-image.sh`, puis `sh scripts/test.sh go` : Caddy y vérifie chaque
+3. Ses libellés `dnsField.<réglage>` dans les deux fichiers de langue.
+4. `phase0/check-image.sh`, puis `sh scripts/test.sh go` : Caddy y vérifie chaque
    nom de réglage.
 
 ## Règles
+
+- Aucun secret (mot de passe, identifiant DNS) dans une réponse de l'API, le
+  journal ou les traces : les messages de Caddy passent par
+  `dnsprovider.Redactor`.
 
 - La base fait foi : si Caddy refuse une configuration, rien n'est enregistré.
 - Tout texte affiché passe par `web/src/lib/locales/` (français et anglais) ; un
