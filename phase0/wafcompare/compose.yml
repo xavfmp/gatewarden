@@ -1,0 +1,14 @@
+# Surcharge du banc pour la comparaison des WAF (voir run.sh).
+services:
+  caddy:
+    build:
+      context: ./wafcompare
+      args:
+        WASI: ${WASI:-0}
+    image: gatewarden-caddy:wafcompare-${WASI:-0}
+  crowdsec:
+    environment:
+      # Règles AppSec, téléchargées du catalogue CrowdSec au démarrage.
+      COLLECTIONS: crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules
+    volumes:
+      - ./wafcompare/appsec.yaml:/etc/crowdsec/acquis.d/appsec.yaml:ro

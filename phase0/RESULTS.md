@@ -128,3 +128,29 @@ Le débit maximal n'a pas été cherché.
   à travers le WAF (risque de mise en tampon), configuration refusée au démarrage (port occupé).
 - Le banc : Ctrl+C peut le laisser tourner ; `go mod tidy` à chaque passe demande le réseau ;
   `measure` ne vérifie pas le débit réellement atteint.
+
+## Comparaison de WAF plus légers
+
+`sh phase0/wafcompare/run.sh`. Même machine, médiane de 3 requêtes.
+
+| | CRS + Coraza | CRS + coraza-wasilibs 0.3.0 | CrowdSec AppSec (vpatch + generic) |
+|---|---|---|---|
+| Attaques d'essai bloquées | 12/12 | 12/12 | 2/12 (`.env`, `.git`) |
+| Faux positifs | 2/9 | 2/9 | 0/9 |
+| JSON 116 Kio | 609 ms | 42 ms | 3 ms |
+| JSON 1 Mio | 5,3 s | 0,38 s | 10 ms |
+| Formulaire 1 Mio | 5,8 s | 0,39 s | 10 ms |
+
+- Les 2 faux positifs de CRS sont `PUT` et `DELETE`, refusés par sa politique de méthodes par
+  défaut : à autoriser par réglage pour les API.
+- AppSec avec ces collections vise des failles connues (CVE), pas les attaques génériques. La
+  liste d'essai est générique : elle ne mesure pas sa couverture des CVE. AppSec avec CRS n'a
+  pas été essayé.
+- coraza-wasilibs : environ 15 fois plus rapide à détection identique sur ces essais. Tous les
+  tests `TestWAF*` passent. Mémoire de Caddy observée pendant ces tests : jusqu'à environ
+  190 Mio, contre environ 80 Mio sans. ARM64 compile, non exécuté.
+- Une limite de taille reste nécessaire : à 0,4 s par Mio, un corps de 100 Mio coûterait
+  encore de l'ordre de 40 s (extrapolation).
+
+**Recommandation :** OWASP CRS avec coraza-wasilibs, plus une limite de taille par défaut.
+AppSec peut s'ajouter plus tard comme protection rapide contre les CVE.
