@@ -26,6 +26,18 @@ administrateur (mot de passe de 12 caractères au moins). Il n'y a aucun mot de
 passe par défaut. Un nouveau jeton est tiré à chaque démarrage tant qu'aucun
 compte n'existe.
 
+## Mot de passe oublié
+
+Depuis la machine, serveur en marche :
+
+```sh
+docker compose exec gatewarden gatewarden reset-password adresse@exemple.fr
+```
+
+Saisissez le nouveau mot de passe, ou validez sans rien saisir pour en générer
+un. Les sessions du compte sont fermées. Pour le changer quand vous le
+connaissez, cliquez sur votre adresse dans l'interface.
+
 ## Ajouter un site
 
 « Hôtes proxy » puis « Ajouter un hôte » : noms de domaine, adresse et port de la

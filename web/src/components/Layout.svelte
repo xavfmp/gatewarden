@@ -17,7 +17,7 @@
       {/each}
     </ul>
     <div class="account">
-      <span>{email}</span>
+      <a href="#/account" aria-current={route === "#/account" ? "page" : undefined}>{email}</a>
       <select aria-label={t("nav.language")} value={$locale} onchange={(e) => setLocale(e.currentTarget.value as "fr" | "en")}>
         <option value="fr">Français</option>
         <option value="en">English</option>

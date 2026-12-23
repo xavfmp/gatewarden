@@ -19,8 +19,6 @@ import (
 const (
 	cookieName  = caddycfg.SessionCookie
 	sessionTime = 12 * time.Hour
-	minPassword = 12
-	maxPassword = 1024
 )
 
 // dummyHash sert à passer autant de temps sur un compte inconnu que sur un vrai.
@@ -35,6 +33,7 @@ func (rt *router) authRoutes() {
 	rt.mux.HandleFunc("POST /api/setup", rt.setup)
 	rt.mux.HandleFunc("POST /api/login", rt.login)
 	rt.mux.HandleFunc("POST /api/logout", rt.requireUser(rt.logout))
+	rt.mux.HandleFunc("POST /api/me/password", rt.requireUser(rt.changePassword))
 	rt.mux.HandleFunc("GET /api/me", rt.requireUser(func(w http.ResponseWriter, _ *http.Request, s store.Session) {
 		writeJSON(w, http.StatusOK, map[string]string{"email": s.Email, "csrf": s.CSRF})
 	}))
@@ -103,7 +102,7 @@ func (rt *router) setup(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnprocessableEntity, "invalid_email")
 		return
 	}
-	if n := len([]rune(in.Password)); n < minPassword || len(in.Password) > maxPassword {
+	if !auth.ValidPassword(in.Password) {
 		fail(w, http.StatusUnprocessableEntity, "weak_password")
 		return
 	}
@@ -144,7 +143,7 @@ func (rt *router) login(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	if len(in.Password) > maxPassword || !auth.VerifyPassword(hash, in.Password) || id == 0 {
+	if len(in.Password) > auth.MaxPassword || !auth.VerifyPassword(hash, in.Password) || id == 0 {
 		fail(w, http.StatusUnauthorized, "invalid_credentials")
 		return
 	}

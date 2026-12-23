@@ -65,3 +65,14 @@ func HashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
 }
+
+// Longueurs admises d'un mot de passe.
+const (
+	MinPassword = 12   // en caractères
+	MaxPassword = 1024 // en octets : au-delà, le calcul serait un abus
+)
+
+// ValidPassword dit si password peut être choisi.
+func ValidPassword(password string) bool {
+	return len([]rune(password)) >= MinPassword && len(password) <= MaxPassword
+}

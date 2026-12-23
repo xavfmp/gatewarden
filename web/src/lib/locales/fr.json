@@ -91,5 +91,12 @@
   "error.invalid_target": "Indiquez un nom ou une adresse IP, sans « http:// » ni port.",
   "error.invalid_port": "Port entre 1 et 65535.",
   "error.needs_tls": "Nécessite un certificat.",
-  "error.proxied": "L’interface n’est pas accessible à travers un proxy. Voir docs/installation.md."
+  "error.proxied": "L’interface n’est pas accessible à travers un proxy. Voir docs/installation.md.",
+  "account.title": "Mon compte",
+  "account.current": "Mot de passe actuel",
+  "account.new": "Nouveau mot de passe",
+  "account.submit": "Changer le mot de passe",
+  "account.done": "Mot de passe changé. Vos autres sessions sont fermées.",
+  "action.user.password": "Mot de passe changé",
+  "action.user.reset": "Mot de passe réinitialisé"
 }

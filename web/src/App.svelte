@@ -3,6 +3,7 @@
   import Layout from "./components/Layout.svelte";
   import { ApiError, api, onUnauthorized, setCsrf } from "./lib/api";
   import { locale, translator } from "./lib/i18n";
+  import Account from "./pages/Account.svelte";
   import Audit from "./pages/Audit.svelte";
   import Dashboard from "./pages/Dashboard.svelte";
   import Hosts from "./pages/Hosts.svelte";
@@ -67,7 +68,7 @@
 {:else if screen === "app"}
   <Layout {route} {email} onlogout={logout}>
     {#if logoutError}<div class="alert" role="alert">{t(`error.${logoutError}`)}</div>{/if}
-    {#if route === "#/hosts"}<Hosts />{:else if route === "#/audit"}<Audit />{:else}<Dashboard />{/if}
+    {#if route === "#/hosts"}<Hosts />{:else if route === "#/audit"}<Audit />{:else if route === "#/account"}<Account />{:else}<Dashboard />{/if}
   </Layout>
 {:else}
   <p class="gate">{t("common.loading")}</p>

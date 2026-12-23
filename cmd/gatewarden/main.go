@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
@@ -23,9 +24,19 @@ import (
 	"gatewarden/web"
 )
 
-// main lance run et quitte avec un code non nul en cas d'erreur.
+// main lance le serveur, ou la commande demandée, et quitte avec un code non nul en cas d'erreur.
 func main() {
-	if err := run(); err != nil {
+	command := run
+	if len(os.Args) > 1 {
+		command = func() error {
+			if os.Args[1] != "reset-password" {
+				return fmt.Errorf("commande inconnue %q ; commande disponible : reset-password <adresse>", os.Args[1])
+			}
+			syscall.Umask(0o077)
+			return runReset(os.Args[2:], os.Stdin, os.Stdout, os.Getenv)
+		}
+	}
+	if err := command(); err != nil {
 		log.Fatal(err)
 	}
 }
