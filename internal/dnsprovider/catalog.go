@@ -86,7 +86,8 @@ func Find(id string) (Provider, bool) {
 
 // Check vérifie les réglages saisis pour le fournisseur id : une erreur par
 // champ au plus. Une valeur contenant « { » est refusée, Caddy y lirait une
-// variable (et donc, par exemple, le contenu d'un fichier).
+// variable (et donc, par exemple, le contenu d'un fichier) ; « } » aussi, car
+// Caddy réécrit « \} » et le masque ne reconnaîtrait plus le secret.
 func Check(id string, values map[string]string) []host.FieldError {
 	provider, ok := Find(id)
 	if !ok {
@@ -106,7 +107,7 @@ func Check(id string, values map[string]string) []host.FieldError {
 			if f.Required {
 				errs = append(errs, host.FieldError{Field: f.Key, Code: "required"})
 			}
-		case len(v) > limit || (!f.File && strings.Contains(v, "{")) || (f.File && !validFile(v)):
+		case len(v) > limit || (!f.File && strings.ContainsAny(v, "{}")) || (f.File && !validFile(v)):
 			errs = append(errs, host.FieldError{Field: f.Key, Code: "invalid"})
 		}
 	}

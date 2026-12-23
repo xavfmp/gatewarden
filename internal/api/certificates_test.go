@@ -39,7 +39,7 @@ func TestCertificateStates(t *testing.T) {
 type failures map[string]string
 
 // Error rend l'échec du domaine, daté d'aujourd'hui.
-func (f failures) Error(d string) (string, time.Time, bool) {
+func (f failures) Error(d string, _ bool) (string, time.Time, bool) {
 	msg, ok := f[d]
 	return msg, time.Now(), ok
 }

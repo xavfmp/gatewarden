@@ -16,9 +16,9 @@ services:
     environment:
       # Adresse de contact transmise à l'autorité de certification (facultative).
       GATEWARDEN_ACME_EMAIL: ${GATEWARDEN_ACME_EMAIL:-}
-      # true pour accéder à l'interface à travers un reverse proxy (refusé sinon).
       # Résolveurs pour vérifier la propagation DNS-01 (facultatif).
       GATEWARDEN_ACME_DNS_RESOLVERS: ${GATEWARDEN_ACME_DNS_RESOLVERS:-}
+      # true pour accéder à l'interface à travers un reverse proxy (refusé sinon).
       GATEWARDEN_ADMIN_ALLOW_PROXY: ${GATEWARDEN_ADMIN_ALLOW_PROXY:-}
     volumes:
       - data:/data

@@ -19,17 +19,24 @@ type failure struct {
 	at      time.Time
 }
 
+// source distingue les échecs de l'autorité interne de ceux d'un serveur ACME :
+// un hôte passé de l'un à l'autre ne doit pas hériter d'un ancien échec.
+type source struct {
+	domain   string
+	internal bool
+}
+
 // Collector lit les journaux JSON de Caddy, qu'on lui écrit, et retient pour
 // chaque nom le dernier échec d'obtention ou de renouvellement.
 type Collector struct {
 	mu      sync.Mutex
 	partial []byte // début de ligne en attente de sa fin
 	skip    bool   // la ligne en cours est trop longue, on l'ignore
-	failed  map[string]failure
+	failed  map[source]failure
 }
 
 // NewCollector crée un collecteur vide.
-func NewCollector() *Collector { return &Collector{failed: map[string]failure{}} }
+func NewCollector() *Collector { return &Collector{failed: map[source]failure{}} }
 
 // Write découpe p en lignes ; il n'échoue jamais, pour ne pas gêner la copie des
 // journaux.
@@ -62,6 +69,7 @@ func (c *Collector) line(line []byte) {
 		Logger     string  `json:"logger"`
 		Msg        string  `json:"msg"`
 		Identifier string  `json:"identifier"`
+		Issuer     string  `json:"issuer"` // nom du dossier de l'émetteur
 		Error      string  `json:"error"`
 	}
 	if json.Unmarshal(line, &e) != nil || e.Identifier == "" || e.Msg != "could not get certificate from issuer" ||
@@ -71,13 +79,14 @@ func (c *Collector) line(line []byte) {
 	if r := []rune(e.Error); len(r) > maxMessage {
 		e.Error = string(r[:maxMessage])
 	}
-	c.failed[e.Identifier] = failure{e.Error, time.Unix(int64(e.TS), 0)}
+	c.failed[source{e.Identifier, e.Issuer == internalIssuer}] = failure{e.Error, time.Unix(int64(e.TS), 0)}
 }
 
-// Error renvoie le dernier échec retenu pour domain.
-func (c *Collector) Error(domain string) (message string, at time.Time, ok bool) {
+// Error renvoie le dernier échec retenu pour domain, auprès de l'autorité interne
+// ou d'un serveur ACME.
+func (c *Collector) Error(domain string, internal bool) (message string, at time.Time, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	f, ok := c.failed[domain]
+	f, ok := c.failed[source{domain, internal}]
 	return f.message, f.at, ok
 }

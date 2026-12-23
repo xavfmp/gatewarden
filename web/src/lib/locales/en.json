@@ -175,5 +175,6 @@
   "dnsField.token": "Token",
   "dnsField.user": "User",
   "dnsField.username": "Username",
-  "dnsField.zone_token": "Zone read token"
+  "dnsField.zone_token": "Zone read token",
+  "dns.clear": "Clear the saved value"
 }

@@ -10,7 +10,10 @@ afterEach(() => {
 });
 
 const providers = [
-  { id: "cloudflare", name: "Cloudflare", fields: [{ key: "api_token", secret: true, required: true, file: false }] },
+  { id: "cloudflare", name: "Cloudflare", fields: [
+    { key: "api_token", secret: true, required: true, file: false },
+    { key: "zone_token", secret: true, required: false, file: false },
+  ] },
   {
     id: "ovh",
     name: "OVH",
@@ -50,7 +53,7 @@ describe("DnsAccounts", () => {
     await fireEvent.input(secret, { target: { value: "s3cret" } });
     await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     await waitFor(() => expect(sent(spy, "POST")).toEqual({
-      name: "Perso", provider: "ovh", settings: { endpoint: "ovh-eu", application_secret: "s3cret" },
+      name: "Perso", provider: "ovh", settings: { endpoint: "ovh-eu", application_secret: "s3cret" }, clear: [],
     }));
   });
 
@@ -62,5 +65,23 @@ describe("DnsAccounts", () => {
     expect(secret.placeholder).toContain("conserver");
     await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     await waitFor(() => expect(sent(spy, "PUT").settings).toEqual({ endpoint: "ovh-eu" }));
+  });
+
+  it("efface un secret facultatif sur demande", async () => {
+    const spy = page([{ id: 1, name: "cf", provider: "cloudflare", values: {}, secretsSet: ["api_token", "zone_token"] }]);
+    await fireEvent.click(await screen.findByRole("button", { name: "Modifier" }));
+    await fireEvent.click(screen.getByRole("checkbox", { name: "Effacer la valeur enregistrée" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(sent(spy, "PUT").clear).toEqual(["zone_token"]));
+  });
+
+  it("n'envoie qu'une fois sur un double clic", async () => {
+    const spy = page([account]);
+    await fireEvent.click(await screen.findByRole("button", { name: "Modifier" }));
+    const form = screen.getByRole("button", { name: "Enregistrer" }).closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await screen.findByRole("button", { name: "Ajouter un compte" });
+    expect(spy.mock.calls.filter(([, init]) => init.method === "PUT")).toHaveLength(1);
   });
 });

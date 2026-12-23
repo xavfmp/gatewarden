@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -45,6 +46,26 @@ func (s *Service) optionsWith(accounts []store.DNSAccount) (caddycfg.Options, er
 		o.DNSAccounts[a.ID] = caddycfg.DNSAccount{Provider: a.Provider, Settings: settings}
 	}
 	return o, nil
+}
+
+// pruneSecretFiles supprime les fichiers de réglages que les comptes de o ne
+// désignent plus. À appeler une fois la configuration chargée et la base validée :
+// avant, l'ancienne configuration pourrait encore s'en servir.
+func pruneSecretFiles(o caddycfg.Options) {
+	used := map[string]bool{}
+	for _, a := range o.DNSAccounts {
+		for _, v := range a.Settings {
+			used[v] = true
+		}
+	}
+	files, _ := filepath.Glob(filepath.Join(o.DataDir, "dns", "*.json")) // motif fixe : pas d'erreur
+	for _, f := range files {
+		if !used[f] {
+			if err := os.Remove(f); err != nil {
+				log.Printf("ancienne clé non supprimée : %v", err)
+			}
+		}
+	}
 }
 
 // writeSecretFile écrit content dans un fichier privé. Le nom dépend du contenu :

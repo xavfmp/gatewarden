@@ -11,7 +11,7 @@ import (
 
 // CertErrors donne le dernier échec d'obtention d'un nom (certs.Collector).
 type CertErrors interface {
-	Error(domain string) (message string, at time.Time, ok bool)
+	Error(domain string, internal bool) (message string, at time.Time, ok bool)
 }
 
 // expiryWarning est le préavis d'expiration des certificats de longue durée.
@@ -80,7 +80,7 @@ func (rt *router) certificates(w http.ResponseWriter, r *http.Request, _ store.S
 			var message string
 			var at time.Time
 			if rt.config.CertErrors != nil {
-				if m, when, ok := rt.config.CertErrors.Error(domain); ok {
+				if m, when, ok := rt.config.CertErrors.Error(domain, h.TLS == host.TLSInternal); ok {
 					message, at = m, when
 				}
 			}

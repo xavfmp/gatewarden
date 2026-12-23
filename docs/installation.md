@@ -95,7 +95,9 @@ fournisseur le permet :
 Les identifiants sont enregistrés **en clair** dans `/data` (lisible par le seul
 administrateur de la machine) : protégez vos sauvegardes. Ils ne sont jamais
 réaffichés et sont masqués dans les journaux. Modifier un compte : laissez un
-secret vide pour le conserver.
+secret vide pour le conserver, ou cochez « Effacer la valeur enregistrée » s'il est
+facultatif. Changer l'adresse du serveur (PowerDNS, acme-dns) oblige à ressaisir
+le secret. Les accolades sont refusées dans les identifiants.
 
 Si votre réseau intercepte les requêtes DNS et que la vérification de propagation
 échoue, indiquez des résolveurs avec `GATEWARDEN_ACME_DNS_RESOLVERS`.

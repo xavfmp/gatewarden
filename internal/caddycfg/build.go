@@ -43,6 +43,10 @@ const SessionCookie = "gw_session"
 // recevrait sans ce retrait.
 const sessionCookieRE = `(^|;)\s*gw_session=[^;]*`
 
+// leftoverRE désigne le séparateur resté en tête quand ce cookie était le
+// premier : certains serveurs ignorent tout l'en-tête s'il commence ainsi.
+const leftoverRE = `^;\s*`
+
 // object est un objet JSON de la configuration.
 type object = map[string]any
 
@@ -269,7 +273,10 @@ func proxy(h host.ProxyHost, o Options) object {
 	// l'adresse de la cible).
 	request := object{"set": object{"Host": []string{"{http.request.hostport}"}}}
 	if !o.KeepSessionCookie {
-		request["replace"] = object{"Cookie": []any{object{"search_regexp": sessionCookieRE, "replace": ""}}}
+		request["replace"] = object{"Cookie": []any{
+			object{"search_regexp": sessionCookieRE, "replace": ""},
+			object{"search_regexp": leftoverRE, "replace": ""},
+		}}
 	}
 	return object{
 		"handler":   "reverse_proxy",

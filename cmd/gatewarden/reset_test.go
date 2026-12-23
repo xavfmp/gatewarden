@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -100,5 +101,32 @@ func TestResetRefused(t *testing.T) {
 	}
 	if matches, _ := filepath.Glob(filepath.Join(empty, "*")); matches != nil {
 		t.Fatal("base créée", matches)
+	}
+}
+
+// deleting supprime le compte pendant que la commande attend la saisie.
+type deleting struct{ do func() }
+
+// Read supprime puis signale la fin de la saisie.
+func (d deleting) Read([]byte) (int, error) {
+	d.do()
+	return 0, io.EOF
+}
+
+// TestResetAccountGone : un compte supprimé entre-temps n'est pas « remplacé ».
+func TestResetAccountGone(t *testing.T) {
+	db, env := account(t)
+	var out strings.Builder
+	in := deleting{func() {
+		if err := db.Tx(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.Exec("DELETE FROM users")
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	err := runReset([]string{"a@b.fr"}, in, &out, env)
+	if err == nil || strings.Contains(out.String(), "remplacé") {
+		t.Fatal(err, out.String())
 	}
 }

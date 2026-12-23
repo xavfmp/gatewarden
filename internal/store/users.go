@@ -90,12 +90,16 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
 }
 
 // SetPassword remplace l'empreinte du compte et ferme ses sessions, sauf celle
-// de keepTokenHash (vide : toutes).
+// de keepTokenHash (vide : toutes). ErrNotFound si le compte n'existe plus.
 func SetPassword(tx *sql.Tx, userID int64, hash, keepTokenHash string) error {
-	if _, err := tx.Exec("UPDATE users SET password_hash=? WHERE id=?", hash, userID); err != nil {
+	res, err := tx.Exec("UPDATE users SET password_hash=? WHERE id=?", hash, userID)
+	if err != nil {
 		return err
 	}
-	_, err := tx.Exec("DELETE FROM sessions WHERE user_id=? AND token_hash<>?", userID, keepTokenHash)
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return cmpErr(err, ErrNotFound)
+	}
+	_, err = tx.Exec("DELETE FROM sessions WHERE user_id=? AND token_hash<>?", userID, keepTokenHash)
 	return err
 }
 

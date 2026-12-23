@@ -72,10 +72,12 @@ type accountInput struct {
 	Name     string            `json:"name"`
 	Provider string            `json:"provider"`
 	Settings map[string]string `json:"settings"`
+	Clear    []string          `json:"clear"` // secrets à effacer au lieu de les conserver
 }
 
 // account vérifie la saisie et construit le compte. previous, s'il n'est pas nul,
-// fournit les secrets laissés vides, pour le même fournisseur seulement.
+// fournit les secrets laissés vides, pour le même fournisseur seulement et à la
+// même adresse : sinon un secret enregistré partirait vers un autre serveur.
 func (in accountInput) account(previous *store.DNSAccount) (store.DNSAccount, []host.FieldError) {
 	a := store.DNSAccount{Name: strings.TrimSpace(in.Name), Provider: in.Provider, Settings: map[string]string{}}
 	for key, value := range in.Settings {
@@ -85,9 +87,10 @@ func (in accountInput) account(previous *store.DNSAccount) (store.DNSAccount, []
 	}
 	if previous != nil {
 		a.ID = previous.ID
-		if provider, ok := dnsprovider.Find(a.Provider); ok && previous.Provider == a.Provider {
+		if provider, ok := dnsprovider.Find(a.Provider); ok && previous.Provider == a.Provider &&
+			previous.Settings["server_url"] == a.Settings["server_url"] {
 			for _, f := range provider.Fields {
-				if f.Secret && a.Settings[f.Key] == "" && previous.Settings[f.Key] != "" {
+				if f.Secret && a.Settings[f.Key] == "" && previous.Settings[f.Key] != "" && !slices.Contains(in.Clear, f.Key) {
 					a.Settings[f.Key] = previous.Settings[f.Key]
 				}
 			}

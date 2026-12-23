@@ -59,6 +59,7 @@ func TestCheck(t *testing.T) {
 		"absent":       {code("gandi", map[string]string{}), "bearer_token required"},
 		"clé inconnue": {code("gandi", map[string]string{"bearer_token": "x", "autre": "y"}), "autre invalid"},
 		"variable":     {code("gandi", map[string]string{"bearer_token": "{file./etc/shadow}"}), "bearer_token invalid"},
+		"accolade":     {code("gandi", map[string]string{"bearer_token": `abcd\}efgh`}), "bearer_token invalid"},
 		"trop long":    {code("gandi", map[string]string{"bearer_token": strings.Repeat("a", 5000)}), "bearer_token invalid"},
 		"fichier JSON": {code("googleclouddns", map[string]string{"gcp_project": "p", "gcp_application_default": `{"type":"service_account","client_email":"a@b.test","private_key":"K"}`}), ""},
 		"facultatif":   {code("cloudflare", map[string]string{"api_token": "x"}), ""},
@@ -124,5 +125,15 @@ func TestServiceAccountOnly(t *testing.T) {
 	want := `{"client_email":"a@b.test","private_key":"K","private_key_id":"i","token_uri":"https://oauth2.googleapis.com/token","type":"service_account"}`
 	if !ok || got != want {
 		t.Fatal(got, ok)
+	}
+}
+
+// TestRedactUnescapedJSON : les journaux de Caddy laissent « & < > » tels quels
+// dans un JSON qui échappe par ailleurs les guillemets.
+func TestRedactUnescapedJSON(t *testing.T) {
+	r := &Redactor{}
+	r.Add(`ab"cd&ef<gh`)
+	if got := r.Redact(`{"error":"token 'ab\"cd&ef<gh' refused"}`); strings.Contains(got, "cd&ef") {
+		t.Fatal(got)
 	}
 }

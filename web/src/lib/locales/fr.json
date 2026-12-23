@@ -175,5 +175,6 @@
   "dnsField.token": "Jeton",
   "dnsField.user": "Utilisateur",
   "dnsField.username": "Nom d’utilisateur",
-  "dnsField.zone_token": "Jeton de lecture des zones"
+  "dnsField.zone_token": "Jeton de lecture des zones",
+  "dns.clear": "Effacer la valeur enregistrée"
 }

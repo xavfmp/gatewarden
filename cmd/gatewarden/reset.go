@@ -67,6 +67,9 @@ func runReset(args []string, in io.Reader, out io.Writer, getenv func(string) st
 		}
 		return store.AddAudit(tx, time.Now(), "console", "user.reset", email, "")
 	})
+	if errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("le compte %q vient d'être supprimé", email)
+	}
 	if err != nil {
 		return err
 	}

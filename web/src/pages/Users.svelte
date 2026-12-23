@@ -13,6 +13,7 @@
   let t = $derived(translator($locale));
   let users = $state<User[] | null>(null);
   let added = $state(""), password = $state(""), error = $state("");
+  let busy = $state(false);
   let deleting = $state<User | null>(null);
 
   /** Relit la liste. */
@@ -27,12 +28,15 @@
 
   /** Exécute une action puis relit la liste ; la saisie reste en cas d'échec. */
   async function run(action: () => Promise<unknown>) {
+    if (busy) return;
+    busy = true;
     error = "";
     try {
       await action();
     } catch (e) {
       error = (e as ApiError).code;
     }
+    busy = false;
     await load();
   }
 
@@ -78,7 +82,7 @@
   <label for="new-password">{t("field.password")}</label>
   <input id="new-password" type="password" bind:value={password} autocomplete="new-password" required />
   <p class="help">{t("field.passwordHelp")}</p>
-  <div class="actions"><button type="submit">{t("users.add")}</button></div>
+  <div class="actions"><button type="submit" disabled={busy}>{t("users.add")}</button></div>
 </form>
 
 {#if deleting}

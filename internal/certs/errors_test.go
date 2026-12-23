@@ -21,11 +21,11 @@ func TestCollector(t *testing.T) {
 			t.Fatal(n, err)
 		}
 	}
-	msg, at, ok := c.Error("b.test")
+	msg, at, ok := c.Error("b.test", false)
 	if !ok || msg != "connection refused" || at.Unix() != 1798061037 {
 		t.Fatal(msg, at, ok)
 	}
-	if _, _, ok := c.Error("c.test"); ok {
+	if _, _, ok := c.Error("c.test", false); ok {
 		t.Fatal("autre message retenu")
 	}
 }
@@ -35,11 +35,24 @@ func TestCollectorBounds(t *testing.T) {
 	c := NewCollector()
 	c.Write([]byte(strings.Repeat("x", 1<<20)))
 	c.Write([]byte("\n" + strings.Replace(obtain, "connection refused", strings.Repeat("é", 900), 1)))
-	msg, _, ok := c.Error("b.test")
+	msg, _, ok := c.Error("b.test", false)
 	if !ok || len([]rune(msg)) > 500 {
 		t.Fatal(ok, len([]rune(msg)))
 	}
 	if len(c.partial) > maxLine {
 		t.Fatal(len(c.partial))
+	}
+}
+
+// TestCollectorPerIssuer : un échec ACME ne concerne pas le certificat interne,
+// et inversement.
+func TestCollectorPerIssuer(t *testing.T) {
+	c := NewCollector()
+	c.Write([]byte(obtain))
+	c.Write([]byte(strings.NewReplacer(`"issuer":"x"`, `"issuer":"local"`, "b.test", "d.test").Replace(obtain)))
+	_, _, internal := c.Error("b.test", true)
+	_, _, acme := c.Error("d.test", false)
+	if _, _, ok := c.Error("d.test", true); !ok || internal || acme {
+		t.Fatal(ok, internal, acme)
 	}
 }

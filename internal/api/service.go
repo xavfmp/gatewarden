@@ -75,7 +75,11 @@ func (s *Service) apply(ctx context.Context, hosts []host.ProxyHost) error {
 	if err != nil {
 		return err
 	}
-	return s.engine.Apply(ctx, cfg)
+	if err := s.engine.Apply(ctx, cfg); err != nil {
+		return err
+	}
+	pruneSecretFiles(options)
+	return nil
 }
 
 // reapplyLocked est Reapply quand le verrou d'écriture est déjà tenu.

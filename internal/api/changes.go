@@ -34,6 +34,7 @@ func (s *Service) change(ctx context.Context, at time.Time, user, action string,
 	defer cancel()
 
 	var sent bool // Caddy a peut-être la nouvelle configuration
+	var options caddycfg.Options
 	err := s.store.Tx(ctx, func(tx *sql.Tx) error {
 		info, err := mutate(tx)
 		if err != nil {
@@ -47,8 +48,7 @@ func (s *Service) change(ctx context.Context, at time.Time, user, action string,
 		if err != nil {
 			return err
 		}
-		options, err := s.optionsWith(accounts)
-		if err != nil {
+		if options, err = s.optionsWith(accounts); err != nil {
 			return err
 		}
 		cfg, err := caddycfg.Build(hosts, options)
@@ -70,6 +70,7 @@ func (s *Service) change(ctx context.Context, at time.Time, user, action string,
 	switch {
 	case err == nil:
 		s.setLastError(nil)
+		pruneSecretFiles(options)
 	case sent:
 		// La base n'a rien gardé mais Caddy a pu charger le changement. Le délai
 		// ci-dessus est peut-être épuisé : il en faut un neuf.

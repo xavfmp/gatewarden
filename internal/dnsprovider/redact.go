@@ -28,9 +28,15 @@ func (r *Redactor) Add(values ...string) {
 		if len(v) < 4 {
 			continue
 		}
-		// Forme brute, et forme échappée telle qu'elle apparaît dans du JSON.
+		// Forme brute, et formes échappées telles qu'elles apparaissent dans du
+		// JSON : les journaux de Caddy, eux, laissent « & < > » tels quels.
 		quoted, _ := json.Marshal(v)
-		for _, form := range []string{v, string(quoted[1 : len(quoted)-1])} {
+		var raw bytes.Buffer
+		enc := json.NewEncoder(&raw)
+		enc.SetEscapeHTML(false)
+		enc.Encode(v) // une chaîne s'encode toujours
+		plain := strings.TrimSuffix(raw.String(), "\n")
+		for _, form := range []string{v, string(quoted[1 : len(quoted)-1]), plain[1 : len(plain)-1]} {
 			if !slices.Contains(r.secrets, form) {
 				r.secrets = append(r.secrets, form)
 			}
