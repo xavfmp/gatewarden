@@ -38,6 +38,7 @@ le même réseau Docker que Gatewarden et indiquez son nom.
 |----------|------|
 | `GATEWARDEN_ACME_EMAIL` | Adresse de contact donnée à Let’s Encrypt |
 | `GATEWARDEN_ADMIN_BIND` | Adresse de la machine où publier le port 81 (défaut `127.0.0.1`) |
+| `GATEWARDEN_ADMIN_ALLOW_PROXY` | `true` pour accéder à l’interface à travers un reverse proxy (refusé par défaut) |
 | `GATEWARDEN_ACME_CA` | Autre serveur ACME (HTTPS), par exemple celui d'essai de Let’s Encrypt : `https://acme-staging-v02.api.letsencrypt.org/directory` |
 | `GATEWARDEN_ACME_CA_ROOT` | Certificat racine de ce serveur, s'il est privé |
 
@@ -54,6 +55,12 @@ Mettez l'adresse de la machine sur ce réseau, jamais `0.0.0.0` sur une machine
 exposée à Internet, et ne redirigez pas le port 81 sur votre routeur. Le mot de
 passe et la session circulent en clair sur ce réseau. Pour un accès distant,
 passez par un tunnel SSH ou un VPN.
+
+Gatewarden refuse par défaut les requêtes relayées par un proxy (en-têtes
+`X-Forwarded-For`, `Via`…) : un hôte qui viserait le port 81 ne publie donc pas
+l'interface. Si vous la placez volontairement derrière un proxy HTTPS, définissez
+`GATEWARDEN_ADMIN_ALLOW_PROXY=true` ; la limite des essais de connexion est alors
+commune à tous les visiteurs de ce proxy.
 
 ## Sauvegarder et restaurer
 

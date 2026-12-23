@@ -84,7 +84,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	handler := api.NewRouter(service, api.RouterConfig{SetupToken: setupToken, Static: ui})
+	handler := api.NewRouter(service, api.RouterConfig{SetupToken: setupToken, Static: ui,
+		AllowProxied: cfg.AdminAllowProxy})
 	srv := &http.Server{Addr: cfg.AdminAddr, Handler: handler,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}
 

@@ -227,6 +227,35 @@ func TestUnreachableTarget(t *testing.T) {
 	serves(t, internalRoots, "down.test", false, 200, "HTTP/2.0")
 }
 
+// TestExactHostUnderWildcard : un nom exact créé après « *. » a sa propre cible
+// et son propre certificat ; le joker sert les autres noms.
+func TestExactHostUnderWildcard(t *testing.T) {
+	s := login(t)
+	s.create(t, hostFor("*.wild.test", "internal", 9999))
+	s.create(t, hostFor("app.wild.test", "acme", 8080))
+	serves(t, pebbleRoots, "app.wild.test", false, 200, "HTTP/2.0")
+	serves(t, internalRoots, "other.wild.test", false, 502, "HTTP/2.0")
+}
+
+// TestAdminThroughProxyRefused : un hôte visant le port 81 ne publie pas
+// l'interface.
+func TestAdminThroughProxyRefused(t *testing.T) {
+	h := hostFor("admin.test", "none", 81)
+	h["targetHost"] = "127.0.0.1"
+	login(t).create(t, h)
+	req, _ := http.NewRequest("GET", "http://gatewarden/api/setup", nil)
+	req.Host = "admin.test"
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 403 || !strings.Contains(string(body), "proxied") {
+		t.Fatal(resp.StatusCode, string(body))
+	}
+}
+
 // TestRestartRestoresHosts : après un redémarrage, les sites sont servis sans
 // aucune action (second passage de run.sh).
 func TestRestartRestoresHosts(t *testing.T) {

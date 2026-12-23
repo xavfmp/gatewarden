@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ type fakeEngine struct {
 	mu      sync.Mutex
 	configs []string
 	reject  string
+	lose    bool // le prochain chargement réussit mais sa réponse se perd
 }
 
 // Apply enregistre cfg, ou la refuse avec le message reject.
@@ -29,6 +31,10 @@ func (f *fakeEngine) Apply(_ context.Context, cfg []byte) error {
 		return &engine.RejectedError{Message: f.reject}
 	}
 	f.configs = append(f.configs, string(cfg))
+	if f.lose {
+		f.lose = false
+		return errors.New("réponse perdue")
+	}
 	return nil
 }
 

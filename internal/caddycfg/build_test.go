@@ -177,3 +177,32 @@ func TestCaddyAcceptsConfig(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }
+
+// TestExactBeforeWildcard : un nom exact l'emporte sur *., quel que soit l'ordre
+// de création, et garde son propre certificat.
+func TestExactBeforeWildcard(t *testing.T) {
+	hosts := []host.ProxyHost{
+		h(1, "*.a.fr"),
+		h(2, "app.a.fr", func(p *host.ProxyHost) { p.TLS = host.TLSACME; p.ForceHTTPS = true }),
+	}
+	for _, server := range [][]string{https, plain} {
+		s := built(t, opts, hosts, server...)
+		if exact, wild := strings.Index(s, `"app.a.fr"`), strings.Index(s, `"*.a.fr"`); exact < 0 || wild < exact {
+			t.Errorf("ordre des routes : %s", s)
+		}
+	}
+	s := built(t, opts, hosts, "apps", "tls")
+	has(t, s, `"certificates":{"automate":["app.a.fr"]}`)
+	// La politique du nom exact précède celle du joker.
+	if strings.Index(s, `"subjects":["app.a.fr"]`) > strings.Index(s, `"subjects":["*.a.fr"]`) {
+		t.Errorf("ordre des politiques : %s", s)
+	}
+	lacks(t, built(t, opts, []host.ProxyHost{h(1, "*.a.fr"), h(2, "b.fr"), h(3, "x.y.a.fr")}, "apps", "tls"), `"automate"`)
+}
+
+// TestTargetReceivesRequestedHost : une cible HTTPS reçoit le nom demandé, comme
+// une cible HTTP.
+func TestTargetReceivesRequestedHost(t *testing.T) {
+	s := built(t, opts, []host.ProxyHost{h(1, "a.fr", func(p *host.ProxyHost) { p.Scheme = "https" })}, https...)
+	has(t, s, `"headers":{"request":{"set":{"Host":["{http.request.hostport}"]}}}`)
+}

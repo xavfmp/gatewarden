@@ -138,3 +138,18 @@ func TestRequiresAuth(t *testing.T) {
 		c.expect(t, r[0], r[1], "{}", 401, "unauthorized")
 	}
 }
+
+// TestLostReplyRestoresDatabaseConfig : si l'issue d'un chargement est inconnue,
+// Caddy reçoit de nouveau la configuration de la base.
+func TestLostReplyRestoresDatabaseConfig(t *testing.T) {
+	c, f, s, _ := signedIn(t)
+	c.expect(t, "POST", "/api/hosts", hostBody("a.fr", 0), 201, "")
+	f.lose = true
+	c.expect(t, "POST", "/api/hosts", hostBody("b.fr", 0), 500, "internal")
+	if got := f.last(); !strings.Contains(got, `"a.fr"`) || strings.Contains(got, `"b.fr"`) {
+		t.Fatalf("Caddy diverge de la base : %s", got)
+	}
+	if s.LastError() != "" {
+		t.Fatal(s.LastError())
+	}
+}

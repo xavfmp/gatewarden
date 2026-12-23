@@ -90,5 +90,6 @@
   "error.invalid": "Invalid value.",
   "error.invalid_target": "Enter a name or IP address, without “http://” or port.",
   "error.invalid_port": "Port from 1 to 65535.",
-  "error.needs_tls": "Requires a certificate."
+  "error.needs_tls": "Requires a certificate.",
+  "error.proxied": "The interface is not available through a proxy. See docs/installation.md."
 }

@@ -8,6 +8,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 
 	"gatewarden/internal/host"
 )
@@ -30,7 +31,10 @@ func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
 	sorted := slices.Clone(hosts)
 	slices.SortFunc(sorted, func(a, b host.ProxyHost) int { return cmp.Compare(a.ID, b.ID) })
 
-	var secure, plain []any
+	// Les noms exacts sont routés avant les jokers : sinon « *.a.fr », créé avant
+	// « app.a.fr », lui prendrait ses requêtes. D'où deux listes par serveur.
+	var secure, plain, secureWild, plainWild []any
+	var wildcards []string // jokers ayant un certificat
 	var acme, internal []string
 	http3 := false
 	for _, h := range sorted {
@@ -51,24 +55,35 @@ func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
 		if !h.Enabled {
 			continue
 		}
+		exact, wild := splitWildcards(h.Domains)
+		add := func(exactList, wildList *[]any, chain ...any) {
+			if len(exact) > 0 {
+				*exactList = append(*exactList, route(exact, chain...))
+			}
+			if len(wild) > 0 {
+				*wildList = append(*wildList, route(wild, chain...))
+			}
+		}
 		if h.TLS == host.TLSNone {
-			plain = append(plain, route(h.Domains, proxy(h)))
+			add(&plain, &plainWild, proxy(h))
 			continue
 		}
+		wildcards = append(wildcards, wild...)
 		var chain []any
 		if headers := responseHeaders(h, http3); headers != nil {
 			chain = append(chain, headers)
 		}
-		secure = append(secure, route(h.Domains, append(chain, proxy(h))...))
+		add(&secure, &secureWild, append(chain, proxy(h))...)
 		if h.ForceHTTPS {
-			plain = append(plain, route(h.Domains, object{
+			add(&plain, &plainWild, object{
 				"handler": "static_response", "status_code": 308,
 				"headers": object{"Location": []string{"https://{http.request.host}{http.request.uri}"}},
-			}))
+			})
 		} else {
-			plain = append(plain, route(h.Domains, proxy(h)))
+			add(&plain, &plainWild, proxy(h))
 		}
 	}
+	secure, plain = append(secure, secureWild...), append(plain, plainWild...)
 
 	protocols := []string{"h1", "h2"}
 	if http3 {
@@ -78,7 +93,18 @@ func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
 	notFound := object{"handle": []any{object{"handler": "static_response", "status_code": 404}}}
 
 	tlsApp := object{}
-	var policies []any
+	var policies, wildPolicies []any
+	// policy ajoute la politique d'émission des subjects, les jokers à part :
+	// la première politique qui couvre un nom l'emporte.
+	policy := func(subjects []string, issuer object) {
+		exact, wild := splitWildcards(subjects)
+		if len(exact) > 0 {
+			policies = append(policies, object{"subjects": exact, "issuers": []any{issuer}})
+		}
+		if len(wild) > 0 {
+			wildPolicies = append(wildPolicies, object{"subjects": wild, "issuers": []any{issuer}})
+		}
+	}
 	if len(acme) > 0 {
 		issuer := object{"module": "acme"}
 		if o.ACMEEmail != "" {
@@ -90,12 +116,17 @@ func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
 		if o.ACMECARoot != "" {
 			issuer["trusted_roots_pem_files"] = []string{o.ACMECARoot}
 		}
-		policies = append(policies, object{"subjects": acme, "issuers": []any{issuer}})
+		policy(acme, issuer)
 	}
 	if len(internal) > 0 {
-		policies = append(policies, object{"subjects": internal, "issuers": []any{object{"module": "internal"}}})
+		policy(internal, object{"module": "internal"})
 	}
-	if policies != nil {
+	// Caddy ne demande pas de certificat pour un nom couvert par un joker : on
+	// l'exige, pour que ce nom ait celui que son hôte a choisi.
+	if automate := covered(append(slices.Clone(acme), internal...), wildcards); len(automate) > 0 {
+		tlsApp["certificates"] = object{"automate": automate}
+	}
+	if policies = append(policies, wildPolicies...); policies != nil {
 		tlsApp["automation"] = object{"policies": policies}
 	}
 
@@ -120,6 +151,31 @@ func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
 			}},
 		},
 	})
+}
+
+// splitWildcards sépare les noms exacts des jokers « *. ».
+func splitWildcards(domains []string) (exact, wild []string) {
+	for _, d := range domains {
+		if strings.HasPrefix(d, "*.") {
+			wild = append(wild, d)
+		} else {
+			exact = append(exact, d)
+		}
+	}
+	return exact, wild
+}
+
+// covered renvoie les noms exacts de domains qu'un des jokers couvre. Un joker
+// ne vaut que pour une seule étiquette.
+func covered(domains, wildcards []string) []string {
+	var out []string
+	exact, _ := splitWildcards(domains)
+	for _, d := range exact {
+		if _, parent, ok := strings.Cut(d, "."); ok && slices.Contains(wildcards, "*."+parent) {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // route applique chain aux requêtes destinées à l'un des domaines.
@@ -160,7 +216,10 @@ func proxy(h host.ProxyHost) object {
 		transport["tls"] = tls
 	}
 	return object{
-		"handler":   "reverse_proxy",
+		"handler": "reverse_proxy",
+		// La cible voit le nom demandé, en HTTPS aussi (Caddy le remplacerait
+		// par l'adresse de la cible).
+		"headers":   object{"request": object{"set": object{"Host": []string{"{http.request.hostport}"}}}},
 		"upstreams": []any{object{"dial": net.JoinHostPort(h.TargetHost, strconv.Itoa(h.TargetPort))}},
 		"transport": transport,
 		// Les WebSocket survivent 24 h à un changement de configuration.

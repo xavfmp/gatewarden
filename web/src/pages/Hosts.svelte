@@ -41,7 +41,7 @@
 </script>
 
 {#if editing !== undefined}
-  <HostForm host={editing} oncancel={() => (editing = undefined)} onsaved={() => { editing = undefined; load(); }} />
+  <HostForm host={editing} oncancel={() => { editing = undefined; load(); }} onsaved={() => { editing = undefined; load(); }} />
 {:else}
   <div class="heading">
     <h1>{t("nav.hosts")}</h1>

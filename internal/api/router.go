@@ -14,9 +14,10 @@ import (
 
 // RouterConfig règle le routeur.
 type RouterConfig struct {
-	SetupToken string           // exigé pour créer le premier compte
-	Now        func() time.Time // horloge ; time.Now si nil
-	Static     fs.FS            // interface web ; aucune si nil
+	SetupToken   string           // exigé pour créer le premier compte
+	Now          func() time.Time // horloge ; time.Now si nil
+	Static       fs.FS            // interface web ; aucune si nil
+	AllowProxied bool             // accepter les requêtes relayées par un proxy
 }
 
 // router porte l'état partagé des handlers.
@@ -40,7 +41,10 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	if cfg.Static != nil {
 		rt.mux.Handle("/", static(cfg.Static)) // « /api/ », plus précis, l'emporte
 	}
-	return securityHeaders(rt.mux)
+	if cfg.AllowProxied {
+		return securityHeaders(rt.mux)
+	}
+	return securityHeaders(directOnly(rt.mux))
 }
 
 // static sert les fichiers de l'interface ; tout autre chemin reçoit index.html.
@@ -53,6 +57,21 @@ func static(files fs.FS) http.Handler {
 			return
 		}
 		server.ServeHTTP(w, r)
+	})
+}
+
+// directOnly refuse ce qui arrive par un proxy. Caddy marque toujours ce qu'il
+// relaie : un hôte visant le port 81 ne publie donc pas l'interface, quel que
+// soit le nom ou l'adresse choisis comme cible.
+func directOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for _, name := range []string{"Forwarded", "Via", "X-Forwarded-For", "X-Forwarded-Host"} {
+			if r.Header.Get(name) != "" {
+				fail(w, http.StatusForbidden, "proxied")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 

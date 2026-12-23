@@ -15,6 +15,8 @@ type Settings struct {
 	ACMEEmail   string // contact transmis à l'autorité (GATEWARDEN_ACME_EMAIL)
 	ACMECA      string // annuaire ACME, vide pour Let's Encrypt (GATEWARDEN_ACME_CA)
 	ACMECARoot  string // racine PEM de cette autorité, pour les tests (GATEWARDEN_ACME_CA_ROOT)
+	// interface accessible derrière un proxy (GATEWARDEN_ADMIN_ALLOW_PROXY=true)
+	AdminAllowProxy bool
 }
 
 // Load lit les réglages avec getenv (os.Getenv en production) et applique les
@@ -34,6 +36,8 @@ func Load(getenv func(string) string) (Settings, error) {
 		ACMEEmail:   getenv("GATEWARDEN_ACME_EMAIL"),
 		ACMECA:      getenv("GATEWARDEN_ACME_CA"),
 		ACMECARoot:  getenv("GATEWARDEN_ACME_CA_ROOT"),
+
+		AdminAllowProxy: getenv("GATEWARDEN_ADMIN_ALLOW_PROXY") == "true",
 	}
 	if s.ACMECA != "" {
 		u, err := url.Parse(s.ACMECA)

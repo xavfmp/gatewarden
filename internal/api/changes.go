@@ -3,10 +3,12 @@ package api
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"time"
 
 	"gatewarden/internal/caddycfg"
+	"gatewarden/internal/engine"
 	"gatewarden/internal/host"
 	"gatewarden/internal/store"
 )
@@ -23,7 +25,7 @@ func (s *Service) change(ctx context.Context, at time.Time, user, action string,
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
 
-	applied := false
+	var sent bool // Caddy a peut-être la nouvelle configuration
 	err := s.store.Tx(ctx, func(tx *sql.Tx) error {
 		h, err := mutate(tx)
 		if err != nil {
@@ -37,19 +39,25 @@ func (s *Service) change(ctx context.Context, at time.Time, user, action string,
 		if err != nil {
 			return err
 		}
+		sent = true
 		if err := s.engine.Apply(ctx, cfg); err != nil {
+			// Un refus est sûr : l'ancienne configuration est restée.
+			var rejected *engine.RejectedError
+			sent = !errors.As(err, &rejected)
 			return err
 		}
-		applied = true
 		domains := strings.Join(h.Domains, ", ")
 		return store.AddAudit(tx, at, user, action, domains, domains)
 	})
 	switch {
 	case err == nil:
 		s.setLastError(nil)
-	case applied:
-		// Caddy a la nouvelle configuration mais la base ne l'a pas gardée.
-		s.reapplyLocked(ctx)
+	case sent:
+		// La base n'a rien gardé mais Caddy a pu charger le changement. Le délai
+		// ci-dessus est peut-être épuisé : il en faut un neuf.
+		restore, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		s.reapplyLocked(restore)
 	}
 	return err
 }
