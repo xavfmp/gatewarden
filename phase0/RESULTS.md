@@ -1,5 +1,26 @@
 # Résultats de la phase 0
 
+## Verdict : continuer avec Caddy
+
+Aucun point ne remet en cause l'approche. Trois écarts au design sont à trancher avant
+la phase 1 (CrowdSec « bloquer si indisponible », coupure des WebSocket, coût et
+réglages du WAF).
+
+| Promesse du design | Verdict | Preuve |
+|---|---|---|
+| Une build unique avec tous les modules | oui, avec contournement | `check-image.sh` |
+| x86_64 et ARM64 | compile ; ARM64 non exécuté | `docker buildx build` |
+| HTTP/3, ML-KEM, TLS 1.2 minimum | oui | `tls_test.go` |
+| ACME HTTP-01 | oui | `TestACMEHTTP01` |
+| DNS-01 | non testé (module présent) | `check-image.sh` |
+| OCSP stapling | oui (autorités avec OCSP) | `TestOCSPStapling` |
+| WAF compatible ModSecurity | oui, avec réglages | `waf_test.go` |
+| Le WAF tient la charge | oui à 200 req/s en GET ; corps coûteux | `load_test.go` |
+| CrowdSec | oui | `crowdsec_test.go` |
+| Bloquer si CrowdSec indisponible | **non** | voir tâche 5 |
+| Rechargement sans coupure | partiel : WebSocket coupées | `reload_test.go` |
+| Streams TCP | oui ; UDP non testé | `TestLayer4TCP` |
+
 ## Image Caddy
 
 - x86_64 et ARM64 compilent (compilation croisée, sans émulation). L'image ARM64 n'a pas été exécutée.
@@ -72,3 +93,21 @@ rechargement, les WebSocket sont coupées immédiatement par défaut, et à l'ex
 conservées indéfiniment. Gatewarden devra poser un délai long et le dire à
 l'utilisateur, ou regrouper les changements. Non testé : le sort des flux TCP
 layer4 pendant un rechargement.
+
+## Charge (tâche 7)
+
+Machine : 8 processeurs virtuels QEMU, client et serveur sur la même machine. 200 requêtes
+GET par seconde pendant 30 s, deux exécutions.
+
+| | p50 | p99 | erreurs |
+|---|---|---|---|
+| sans WAF | 0,37 à 0,44 ms | 0,82 à 0,99 ms | 0 |
+| avec WAF | 1,3 à 1,5 ms | 2,5 à 2,9 ms | 0 |
+
+Mémoire de Caddy observée : environ 80 Mio au maximum ; processeur jusqu'à 40 % d'un cœur
+(relevé `docker stats` toutes les quelques secondes).
+
+**Les corps de requête coûtent cher :** environ 0,6 s de processeur pour 116 Kio de JSON
+ou de formulaire. Quelques requêtes par seconde de ce type occupent plusieurs cœurs.
+La limite de débit et `SecRequestBodyNoFilesLimit` sont à prévoir dans le produit.
+Le débit maximal n'a pas été cherché.
