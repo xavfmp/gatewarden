@@ -1,0 +1,4 @@
+{
+  "admin": { "listen": "0.0.0.0:2019", "origins": ["caddy:2019"] },
+  "apps": { "pki": { "certificate_authorities": { "local": { "install_trust": false } } } }
+}

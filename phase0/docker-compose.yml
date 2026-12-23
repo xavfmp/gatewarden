@@ -1,0 +1,43 @@
+# Banc de test de la phase 0. Lancé par run.sh ; ne pas exposer en production.
+name: gatewarden-phase0
+
+services:
+  caddy:
+    build: .
+    image: gatewarden-caddy:phase0
+    command: ["caddy", "run", "--config", "/etc/caddy/bootstrap.json"]
+    volumes:
+      - ./bootstrap.json:/etc/caddy/bootstrap.json:ro
+    ports:
+      # Uniquement le proxy, en local. L'API d'administration (2019) n'est jamais publiée.
+      - "127.0.0.1:8443:443/tcp"
+      - "127.0.0.1:8443:443/udp"
+    networks:
+      bench:
+        aliases: [site.test, protected.test]
+
+  upstream:
+    build: ./upstream
+    networks: [bench]
+
+  tests:
+    image: golang:1.27-alpine
+    profiles: [test]
+    working_dir: /src
+    volumes:
+      - ./tests:/src
+      - gomod:/go/pkg/mod
+    depends_on: [caddy, upstream]
+    networks:
+      bench:
+        # Adresse fixe : les tests CrowdSec la bannissent.
+        ipv4_address: 172.30.0.10
+
+networks:
+  bench:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  gomod:
