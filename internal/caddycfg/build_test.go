@@ -1,0 +1,179 @@
+package caddycfg
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gatewarden/internal/host"
+)
+
+// opts sont les options communes des tests.
+var opts = Options{AdminSocket: "/run/gatewarden/caddy.sock", DataDir: "/data"}
+
+// h renvoie un hôte activé en certificat interne, modifié par change.
+func h(id int64, domain string, change ...func(*host.ProxyHost)) host.ProxyHost {
+	p := host.ProxyHost{ID: id, Domains: []string{domain}, Scheme: "http", TargetHost: "app", TargetPort: 8080, TLS: host.TLSInternal, HTTP3: true, Enabled: true}
+	for _, c := range change {
+		c(&p)
+	}
+	return p
+}
+
+// built génère la configuration et renvoie, en texte, la partie désignée par path.
+func built(t *testing.T, o Options, hosts []host.ProxyHost, path ...string) string {
+	t.Helper()
+	data, err := Build(hosts, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v any
+	if err := json.Unmarshal(data, &v); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range path {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return ""
+		}
+		v = m[key]
+	}
+	out, _ := json.Marshal(v)
+	return string(out)
+}
+
+// has exige que s contienne chaque fragment ; lacks qu'il n'en contienne aucun.
+func has(t *testing.T, s string, fragments ...string) {
+	t.Helper()
+	for _, f := range fragments {
+		if !strings.Contains(s, f) {
+			t.Errorf("absent : %s\ndans : %s", f, s)
+		}
+	}
+}
+
+// lacks exige l'absence de chaque fragment.
+func lacks(t *testing.T, s string, fragments ...string) {
+	t.Helper()
+	for _, f := range fragments {
+		if strings.Contains(s, f) {
+			t.Errorf("présent : %s\ndans : %s", f, s)
+		}
+	}
+}
+
+// https et plain désignent les deux serveurs.
+var (
+	https = []string{"apps", "http", "servers", "https"}
+	plain = []string{"apps", "http", "servers", "http"}
+)
+
+// TestEmpty : sans hôte, l'administration passe par la socket et tout est 404.
+func TestEmpty(t *testing.T) {
+	has(t, built(t, opts, nil), `"listen":"unix//run/gatewarden/caddy.sock"`, `"root":"/data/caddy"`, `"install_trust":false`)
+	has(t, built(t, opts, nil, plain...), `"status_code":404`)
+	lacks(t, built(t, opts, nil, "apps", "tls"), `"subjects"`, `"policies"`)
+}
+
+// TestProxyDefaults : les réglages imposés par la phase 0.
+func TestProxyDefaults(t *testing.T) {
+	s := built(t, opts, []host.ProxyHost{h(1, "a.fr")}, https...)
+	has(t, s, `"dial":"app:8080"`, `"stream_close_delay":"24h"`, `"max_idle_conns_per_host":256`,
+		`"protocol_min":"tls1.2"`, `"protocols":["h1","h2","h3"]`, `"disable_redirects":true`, `"host":["a.fr"]`, `"status_code":404`)
+	lacks(t, s, `Strict-Transport-Security`, `Alt-Svc`, `insecure_skip_verify`)
+}
+
+// TestHTTP3PerHost : un hôte sans HTTP/3 ne l'annonce pas ; sans aucun hôte qui
+// le demande, le serveur ne l'ouvre pas.
+func TestHTTP3PerHost(t *testing.T) {
+	off := h(2, "b.fr", func(p *host.ProxyHost) { p.HTTP3 = false })
+	has(t, built(t, opts, []host.ProxyHost{h(1, "a.fr"), off}, https...), `"h3"`, `"delete":["Alt-Svc"]`)
+	lacks(t, built(t, opts, []host.ProxyHost{off}, https...), `"h3"`)
+}
+
+// TestPlainHTTPHost : un hôte sans TLS n'est que sur le port 80, sans certificat.
+func TestPlainHTTPHost(t *testing.T) {
+	hosts := []host.ProxyHost{h(1, "a.fr", func(p *host.ProxyHost) { p.TLS = host.TLSNone; p.HTTP3 = false })}
+	lacks(t, built(t, opts, hosts, https...), `a.fr`)
+	lacks(t, built(t, opts, hosts, "apps", "tls"), `a.fr`)
+	has(t, built(t, opts, hosts, plain...), `"host":["a.fr"]`, `"dial":"app:8080"`)
+}
+
+// TestForceHTTPS : redirection 308 sur le port 80 ; sinon le port 80 sert aussi.
+func TestForceHTTPS(t *testing.T) {
+	forced := h(1, "a.fr", func(p *host.ProxyHost) { p.ForceHTTPS = true })
+	s := built(t, opts, []host.ProxyHost{forced}, plain...)
+	has(t, s, `"status_code":308`, `https://{http.request.host}{http.request.uri}`)
+	lacks(t, s, `"dial"`)
+	has(t, built(t, opts, []host.ProxyHost{h(1, "a.fr")}, plain...), `"dial":"app:8080"`)
+}
+
+// TestHSTS : l'en-tête est posé sur la réponse HTTPS seulement.
+func TestHSTS(t *testing.T) {
+	hosts := []host.ProxyHost{h(1, "a.fr", func(p *host.ProxyHost) { p.HSTS = true })}
+	has(t, built(t, opts, hosts, https...), `"Strict-Transport-Security":["max-age=31536000"]`)
+	lacks(t, built(t, opts, hosts, plain...), `Strict-Transport-Security`)
+}
+
+// TestHTTPSTarget : cible en TLS, avec ou sans vérification ; cible IPv6.
+func TestHTTPSTarget(t *testing.T) {
+	secure := func(p *host.ProxyHost) { p.Scheme = "https"; p.TargetHost = "fd00::1" }
+	s := built(t, opts, []host.ProxyHost{h(1, "a.fr", secure)}, https...)
+	has(t, s, `"dial":"[fd00::1]:8080"`, `"tls":{}`)
+	s = built(t, opts, []host.ProxyHost{h(1, "a.fr", secure, func(p *host.ProxyHost) { p.SkipTargetVerify = true })}, https...)
+	has(t, s, `"insecure_skip_verify":true`)
+}
+
+// TestIssuers : une politique d'émission par mode, avec les réglages ACME.
+func TestIssuers(t *testing.T) {
+	o := opts
+	o.ACMEEmail, o.ACMECA, o.ACMECARoot = "a@b.fr", "https://ca.test/dir", "/certs/ca.pem"
+	s := built(t, o, []host.ProxyHost{h(1, "a.fr", func(p *host.ProxyHost) { p.TLS = host.TLSACME }), h(2, "b.fr")}, "apps", "tls")
+	has(t, s, `"subjects":["a.fr"]`, `"module":"acme"`, `"email":"a@b.fr"`, `"ca":"https://ca.test/dir"`,
+		`"trusted_roots_pem_files":["/certs/ca.pem"]`, `"subjects":["b.fr"]`, `"module":"internal"`)
+}
+
+// TestDisabledHostAbsent : un hôte désactivé ne figure nulle part.
+func TestDisabledHostAbsent(t *testing.T) {
+	lacks(t, built(t, opts, []host.ProxyHost{h(1, "a.fr", func(p *host.ProxyHost) { p.Enabled = false })}), `a.fr`)
+}
+
+// TestDeterministic : l'ordre d'entrée ne change pas le résultat.
+func TestDeterministic(t *testing.T) {
+	a, _ := Build([]host.ProxyHost{h(1, "a.fr"), h(2, "b.fr")}, opts)
+	b, _ := Build([]host.ProxyHost{h(2, "b.fr"), h(1, "a.fr")}, opts)
+	if !bytes.Equal(a, b) {
+		t.Fatal("sorties différentes")
+	}
+}
+
+// TestCaddyAcceptsConfig : le vrai Caddy valide un jeu complet.
+func TestCaddyAcceptsConfig(t *testing.T) {
+	bin, err := exec.LookPath("caddy")
+	if err != nil {
+		t.Fatal("le binaire caddy est requis : lancer sh scripts/test.sh")
+	}
+	dir := t.TempDir()
+	o := Options{AdminSocket: filepath.Join(dir, "admin.sock"), DataDir: dir, ACMEEmail: "a@b.fr"}
+	data, err := Build([]host.ProxyHost{
+		h(1, "a.fr", func(p *host.ProxyHost) { p.TLS = host.TLSACME; p.HSTS = true; p.ForceHTTPS = true }),
+		h(2, "*.b.fr", func(p *host.ProxyHost) { p.Scheme = "https"; p.SkipTargetVerify = true; p.HTTP3 = false }),
+		h(3, "c.fr", func(p *host.ProxyHost) { p.TLS = host.TLSNone; p.HTTP3 = false }),
+	}, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(file, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(bin, "validate", "--config", file)
+	cmd.Env = append(os.Environ(), "HOME="+dir, "XDG_DATA_HOME="+dir, "XDG_CONFIG_HOME="+dir)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
