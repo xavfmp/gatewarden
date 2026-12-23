@@ -128,5 +128,5 @@ Framework de l'interface et bibliothèque de composants ; schéma de la base ; f
 
 ## Questions ouvertes (pour l'auteur)
 
-- Fournisseurs DNS pour DNS-01 : à voir plus tard. Ils sont compilés dans l'image ; en ajouter un demande une nouvelle version, sans changer l'architecture. La phase 0 en prend un seul à titre d'essai.
+- Fournisseurs DNS pour DNS-01 (tranché par l'auteur le 2026-12-23) : les principaux, dont OVH et Gandi, mais pas seulement. 22 sont prévus, avec RFC 2136 et acme-dns pour les serveurs auto-hébergés. Ils sont compilés dans l'image ; en ajouter un demande une nouvelle version.
 - Un import depuis une base NPM existante est-il souhaité en phase 1 ?

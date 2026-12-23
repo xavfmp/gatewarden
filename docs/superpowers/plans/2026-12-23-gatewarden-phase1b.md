@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** corriger les défauts reportés de la phase 1A, gérer les comptes d'administration, montrer l'état des certificats et obtenir des certificats `*.` par DNS-01 (Cloudflare).
+**Goal:** corriger les défauts reportés de la phase 1A, gérer les comptes d'administration, montrer l'état des certificats et obtenir des certificats `*.` par DNS-01 chez les principaux fournisseurs (dont OVH et Gandi).
 
-**Architecture:** mêmes paquets qu'en 1A. L'état des certificats vient des fichiers que Caddy écrit sous `/data/caddy/certificates` et de ses journaux d'erreur ; le jeton DNS est en base et ne ressort jamais par l'API.
+**Architecture:** mêmes paquets qu'en 1A. L'état des certificats vient des fichiers que Caddy écrit sous `/data/caddy/certificates` et de ses journaux d'erreur ; les identifiants DNS sont en base et ne ressortent jamais par l'API. Un catalogue décrit les réglages de chaque fournisseur : l'interface construit ses formulaires à partir de lui.
 
-**Tech Stack:** inchangée (Go 1.27, SQLite, Caddy 2.11.9 et ses modules déjà compilés, Svelte 5, Docker).
+**Tech Stack:** inchangée (Go 1.27, SQLite, Caddy 2.11.9, Svelte 5, Docker) ; 21 modules `caddy-dns` ajoutés à Cloudflare.
 
 **Spec:** `docs/superpowers/specs/2026-12-23-gatewarden-design.md`
 
@@ -27,14 +27,15 @@
 - Interface FR et EN, aucun texte en dur ; chaque code d'erreur serveur est traduit (`locales.test.ts`).
 - La base fait foi : si Caddy refuse, rien n'est enregistré.
 - Une migration publiée ne change plus : on ajoute `0002_*.sql`, sans reconstruire la table `hosts` (la cascade effacerait les domaines).
-- Aucun secret (mot de passe, jeton DNS) dans une réponse d'API, un journal ou l'audit.
+- Aucun secret (mot de passe, identifiant DNS) dans une réponse d'API, un journal ou l'audit.
 - L'interface n'est jamais exposée par défaut ; API de Caddy sur socket Unix seulement.
 
 ## Faits vérifiés sur Caddy 2.11.9 (essai du 2026-12-23)
 
 - Certificats : `certificates/<émetteur>/<nom>/<nom>.crt`, `*` devenant `wildcard_`.
 - Échec d'obtention : ligne JSON `"logger":"tls.obtain"` (ou `tls.renew`), `"msg":"could not get certificate from issuer"`, champs `identifier` et `error`.
-- DNS-01 : `issuers[].challenges.dns.provider = {"name":"cloudflare","api_token":…}` ; un jeton mal formé est refusé au chargement, et le message peut le citer.
+- DNS-01 : `issuers[].challenges.dns.provider = {"name":<fournisseur>, …réglages}` ; un jeton Cloudflare mal formé est refusé au chargement, et le message peut le citer.
+- Les 22 modules du tableau de la tâche 7 se compilent ensemble avec Caddy 2.11.9 et nos modules actuels ; le binaire passe de 67 à 80 Mo.
 - `"admin":{"config":{"persist":false}}` empêche Caddy de recopier la configuration sur disque.
 
 ## Review Focus
@@ -42,7 +43,8 @@
 - Un nom de domaine ne doit jamais désigner un fichier hors du dossier des certificats ; `*.a.fr` retrouve bien son fichier.
 - Deux administrateurs qui se suppriment en même temps : il en reste au moins un.
 - `reset-password` pendant que le serveur tourne : réussit, et les sessions du compte tombent.
-- Le jeton DNS n'apparaît nulle part : API, `lastError`, journaux, audit, fichiers de Caddy.
+- Aucun identifiant DNS n'apparaît dans l'API, `lastError`, les journaux, l'audit ou les fichiers de Caddy.
+- Une valeur contenant `{` (que Caddy lirait comme une variable) est refusée.
 - Une base 1A passe en 1B avec ses hôtes et ses domaines, et une copie `.v1.bak` existe.
 
 ---
@@ -122,28 +124,72 @@
 - [ ] **Step 3 :** page « Certificats », compteur au tableau de bord, marque sur l'hôte en échec. E2E `TestCertificateStatus` : hôte interne `valid` ; hôte ACME sur un nom que Pebble ne peut pas joindre → `failed` avec message.
 - [ ] **Step 4 :** tests et e2e verts, commit `feat: show certificate status and expiry`.
 
-### Tâche 7 : DNS-01 avec Cloudflare
+### Tâche 7 : les fournisseurs DNS dans l'image
 
-**Files:** Create `internal/store/migrations/0002_dns.sql`, `internal/store/dns.go`, `internal/api/dns.go` et tests, `web/src/pages/Settings.svelte`. Modify `host.go`, `validate.go`, `store/hosts.go`, `caddycfg/build.go`, `api/{service,changes}.go`, `HostForm.svelte`, locales.
+**Files:** Create `internal/dnsprovider/{catalog.go,catalog_test.go}`. Modify `Dockerfile`, `phase0/check-image.sh`, `docs/developpement.md`.
 
 **Interfaces — Produces:**
-- Migration : `ALTER TABLE hosts ADD COLUMN dns_challenge INTEGER NOT NULL DEFAULT 0` ; `CREATE TABLE dns_credentials (provider TEXT PRIMARY KEY, token TEXT NOT NULL)`.
-- `host.ProxyHost.DNSChallenge bool` (`dnsChallenge`).
-- `caddycfg.Options.CloudflareToken string` ; les hôtes `dnsChallenge` ont leur propre politique d'émission.
-- `GET /api/dns/cloudflare` → `{configured}` ; `PUT {token}` → 200 ou 422 `invalid_token` ; `DELETE` → 409 `dns_in_use` s'il sert.
-- Codes : `dns_needs_acme`, `dns_not_configured` ; `wildcard_needs_dns` n'est plus renvoyé si `dnsChallenge`.
+- `dnsprovider.All() []Provider` ; `Provider{ID, Name string; Fields []Field}` ; `Field{Key string; Secret, Required bool; Example string}`. `ID` est le nom du module Caddy, `Key` le nom JSON du réglage, `Example` une valeur factice au format accepté.
+- `dnsprovider.Check(id string, values map[string]string) []host.FieldError` : codes `invalid` (fournisseur ou clé inconnus, valeur avec `{`, plus de 4096 caractères), `required`.
 
-- [ ] **Step 1 :** `TestMigrateFrom1A` (base créée avec `0001` seule, hôte et domaines conservés, `.v1.bak` présent) ; validation des nouveaux codes ; `TestDNSPolicy` (politique `challenges.dns.provider`, `persist:false`) ; `TestCaddyAcceptsDNSConfig` avec un jeton factice de 40 caractères.
-- [ ] **Step 2 :** `TestTokenNeverReturned` : après `PUT`, aucune réponse d'API, entrée d'audit, `lastError` ni `detail` de `config_rejected` ne contient le jeton (masqué par `•••`).
-- [ ] **Step 3 :** implémenter ; changer le jeton recharge Caddy par le même chemin tout ou rien.
-- [ ] **Step 4 :** tests verts, commit `feat: issue wildcard certificates with Cloudflare DNS-01`.
+Modules à ajouter (`--with github.com/caddy-dns/<id>@<version>`, versions figées, essai du 2026-12-23) et réglages à exposer :
 
-> Limite : sans compte Cloudflare, l'émission réelle n'est pas testable ici. La configuration est validée par Caddy ; un essai réel avec un jeton `Zone:DNS:Edit` reste à faire par l'auteur.
+| id | version | réglages (* = secret) |
+|----|---------|------------------------|
+| cloudflare | v0.2.4 (déjà là) | api_token*, zone_token* |
+| ovh | v1.1.1 | endpoint, application_key, application_secret*, consumer_key* |
+| gandi | v1.2.1 | bearer_token* |
+| route53 | v1.6.3 | access_key_id, secret_access_key*, region, hosted_zone_id |
+| digitalocean | 04bde2867106 | auth_token* |
+| hetzner | v1.0.0 | auth_api_token* |
+| scaleway | v0.2.2 | secret_key*, organization_id |
+| infomaniak | v1.1.0 | api_token* |
+| porkbun | v0.3.1 | api_key, api_secret_key* |
+| namecheap | v1.0.0 | user, api_key*, client_ip |
+| godaddy | v1.2.0 | api_token* |
+| ionos | v1.3.0 | auth_api_token* |
+| desec | v1.1.1 | token* |
+| duckdns | v0.5.0 | api_token* |
+| linode | v0.8.0 | api_token* |
+| vultr | 55bf3e9768be | api_token* |
+| netlify | v1.2.0 | personal_access_token* |
+| azure | v0.7.0 | subscription_id, resource_group_name, tenant_id, client_id, client_secret* |
+| googleclouddns | v1.1.0 | gcp_project, gcp_application_default* (voir tâche 8) |
+| powerdns | v1.0.2 | server_url, server_id, api_token* |
+| rfc2136 | v1.0.0 | server, key_name, key_alg, key* (BIND, Knot…) |
+| acmedns | v0.7.0 | server_url, username, password*, subdomain |
 
-### Tâche 8 : documentation et vérification d'ensemble
+Les noms de réglages viennent des structures des modules ; le test ci-dessous les confirme un par un.
+
+- [ ] **Step 1 :** `TestCaddyAcceptsEveryProvider` : pour chaque entrée, une configuration avec les `Example` passe `caddy validate` (un nom de réglage faux fait échouer) ; `TestCatalog` (22 entrées, `ovh`, `gandi` présents, id uniques, au moins un champ secret et `Example` non vide) ; `TestCheck`. Voir échouer.
+- [ ] **Step 2 :** ajouter les `--with`, écrire le catalogue ; `check-image.sh` attend les 22 `dns.providers.*`.
+- [ ] **Step 3 :** relever les licences (compatibles AGPL-3.0, sinon retirer le module et le signaler) ; `docker buildx build --platform linux/amd64,linux/arm64 .`.
+- [ ] **Step 4 :** tests verts, commit `feat: ship the main DNS providers`.
+
+### Tâche 8 : certificats DNS-01 dans l'interface
+
+**Files:** Create `internal/store/migrations/0002_dns.sql`, `internal/store/dns.go`, `internal/api/dns.go` et tests, `web/src/pages/DnsAccounts.svelte`, `test/e2e/dns/` (serveur DNS). Modify `host.go`, `validate.go`, `store/hosts.go`, `caddycfg/build.go`, `api/{service,changes}.go`, `HostForm.svelte`, `settings.go`, locales.
+
+**Interfaces — Consumes:** `dnsprovider`. **Produces:**
+- Migration : `CREATE TABLE dns_accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, provider TEXT NOT NULL, settings TEXT NOT NULL)` ; `ALTER TABLE hosts ADD COLUMN dns_account_id INTEGER REFERENCES dns_accounts(id)`. Plusieurs comptes possibles, y compris chez le même fournisseur.
+- `host.ProxyHost.DNSAccountID *int64` (`dnsAccountId`) ; non nul = DNS-01.
+- `caddycfg.Options.DNSAccounts map[int64]DNSAccount{Provider string; Settings map[string]string}` ; une politique d'émission par compte utilisé.
+- `GET /api/dns/providers` → catalogue ; `GET /api/dns/accounts` → `[{id,name,provider,values (non secrets),secretsSet}]` ; `POST`, `PUT`, `DELETE` (409 `dns_in_use`). Au `PUT`, un secret laissé vide est conservé.
+- Codes : `dns_needs_acme`, `name_taken`, `dns_in_use` ; `wildcard_needs_dns` seulement sans compte DNS.
+- `GATEWARDEN_ACME_DNS_RESOLVERS` (facultatif) : résolveurs de la vérification de propagation.
+
+- [ ] **Step 1 :** `TestMigrateFrom1A` (base créée avec `0001` seule, hôtes et domaines conservés, `.v1.bak` présent) ; `TestDNSPolicies` (deux comptes, deux politiques `challenges.dns.provider`, `persist:false`) ; `TestAccountsCRUD`, `TestDNSAccountInUse`.
+- [ ] **Step 2 :** `TestSecretsNeverReturned` : après `POST`, aucune réponse d'API, entrée d'audit, `lastError` ni `detail` de `config_rejected` ne contient un secret (masqué par `•••`).
+- [ ] **Step 3 :** implémenter ; modifier un compte recharge Caddy par le même chemin tout ou rien. `gcp_application_default` : coller le JSON dans l'interface ; il est écrit en 0600 sous `/data/dns/` et Caddy reçoit le chemin.
+- [ ] **Step 4 :** E2E `TestWildcardWithDNS01` : serveur DNS local (zone `dns01.test`, mises à jour TSIG) et un Pebble qui l'interroge ; compte `rfc2136`, hôte `*.dns01.test` → certificat délivré. C'est la preuve de bout en bout de la chaîne.
+- [ ] **Step 5 :** tests verts, commit `feat: issue wildcard certificates with DNS-01`.
+
+> Limite : seule la chaîne `rfc2136` est testée en réel. Pour les autres fournisseurs, Caddy valide les réglages mais aucune émission n'est essayée faute de comptes ; l'interface et la documentation le disent. Un essai avec vos comptes OVH ou Gandi reste à faire.
+
+### Tâche 9 : documentation et vérification d'ensemble
 
 **Files:** Modify `README.md`, `docs/installation.md`, `docs/developpement.md`.
 
-- [ ] **Step 1 :** documenter comptes, mot de passe oublié, certificats, DNS-01 (droits du jeton, stocké en clair dans `/data`), mise à jour depuis 1A.
+- [ ] **Step 1 :** documenter comptes, mot de passe oublié, certificats, DNS-01 (droits à donner au jeton chez OVH, Gandi et les autres ; identifiants en clair dans `/data` ; ajouter un fournisseur = une ligne du `Dockerfile` et une entrée du catalogue), mise à jour depuis 1A.
 - [ ] **Step 2 :** `sh scripts/test.sh`, `sh test/e2e/run.sh`, `docker buildx build --platform linux/amd64,linux/arm64 .` ; les trois passent.
 - [ ] **Step 3 :** commit `docs: describe accounts, certificates and DNS-01`.
