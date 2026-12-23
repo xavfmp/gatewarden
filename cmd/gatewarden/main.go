@@ -9,11 +9,15 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"gatewarden/internal/api"
+	"gatewarden/internal/caddycfg"
+	"gatewarden/internal/engine"
 	"gatewarden/internal/settings"
+	"gatewarden/internal/store"
 )
 
 // main lance run et quitte avec un code non nul en cas d'erreur.
@@ -23,7 +27,7 @@ func main() {
 	}
 }
 
-// run sert l'interface jusqu'à un signal d'arrêt.
+// run ouvre la base, lance Caddy et sert l'interface jusqu'à un signal d'arrêt.
 func run() error {
 	cfg, err := settings.Load(os.Getenv)
 	if err != nil {
@@ -32,12 +36,53 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		return err
+	}
+	db, err := store.Open(filepath.Join(cfg.DataDir, "gatewarden.db"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	options := caddycfg.Options{
+		AdminSocket: cfg.CaddySocket, DataDir: cfg.DataDir,
+		ACMEEmail: cfg.ACMEEmail, ACMECA: cfg.ACMECA, ACMECARoot: cfg.ACMECARoot,
+	}
+	// Caddy démarre vide, puis reçoit la configuration de la base : si elle est
+	// refusée, l'interface reste disponible pour la corriger.
+	empty, err := caddycfg.Build(nil, options)
+	if err != nil {
+		return err
+	}
+	caddy := engine.New(cfg.CaddyBin, cfg.CaddySocket)
+	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := caddy.Start(startup, empty); err != nil {
+		return err
+	}
+	defer func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		caddy.Stop(shutdown)
+	}()
+	service := api.NewService(db, caddy, options)
+	service.Reapply(startup)
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", api.Health)
 	srv := &http.Server{Addr: cfg.AdminAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 
+	// Si Caddy meurt, Gatewarden s'arrête en erreur : Docker relance le tout.
+	var crashed error
 	go func() {
-		<-ctx.Done()
+		select {
+		case <-ctx.Done():
+		case <-caddy.Done():
+			if ctx.Err() == nil {
+				crashed = errors.New("caddy s'est arrêté")
+			}
+		}
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		srv.Shutdown(shutdown)
@@ -46,5 +91,5 @@ func run() error {
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
-	return nil
+	return crashed
 }
