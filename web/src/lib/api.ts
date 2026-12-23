@@ -28,6 +28,7 @@ export interface AuditEntry {
   user: string;
   action: string;
   object: string;
+  detail: string;
 }
 
 /** Échec d'un appel ; code est une clé de traduction (error.<code>). */

@@ -43,12 +43,12 @@ func TestHostsCRUD(t *testing.T) {
 	if !strings.Contains(f.last(), `"b.fr"`) || strings.Contains(f.last(), `"a.fr"`) {
 		t.Fatal(f.last())
 	}
-	c.expect(t, "DELETE", "/api/hosts/1", "", 200, "")
+	c.expect(t, "DELETE", "/api/hosts/1?version=2", "", 200, "")
 	if strings.Contains(f.last(), `"b.fr"`) {
 		t.Fatal(f.last())
 	}
 	c.expect(t, "GET", "/api/hosts/1", "", 404, "not_found")
-	c.expect(t, "DELETE", "/api/hosts/1", "", 404, "not_found")
+	c.expect(t, "DELETE", "/api/hosts/1?version=2", "", 404, "not_found")
 	c.expect(t, "GET", "/api/hosts/abc", "", 404, "not_found")
 }
 
@@ -75,7 +75,7 @@ func TestRejectedConfigNotSaved(t *testing.T) {
 	if out["detail"] != "port occupé" {
 		t.Fatal(out)
 	}
-	c.expect(t, "DELETE", "/api/hosts/1", "", 422, "config_rejected")
+	c.expect(t, "DELETE", "/api/hosts/1?version=1", "", 422, "config_rejected")
 	if got := c.list(t, "/api/hosts"); !strings.Contains(got, "a.fr") || strings.Contains(got, "b.fr") {
 		t.Fatal(got)
 	}
@@ -110,9 +110,9 @@ func TestConcurrentCreatesBothApplied(t *testing.T) {
 func TestAuditRecordsWhoAndWhat(t *testing.T) {
 	c, _, _, _ := signedIn(t)
 	c.expect(t, "POST", "/api/hosts", hostBody("a.fr", 0), 201, "")
-	c.expect(t, "DELETE", "/api/hosts/1", "", 200, "")
+	c.expect(t, "DELETE", "/api/hosts/1?version=1", "", 200, "")
 	got := c.list(t, "/api/audit?limit=2")
-	for _, want := range []string{`"action":"host.delete"`, `"action":"host.create"`, `"user":"admin@exemple.fr"`, `"detail":"a.fr"`} {
+	for _, want := range []string{`"action":"host.delete"`, `"action":"host.create"`, `"user":"admin@exemple.fr"`, `"object":"a.fr"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%s absent : %s", want, got)
 		}
@@ -151,5 +151,28 @@ func TestLostReplyRestoresDatabaseConfig(t *testing.T) {
 	}
 	if s.LastError() != "" {
 		t.Fatal(s.LastError())
+	}
+}
+
+// TestDeleteStaleReturns409 : on ne supprime pas un hôte qu'un autre vient de
+// modifier.
+func TestDeleteStaleReturns409(t *testing.T) {
+	c, _, _, _ := signedIn(t)
+	c.expect(t, "POST", "/api/hosts", hostBody("a.fr", 0), 201, "")
+	c.expect(t, "PUT", "/api/hosts/1", hostBody("a.fr", 1), 200, "")
+	c.expect(t, "DELETE", "/api/hosts/1?version=1", "", 409, "stale")
+	c.expect(t, "DELETE", "/api/hosts/1", "", 409, "stale")
+	c.expect(t, "GET", "/api/hosts/1", "", 200, "")
+	c.expect(t, "DELETE", "/api/hosts/1?version=2", "", 200, "")
+	c.expect(t, "DELETE", "/api/hosts/1?version=2", "", 404, "not_found")
+}
+
+// TestAuditShowsWhatChanged : une modification dit ce qui a changé.
+func TestAuditShowsWhatChanged(t *testing.T) {
+	c, _, _, _ := signedIn(t)
+	c.expect(t, "POST", "/api/hosts", hostBody("a.fr", 0), 201, "")
+	c.expect(t, "PUT", "/api/hosts/1", strings.Replace(hostBody("a.fr", 1), `"targetPort":80`, `"targetPort":8080`, 1), 200, "")
+	if got := c.list(t, "/api/audit?limit=1"); !strings.Contains(got, `"detail":"targetPort: 80 → 8080"`) || !strings.Contains(got, `"object":"a.fr"`) {
+		t.Fatal(got)
 	}
 }

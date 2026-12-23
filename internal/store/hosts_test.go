@@ -39,7 +39,7 @@ func TestHostRoundTrip(t *testing.T) {
 	if err != nil || len(all) != 1 || all[0].TargetPort != 9000 || all[0].Version != 2 {
 		t.Fatalf("%+v %v", all, err)
 	}
-	if err := write(s, func(tx *sql.Tx) error { return DeleteHost(tx, h.ID) }); err != nil {
+	if err := write(s, func(tx *sql.Tx) error { return DeleteHost(tx, h.ID, h.Version) }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.GetHost(ctx, h.ID); !errors.Is(err, ErrNotFound) {

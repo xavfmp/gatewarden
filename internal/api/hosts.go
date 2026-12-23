@@ -93,8 +93,9 @@ func (rt *router) createHost(w http.ResponseWriter, r *http.Request, s store.Ses
 	if !ok {
 		return
 	}
-	err := rt.service.change(r.Context(), rt.config.Now(), s.Email, "host.create", func(tx *sql.Tx) (*host.ProxyHost, error) {
-		return &h, store.CreateHost(tx, &h)
+	err := rt.service.change(r.Context(), rt.config.Now(), s.Email, "host.create", func(tx *sql.Tx) (auditInfo, error) {
+		err := store.CreateHost(tx, &h)
+		return hostInfo(h, ""), err
 	})
 	if err != nil {
 		hostError(w, err)
@@ -114,8 +115,15 @@ func (rt *router) updateHost(w http.ResponseWriter, r *http.Request, s store.Ses
 		return
 	}
 	h.ID = id
-	err := rt.service.change(r.Context(), rt.config.Now(), s.Email, "host.update", func(tx *sql.Tx) (*host.ProxyHost, error) {
-		return &h, store.UpdateHost(tx, &h)
+	err := rt.service.change(r.Context(), rt.config.Now(), s.Email, "host.update", func(tx *sql.Tx) (auditInfo, error) {
+		old, err := store.HostIn(r.Context(), tx, id)
+		if err != nil {
+			return auditInfo{}, err
+		}
+		if err := store.UpdateHost(tx, &h); err != nil {
+			return auditInfo{}, err
+		}
+		return hostInfo(h, host.Diff(old, h)), nil
 	})
 	if err != nil {
 		hostError(w, err)
@@ -130,12 +138,14 @@ func (rt *router) deleteHost(w http.ResponseWriter, r *http.Request, s store.Ses
 	if !ok {
 		return
 	}
-	err := rt.service.change(r.Context(), rt.config.Now(), s.Email, "host.delete", func(tx *sql.Tx) (*host.ProxyHost, error) {
+	// La version vue par l'utilisateur ; absente ou fausse : périmée.
+	version, _ := strconv.Atoi(r.URL.Query().Get("version"))
+	err := rt.service.change(r.Context(), rt.config.Now(), s.Email, "host.delete", func(tx *sql.Tx) (auditInfo, error) {
 		h, err := store.HostIn(r.Context(), tx, id)
 		if err != nil {
-			return nil, err
+			return auditInfo{}, err
 		}
-		return &h, store.DeleteHost(tx, id)
+		return hostInfo(h, ""), store.DeleteHost(tx, id, version)
 	})
 	if err != nil {
 		hostError(w, err)

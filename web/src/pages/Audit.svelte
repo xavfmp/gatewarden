@@ -25,7 +25,7 @@
       <thead><tr><th>{t("audit.when")}</th><th>{t("audit.who")}</th><th>{t("audit.action")}</th><th>{t("audit.object")}</th></tr></thead>
       <tbody>
         {#each entries as e}
-          <tr><td>{new Date(e.at * 1000).toLocaleString($locale)}</td><td>{e.user}</td><td>{t(`action.${e.action}`)}</td><td>{e.object}</td></tr>
+          <tr><td>{new Date(e.at * 1000).toLocaleString($locale)}</td><td>{e.user}</td><td>{t(`action.${e.action}`)}</td><td>{e.object}{#if e.detail && e.detail !== e.object}<small>{e.detail}</small>{/if}</td></tr>
         {/each}
       </tbody>
     </table>

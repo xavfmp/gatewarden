@@ -13,11 +13,19 @@ import (
 	"gatewarden/internal/store"
 )
 
+// auditInfo dit sur quoi porte un changement et ce qu'il modifie.
+type auditInfo struct{ Object, Detail string }
+
+// hostInfo nomme h par ses domaines.
+func hostInfo(h host.ProxyHost, detail string) auditInfo {
+	return auditInfo{Object: strings.Join(h.Domains, ", "), Detail: detail}
+}
+
 // change exécute un changement d'hôte en tout ou rien : mutate écrit dans la
 // base, la configuration qui en résulte est chargée dans Caddy, puis le tout est
 // journalisé et validé. Si Caddy refuse, la base n'est pas modifiée. mutate
-// renvoie les domaines concernés, pour le journal.
-func (s *Service) change(ctx context.Context, at time.Time, user, action string, mutate func(*sql.Tx) (*host.ProxyHost, error)) error {
+// renvoie ce qu'il faut écrire dans le journal.
+func (s *Service) change(ctx context.Context, at time.Time, user, action string, mutate func(*sql.Tx) (auditInfo, error)) error {
 	s.write.Lock()
 	defer s.write.Unlock()
 	// Un navigateur fermé en cours de route ne doit pas laisser Caddy et la base
@@ -27,7 +35,7 @@ func (s *Service) change(ctx context.Context, at time.Time, user, action string,
 
 	var sent bool // Caddy a peut-être la nouvelle configuration
 	err := s.store.Tx(ctx, func(tx *sql.Tx) error {
-		h, err := mutate(tx)
+		info, err := mutate(tx)
 		if err != nil {
 			return err
 		}
@@ -46,8 +54,7 @@ func (s *Service) change(ctx context.Context, at time.Time, user, action string,
 			sent = !errors.As(err, &rejected)
 			return err
 		}
-		domains := strings.Join(h.Domains, ", ")
-		return store.AddAudit(tx, at, user, action, domains, domains)
+		return store.AddAudit(tx, at, user, action, info.Object, info.Detail)
 	})
 	switch {
 	case err == nil:

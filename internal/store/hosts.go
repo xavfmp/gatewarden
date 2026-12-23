@@ -145,16 +145,24 @@ func insertDomains(tx *sql.Tx, h *host.ProxyHost) error {
 	return nil
 }
 
-// DeleteHost supprime l'hôte id et libère ses noms.
-func DeleteHost(tx *sql.Tx, id int64) error {
-	res, err := tx.Exec("DELETE FROM hosts WHERE id=?", id)
+// DeleteHost supprime l'hôte id et ses domaines, si version est la version
+// courante : sinon quelqu'un l'a modifié depuis (ErrStale).
+func DeleteHost(tx *sql.Tx, id int64, version int) error {
+	res, err := tx.Exec("DELETE FROM hosts WHERE id=? AND version=?", id, version)
 	if err != nil {
 		return err
 	}
 	if n, err := res.RowsAffected(); err != nil {
 		return err
-	} else if n == 0 {
-		return ErrNotFound
+	} else if n > 0 {
+		return nil
 	}
-	return nil
+	var exists int
+	if err := tx.QueryRow("SELECT count(*) FROM hosts WHERE id=?", id).Scan(&exists); err != nil {
+		return err
+	}
+	if exists > 0 {
+		return ErrStale
+	}
+	return ErrNotFound
 }

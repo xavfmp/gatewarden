@@ -32,7 +32,7 @@
     deleting = null;
     error = null;
     try {
-      await api("DELETE", `/api/hosts/${target.id}`);
+      await api("DELETE", `/api/hosts/${target.id}?version=${target.version}`);
     } catch (e) {
       error = e as ApiError;
     }
