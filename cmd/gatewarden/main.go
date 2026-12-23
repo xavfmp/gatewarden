@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"gatewarden/internal/api"
+	"gatewarden/internal/auth"
 	"gatewarden/internal/caddycfg"
 	"gatewarden/internal/engine"
 	"gatewarden/internal/settings"
@@ -69,9 +70,17 @@ func run() error {
 	service := api.NewService(db, caddy, options)
 	service.Reapply(startup)
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/health", api.Health)
-	srv := &http.Server{Addr: cfg.AdminAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	// Tant qu'aucun compte n'existe, un jeton affiché ici permet de le créer.
+	setupToken := ""
+	if has, err := db.HasUsers(ctx); err != nil {
+		return err
+	} else if !has {
+		setupToken = auth.NewToken()
+		log.Printf("aucun compte : jeton d'initialisation %s", setupToken)
+	}
+	handler := api.NewRouter(service, api.RouterConfig{SetupToken: setupToken})
+	srv := &http.Server{Addr: cfg.AdminAddr, Handler: handler,
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}
 
 	// Si Caddy meurt, Gatewarden s'arrête en erreur : Docker relance le tout.
 	var crashed error
