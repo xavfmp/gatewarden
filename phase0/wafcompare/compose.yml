@@ -2,8 +2,8 @@
 services:
   caddy:
     build:
-      context: .
-      dockerfile: wafcompare/Dockerfile
+      context: ..
+      dockerfile: phase0/wafcompare/Dockerfile
       args:
         WASI: ${WASI:-0}
     image: gatewarden-caddy:wafcompare-${WASI:-0}

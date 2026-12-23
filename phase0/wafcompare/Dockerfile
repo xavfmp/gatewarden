@@ -6,7 +6,7 @@ ARG TARGETOS
 ARG TARGETARCH
 ARG WASI=0
 ENV XCADDY_GO_BUILD_FLAGS="-ldflags '-w -s' -trimpath -tags nobadger,nomysql,nopgx,coraza.disabled_operators.validateSchema"
-COPY wasi /wasi
+COPY caddy/wasi /wasi
 RUN export GOOS=$TARGETOS GOARCH=$TARGETARCH; extra=""; [ "$WASI" = 1 ] && extra="--with gatewarden.local/wasi=/wasi"; \
     xcaddy build v2.11.9 \
       --with github.com/corazawaf/coraza-caddy/v2@v2.7.1 \

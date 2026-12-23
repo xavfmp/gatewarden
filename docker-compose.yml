@@ -1,0 +1,21 @@
+# Gatewarden : docker compose up -d, puis http://127.0.0.1:81
+services:
+  gatewarden:
+    build: .
+    image: gatewarden:dev
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+      # Interface d'administration : limitée à cette machine par défaut. Pour
+      # l'ouvrir au réseau local, définir GATEWARDEN_ADMIN_BIND (ex. 192.168.1.10).
+      - "${GATEWARDEN_ADMIN_BIND:-127.0.0.1}:81:81"
+    environment:
+      # Adresse de contact transmise à l'autorité de certification (facultative).
+      GATEWARDEN_ACME_EMAIL: ${GATEWARDEN_ACME_EMAIL:-}
+    volumes:
+      - data:/data
+
+volumes:
+  data:

@@ -157,7 +157,7 @@ AppSec peut s'ajouter plus tard comme protection rapide contre les CVE.
 
 ## Décision : CRS avec coraza-wasilibs et limite de taille (adoptée)
 
-- L'image principale embarque désormais coraza-wasilibs (`phase0/wasi/`).
+- L'image principale embarque désormais coraza-wasilibs (`caddy/wasi/`).
 - Hors fichiers, un corps de plus de 1 Mio est refusé (413) en quelques dizaines de ms, pour
   JSON, formulaire, champ multipart, XML, avec ou sans longueur annoncée
   (`waf_limit_test.go`). Les règles doivent précéder CRS, sinon le refus arrive après

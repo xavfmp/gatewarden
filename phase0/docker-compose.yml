@@ -3,7 +3,9 @@ name: gatewarden-phase0
 
 services:
   caddy:
-    build: .
+    build:
+      context: ..
+      target: caddy
     image: gatewarden-caddy:phase0
     command: ["caddy", "run", "--config", "/etc/caddy/bootstrap.json"]
     volumes:
