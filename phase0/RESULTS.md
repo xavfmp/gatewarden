@@ -27,3 +27,19 @@ qu'une licence principale par bibliothèque.
 - ACME HTTP-01 contre Pebble : validé. DNS-01 : seule la présence du module Cloudflare
   est vérifiée (pas d'identifiants).
 - OCSP stapling d'un certificat chargé depuis un fichier : validé avec une autorité locale.
+
+## WAF Coraza + OWASP CRS 4.31 (tâche 4)
+
+Validé : blocage d'une injection SQL, pas de faux positif sur les requêtes d'essai,
+WebSocket, flux SSE non mis en tampon, envoi multipart de 20 Mio.
+
+Réglages indispensables, que Gatewarden devra poser lui-même :
+
+- `SecRuleEngine On` (les réglages recommandés ne font que détecter) ;
+- `SecRequestBodyLimit` (par défaut, tout corps de plus de 12,5 Mio est rejeté en 413) ;
+- `tx.early_blocking=1`. Sans lui, un corps `application/octet-stream` de 1 Mio coûte
+  environ 10 s de processeur avant d'être refusé : **risque de déni de service**.
+
+Limite à traiter dans le produit : CRS refuse par défaut `application/octet-stream`.
+Les services qui envoient du binaire brut (WebDAV, Nextcloud, registres d'images…)
+auront besoin d'exceptions par site ou par chemin.
