@@ -1,0 +1,49 @@
+/** Formulaire d'hôte : erreurs au bon endroit, saisie conservée. */
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "../lib/i18n";
+import HostForm from "./HostForm.svelte";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+/** Affiche le formulaire, remplit domaine et cible, et enregistre. */
+async function submit(status: number, body: unknown) {
+  setLocale("fr");
+  const spy = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
+  vi.stubGlobal("fetch", spy);
+  const onsaved = vi.fn();
+  render(HostForm, { props: { host: null, onsaved, oncancel: () => {} } });
+  await fireEvent.input(screen.getByLabelText("Noms de domaine"), { target: { value: "a.fr, b.fr" } });
+  await fireEvent.input(screen.getByLabelText("Adresse de la cible"), { target: { value: "app" } });
+  await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+  return { spy, onsaved };
+}
+
+describe("HostForm", () => {
+  it("envoie la saisie puis signale l'enregistrement", async () => {
+    const { spy, onsaved } = await submit(201, { id: 1 });
+    await waitFor(() => expect(onsaved).toHaveBeenCalled());
+    const sent = JSON.parse(spy.mock.calls[0][1].body);
+    expect(sent.domains).toEqual(["a.fr", "b.fr"]);
+    expect(sent.targetPort).toBe(80);
+    expect(sent.tls).toBe("acme");
+  });
+
+  it("affiche l'erreur sous le champ et garde la saisie", async () => {
+    const { onsaved } = await submit(422, { error: "validation", fields: [{ field: "domains", code: "invalid_domain" }] });
+    const field = screen.getByLabelText("Noms de domaine") as HTMLInputElement;
+    await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
+    const id = field.getAttribute("aria-describedby")!;
+    expect(document.getElementById(id)!.textContent).toContain("Nom de domaine non valide");
+    expect(field.value).toBe("a.fr, b.fr");
+    expect(onsaved).not.toHaveBeenCalled();
+  });
+
+  it("montre le détail d'une configuration refusée", async () => {
+    await submit(422, { error: "config_rejected", detail: "listen tcp :443: bind refusé" });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("bind refusé"));
+  });
+});

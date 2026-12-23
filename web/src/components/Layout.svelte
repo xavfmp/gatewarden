@@ -1,0 +1,29 @@
+<!-- Cadre de l'application : navigation latérale (en haut sur téléphone). -->
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import { locale, setLocale, translator } from "../lib/i18n";
+
+  let { route, email, onlogout, children }: { route: string; email: string; onlogout: () => void; children: Snippet } = $props();
+  let t = $derived(translator($locale));
+  const pages = [["#/", "nav.dashboard"], ["#/hosts", "nav.hosts"], ["#/audit", "nav.audit"]] as const;
+</script>
+
+<div class="layout">
+  <nav>
+    <p class="brand">{t("app.name")}</p>
+    <ul>
+      {#each pages as [href, key]}
+        <li><a {href} aria-current={route === href ? "page" : undefined}>{t(key)}</a></li>
+      {/each}
+    </ul>
+    <div class="account">
+      <span>{email}</span>
+      <select aria-label={t("nav.language")} value={$locale} onchange={(e) => setLocale(e.currentTarget.value as "fr" | "en")}>
+        <option value="fr">Français</option>
+        <option value="en">English</option>
+      </select>
+      <button type="button" class="quiet" onclick={onlogout}>{t("nav.logout")}</button>
+    </div>
+  </nav>
+  <main>{@render children()}</main>
+</div>

@@ -1,0 +1,36 @@
+/** Les deux langues sont complètes, et chaque code d'erreur du serveur est traduit. */
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import en from "./locales/en.json";
+import fr from "./locales/fr.json";
+
+/** Fichiers Go (hors tests) sous dir. */
+function goFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const path = join(dir, e.name);
+    if (e.isDirectory()) return goFiles(path);
+    return path.endsWith(".go") && !path.endsWith("_test.go") ? [path] : [];
+  });
+}
+
+/** Codes d'erreur que le serveur peut renvoyer, relevés dans son code. */
+function serverCodes(): string[] {
+  const source = goFiles("../internal").map((f) => readFileSync(f, "utf8")).join("\n");
+  const patterns = [/fail\(w, [^,]+, "(\w+)"\)/g, /"error":\s*"(\w+)"/g, /add\("\w+", "(\w+)"\)/g, /add\(o\.field, "(\w+)"\)/g, /return "(\w+)"$/gm];
+  return [...new Set(patterns.flatMap((p) => [...source.matchAll(p)].map((m) => m[1])))];
+}
+
+describe("traductions", () => {
+  it("fr et en ont les mêmes clés, toutes remplies", () => {
+    expect(Object.keys(en).sort()).toEqual(Object.keys(fr).sort());
+    for (const text of [...Object.values(en), ...Object.values(fr)]) expect(text).not.toBe("");
+  });
+
+  it("chaque code d'erreur du serveur est traduit", () => {
+    const codes = serverCodes();
+    expect(codes).toContain("config_rejected");
+    expect(codes).toContain("invalid_domain");
+    for (const code of codes) expect(Object.keys(fr), code).toContain(`error.${code}`);
+  });
+});

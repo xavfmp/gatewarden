@@ -1,0 +1,128 @@
+<!--
+  Fiche d'un hôte, en onglets. host est null pour une création. La saisie est
+  conservée tant que l'enregistrement n'a pas réussi.
+-->
+<script lang="ts">
+  import { untrack } from "svelte";
+  import { ApiError, api, type Host } from "../lib/api";
+  import { locale, translator } from "../lib/i18n";
+
+  let { host, onsaved, oncancel }: { host: Host | null; onsaved: () => void; oncancel: () => void } = $props();
+  let t = $derived(translator($locale));
+
+  // Copie de travail, prise à l'ouverture de la fiche.
+  const start: Host = untrack(() => host) ?? {
+    id: 0, domains: [], scheme: "http", targetHost: "", targetPort: 80, tls: "acme",
+    forceHttps: true, hsts: false, http3: true, skipTargetVerify: false, enabled: true, version: 0,
+  };
+  let form = $state({ ...start });
+  let domains = $state(start.domains.join(", "));
+  let tab = $state<"details" | "ssl">("details");
+  let errors = $state<Record<string, string>>({});
+  let failure = $state<ApiError | null>(null);
+  let busy = $state(false);
+
+  const sslFields = ["tls", "forceHttps", "hsts", "http3"];
+
+  /** Envoie la fiche ; les options liées au certificat tombent sans certificat. */
+  async function save(event: SubmitEvent) {
+    event.preventDefault();
+    busy = true;
+    errors = {};
+    failure = null;
+    const tls = form.tls !== "none";
+    const body = {
+      ...form,
+      domains: domains.split(",").map((d) => d.trim()).filter(Boolean),
+      targetPort: Number(form.targetPort),
+      forceHttps: tls && form.forceHttps,
+      hsts: tls && form.hsts,
+      http3: tls && form.http3,
+      skipTargetVerify: form.scheme === "https" && form.skipTargetVerify,
+    };
+    try {
+      await api(host ? "PUT" : "POST", host ? `/api/hosts/${host.id}` : "/api/hosts", body);
+      onsaved();
+    } catch (e) {
+      failure = e as ApiError;
+      errors = Object.fromEntries(failure.fields.map((f) => [f.field, f.code]));
+      const first = failure.fields[0];
+      if (first) tab = sslFields.includes(first.field) ? "ssl" : "details";
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** Attributs reliant un champ à son message d'erreur. */
+  function invalid(field: string) {
+    return errors[field] ? { "aria-invalid": true, "aria-describedby": `error-${field}` } : {};
+  }
+</script>
+
+{#snippet problem(field: string)}
+  {#if errors[field]}<p class="error" id="error-{field}">{t(`error.${errors[field]}`)}</p>{/if}
+{/snippet}
+
+<form class="panel" onsubmit={save} novalidate>
+  <h2>{t(host ? "host.editTitle" : "host.new")}</h2>
+  <div class="tabs" role="tablist">
+    {#each ["details", "ssl"] as const as name}
+      <button type="button" role="tab" aria-selected={tab === name} onclick={() => (tab = name)}>{t(`host.tab.${name}`)}</button>
+    {/each}
+  </div>
+
+  {#if failure}
+    <div class="alert" role="alert">
+      <p>{t(`error.${failure.code}`)}</p>
+      {#if failure.detail}<pre>{failure.detail}</pre>{/if}
+    </div>
+  {/if}
+
+  <div hidden={tab !== "details"}>
+    <label for="domains">{t("host.domains")}</label>
+    <input id="domains" bind:value={domains} placeholder="app.exemple.fr" aria-label={t("host.domains")} {...invalid("domains")} />
+    <p class="help">{t("host.domainsHelp")}</p>
+    {@render problem("domains")}
+
+    <div class="row">
+      <div>
+        <label for="scheme">{t("host.scheme")}</label>
+        <select id="scheme" bind:value={form.scheme}><option value="http">http</option><option value="https">https</option></select>
+      </div>
+      <div class="grow">
+        <label for="targetHost">{t("host.targetHost")}</label>
+        <input id="targetHost" bind:value={form.targetHost} placeholder="192.168.1.10" {...invalid("targetHost")} />
+      </div>
+      <div class="port">
+        <label for="targetPort">{t("host.targetPort")}</label>
+        <input id="targetPort" type="number" min="1" max="65535" bind:value={form.targetPort} {...invalid("targetPort")} />
+      </div>
+    </div>
+    {@render problem("targetHost")}
+    {@render problem("targetPort")}
+
+    {#if form.scheme === "https"}
+      <label class="check"><input type="checkbox" bind:checked={form.skipTargetVerify} />{t("host.skipVerify")}</label>
+    {/if}
+    <label class="check"><input type="checkbox" bind:checked={form.enabled} />{t("host.enabled")}</label>
+    <p class="help">{t("host.websocket")}</p>
+  </div>
+
+  <div hidden={tab !== "ssl"}>
+    <label for="tls">{t("host.tls")}</label>
+    <select id="tls" bind:value={form.tls} {...invalid("tls")}>
+      {#each ["acme", "internal", "none"] as mode}<option value={mode}>{t(`tls.${mode}`)}</option>{/each}
+    </select>
+    {@render problem("tls")}
+    {#if form.tls !== "none"}
+      <label class="check"><input type="checkbox" bind:checked={form.forceHttps} />{t("host.forceHttps")}</label>
+      <label class="check"><input type="checkbox" bind:checked={form.http3} />{t("host.http3")}</label>
+      <label class="check"><input type="checkbox" bind:checked={form.hsts} />{t("host.hsts")}</label>
+    {/if}
+  </div>
+
+  <div class="actions">
+    <button type="button" class="quiet" onclick={oncancel}>{t("common.cancel")}</button>
+    <button type="submit" disabled={busy}>{t("common.save")}</button>
+  </div>
+</form>

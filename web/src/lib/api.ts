@@ -1,0 +1,75 @@
+/** Client de l'API JSON de Gatewarden. */
+
+/** Erreur de champ renvoyée par la validation. */
+export interface FieldError {
+  field: string;
+  code: string;
+}
+
+/** Hôte proxy, tel que l'API le donne et l'attend. */
+export interface Host {
+  id: number;
+  domains: string[];
+  scheme: "http" | "https";
+  targetHost: string;
+  targetPort: number;
+  tls: "none" | "acme" | "internal";
+  forceHttps: boolean;
+  hsts: boolean;
+  http3: boolean;
+  skipTargetVerify: boolean;
+  enabled: boolean;
+  version: number;
+}
+
+/** Entrée du journal d'audit. */
+export interface AuditEntry {
+  at: number;
+  user: string;
+  action: string;
+  object: string;
+}
+
+/** Échec d'un appel ; code est une clé de traduction (error.<code>). */
+export class ApiError extends Error {
+  constructor(
+    public code: string,
+    public fields: FieldError[] = [],
+    public detail = "",
+  ) {
+    super(code);
+  }
+}
+
+let csrf = "";
+let expired: () => void = () => {};
+
+/** Retient le jeton CSRF de la session. */
+export function setCsrf(token: string): void {
+  csrf = token;
+}
+
+/** Appelle callback quand la session n'est plus valide. */
+export function onUnauthorized(callback: () => void): void {
+  expired = callback;
+}
+
+/** Appelle l'API et renvoie le corps décodé, ou lève ApiError. */
+export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET" && csrf) headers["X-CSRF-Token"] = csrf;
+  let response: Response;
+  try {
+    response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ApiError("network");
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const code: string = data?.error ?? "internal";
+    if (code === "unauthorized") expired();
+    throw new ApiError(code, data?.fields ?? [], data?.detail ?? "");
+  }
+  return data as T;
+}

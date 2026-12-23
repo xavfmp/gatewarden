@@ -12,8 +12,15 @@ if [ "$what" = go ] || [ "$what" = all ]; then
       set -e
       go mod tidy
       [ ! -f go.sum ] || chown "$OWNER" go.mod go.sum
-      unformatted=$(gofmt -l cmd internal)
+      unformatted=$(gofmt -l cmd internal web/*.go)
       [ -z "$unformatted" ] || { echo "non formaté : $unformatted"; exit 1; }
-      go vet ./cmd/... ./internal/...
+      go vet ./cmd/... ./internal/... ./web
       CGO_ENABLED=0 go test ./cmd/... ./internal/...'
+fi
+
+if [ "$what" = web ] || [ "$what" = all ]; then
+  # node_modules reste dans un volume ; le dépôt est monté pour que les tests
+  # puissent lire les codes d'erreur du code Go.
+  docker run --rm -v "$PWD":/src -v gatewarden-node:/src/web/node_modules -w /src/web \
+    node:26-alpine sh -c 'npm ci --no-audit --no-fund >/dev/null && npm test && npm run check'
 fi

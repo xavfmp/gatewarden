@@ -2,9 +2,11 @@ package api
 
 import (
 	"encoding/json"
+	"io/fs"
 	"log"
 	"mime"
 	"net/http"
+	"strings"
 	"time"
 
 	"gatewarden/internal/auth"
@@ -14,6 +16,7 @@ import (
 type RouterConfig struct {
 	SetupToken string           // exigé pour créer le premier compte
 	Now        func() time.Time // horloge ; time.Now si nil
+	Static     fs.FS            // interface web ; aucune si nil
 }
 
 // router porte l'état partagé des handlers.
@@ -34,7 +37,23 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt.authRoutes()
 	rt.hostRoutes()
 	rt.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusNotFound, "not_found") })
+	if cfg.Static != nil {
+		rt.mux.Handle("/", static(cfg.Static)) // « /api/ », plus précis, l'emporte
+	}
 	return securityHeaders(rt.mux)
+}
+
+// static sert les fichiers de l'interface ; tout autre chemin reçoit index.html.
+func static(files fs.FS) http.Handler {
+	server := http.FileServerFS(files)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		if info, err := fs.Stat(files, name); err != nil || info.IsDir() {
+			http.ServeFileFS(w, r, files, "index.html")
+			return
+		}
+		server.ServeHTTP(w, r)
+	})
 }
 
 // securityHeaders interdit l'affichage dans un cadre et les ressources externes.

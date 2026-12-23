@@ -1,0 +1,61 @@
+<!-- Choisit l'écran : initialisation, connexion ou application. -->
+<script lang="ts">
+  import Layout from "./components/Layout.svelte";
+  import { api, onUnauthorized, setCsrf } from "./lib/api";
+  import { locale, translator } from "./lib/i18n";
+  import Audit from "./pages/Audit.svelte";
+  import Dashboard from "./pages/Dashboard.svelte";
+  import Hosts from "./pages/Hosts.svelte";
+  import Login from "./pages/Login.svelte";
+  import Setup from "./pages/Setup.svelte";
+
+  let t = $derived(translator($locale));
+  let screen = $state<"loading" | "setup" | "login" | "app">("loading");
+  let email = $state("");
+  let route = $state(location.hash || "#/");
+
+  $effect(() => {
+    document.documentElement.lang = $locale;
+  });
+
+  /** Ouvre l'application avec la session donnée. */
+  function enter(session: { email: string; csrf: string }) {
+    email = session.email;
+    setCsrf(session.csrf);
+    screen = "app";
+  }
+
+  /** Détermine l'écran de départ. */
+  async function boot() {
+    onUnauthorized(() => (screen = "login"));
+    try {
+      const { needed } = await api<{ needed: boolean }>("GET", "/api/setup");
+      if (needed) screen = "setup";
+      else enter(await api("GET", "/api/me"));
+    } catch {
+      screen = "login";
+    }
+  }
+  boot();
+
+  /** Ferme la session. */
+  async function logout() {
+    await api("POST", "/api/logout", {}).catch(() => {});
+    setCsrf("");
+    screen = "login";
+  }
+</script>
+
+<svelte:window onhashchange={() => (route = location.hash || "#/")} />
+
+{#if screen === "setup"}
+  <Setup ondone={() => (screen = "login")} />
+{:else if screen === "login"}
+  <Login ondone={enter} />
+{:else if screen === "app"}
+  <Layout {route} {email} onlogout={logout}>
+    {#if route === "#/hosts"}<Hosts />{:else if route === "#/audit"}<Audit />{:else}<Dashboard />{/if}
+  </Layout>
+{:else}
+  <p class="gate">{t("common.loading")}</p>
+{/if}

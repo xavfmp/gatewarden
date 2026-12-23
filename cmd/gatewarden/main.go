@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"gatewarden/internal/engine"
 	"gatewarden/internal/settings"
 	"gatewarden/internal/store"
+	"gatewarden/web"
 )
 
 // main lance run et quitte avec un code non nul en cas d'erreur.
@@ -78,7 +80,11 @@ func run() error {
 		setupToken = auth.NewToken()
 		log.Printf("aucun compte : jeton d'initialisation %s", setupToken)
 	}
-	handler := api.NewRouter(service, api.RouterConfig{SetupToken: setupToken})
+	ui, err := fs.Sub(web.Dist, "dist")
+	if err != nil {
+		return err
+	}
+	handler := api.NewRouter(service, api.RouterConfig{SetupToken: setupToken, Static: ui})
 	srv := &http.Server{Addr: cfg.AdminAddr, Handler: handler,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}
 

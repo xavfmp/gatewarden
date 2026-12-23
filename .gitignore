@@ -1,2 +1,5 @@
 # Certificats et clés générés par le banc de test.
 phase0/certs/
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
