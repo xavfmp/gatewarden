@@ -98,5 +98,15 @@
   "account.submit": "Changer le mot de passe",
   "account.done": "Mot de passe changé. Vos autres sessions sont fermées.",
   "action.user.password": "Mot de passe changé",
-  "action.user.reset": "Mot de passe réinitialisé"
+  "action.user.reset": "Mot de passe réinitialisé",
+  "nav.users": "Utilisateurs",
+  "users.add": "Ajouter un administrateur",
+  "users.help": "Tous les administrateurs ont les mêmes droits.",
+  "users.you": "vous",
+  "users.deleteConfirm": "Supprimer le compte {name} ? Ses sessions sont fermées.",
+  "action.user.create": "Administrateur ajouté",
+  "action.user.delete": "Administrateur supprimé",
+  "error.email_taken": "Un compte utilise déjà cette adresse.",
+  "error.self_delete": "Vous ne pouvez pas supprimer votre propre compte.",
+  "error.last_admin": "Il doit rester au moins un administrateur."
 }

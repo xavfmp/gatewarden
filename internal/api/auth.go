@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"net/mail"
 	"strings"
 	"time"
 
@@ -97,8 +96,8 @@ func (rt *router) setup(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusForbidden, "bad_token")
 		return
 	}
-	email := strings.ToLower(strings.TrimSpace(in.Email))
-	if a, err := mail.ParseAddress(email); err != nil || a.Address != email {
+	email, ok := parseEmail(in.Email)
+	if !ok {
 		fail(w, http.StatusUnprocessableEntity, "invalid_email")
 		return
 	}

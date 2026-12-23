@@ -83,3 +83,83 @@ func SetPassword(tx *sql.Tx, userID int64, hash, keepTokenHash string) error {
 	_, err := tx.Exec("DELETE FROM sessions WHERE user_id=? AND token_hash<>?", userID, keepTokenHash)
 	return err
 }
+
+// Erreurs de gestion des comptes.
+var (
+	ErrEmailTaken    = errors.New("adresse déjà utilisée")
+	ErrSelfDelete    = errors.New("on ne supprime pas son propre compte")
+	ErrLastAdmin     = errors.New("dernier compte")
+	ErrRequesterGone = errors.New("le compte demandeur n'existe plus")
+)
+
+// User est un compte d'administration ; tous ont les mêmes droits.
+type User struct {
+	ID    int64  `json:"id"`
+	Email string `json:"email"`
+}
+
+// ListUsers renvoie les comptes, du plus ancien au plus récent.
+func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id, email FROM users ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []User{}
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.ID, &u.Email); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// CreateUser ajoute un compte, ou renvoie ErrEmailTaken.
+func CreateUser(tx *sql.Tx, email, passwordHash string) (User, error) {
+	var n int
+	if err := tx.QueryRow("SELECT count(*) FROM users WHERE email=?", email).Scan(&n); err != nil {
+		return User{}, err
+	}
+	if n > 0 {
+		return User{}, ErrEmailTaken
+	}
+	res, err := tx.Exec("INSERT INTO users (email, password_hash) VALUES (?,?)", email, passwordHash)
+	if err != nil {
+		return User{}, err
+	}
+	id, err := res.LastInsertId()
+	return User{ID: id, Email: email}, err
+}
+
+// DeleteUser supprime le compte id à la demande de requester, et ses sessions.
+// Les contrôles se font dans la transaction : deux administrateurs qui se
+// suppriment en même temps n'y parviennent pas tous les deux.
+func DeleteUser(tx *sql.Tx, id int64, requester string) (email string, err error) {
+	var exists, total int
+	if err := tx.QueryRow("SELECT count(*) FROM users WHERE email=?", requester).Scan(&exists); err != nil {
+		return "", err
+	}
+	if exists == 0 {
+		return "", ErrRequesterGone
+	}
+	err = tx.QueryRow("SELECT email FROM users WHERE id=?", id).Scan(&email)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if email == requester {
+		return "", ErrSelfDelete
+	}
+	if err := tx.QueryRow("SELECT count(*) FROM users").Scan(&total); err != nil {
+		return "", err
+	}
+	if total <= 1 {
+		return "", ErrLastAdmin
+	}
+	_, err = tx.Exec("DELETE FROM users WHERE id=?", id)
+	return email, err
+}

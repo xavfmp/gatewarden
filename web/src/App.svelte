@@ -9,6 +9,7 @@
   import Hosts from "./pages/Hosts.svelte";
   import Login from "./pages/Login.svelte";
   import Setup from "./pages/Setup.svelte";
+  import Users from "./pages/Users.svelte";
 
   let t = $derived(translator($locale));
   let screen = $state<"loading" | "setup" | "login" | "app">("loading");
@@ -68,7 +69,7 @@
 {:else if screen === "app"}
   <Layout {route} {email} onlogout={logout}>
     {#if logoutError}<div class="alert" role="alert">{t(`error.${logoutError}`)}</div>{/if}
-    {#if route === "#/hosts"}<Hosts />{:else if route === "#/audit"}<Audit />{:else if route === "#/account"}<Account />{:else}<Dashboard />{/if}
+    {#if route === "#/hosts"}<Hosts />{:else if route === "#/audit"}<Audit />{:else if route === "#/account"}<Account />{:else if route === "#/users"}<Users {email} />{:else}<Dashboard />{/if}
   </Layout>
 {:else}
   <p class="gate">{t("common.loading")}</p>

@@ -98,5 +98,15 @@
   "account.submit": "Change password",
   "account.done": "Password changed. Your other sessions are closed.",
   "action.user.password": "Password changed",
-  "action.user.reset": "Password reset"
+  "action.user.reset": "Password reset",
+  "nav.users": "Users",
+  "users.add": "Add administrator",
+  "users.help": "All administrators have the same rights.",
+  "users.you": "you",
+  "users.deleteConfirm": "Delete account {name}? Its sessions are closed.",
+  "action.user.create": "Administrator added",
+  "action.user.delete": "Administrator deleted",
+  "error.email_taken": "An account already uses this address.",
+  "error.self_delete": "You cannot delete your own account.",
+  "error.last_admin": "At least one administrator must remain."
 }

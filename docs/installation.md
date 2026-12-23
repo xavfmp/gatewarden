@@ -26,6 +26,11 @@ administrateur (mot de passe de 12 caractères au moins). Il n'y a aucun mot de
 passe par défaut. Un nouveau jeton est tiré à chaque démarrage tant qu'aucun
 compte n'existe.
 
+## Plusieurs administrateurs
+
+La page « Utilisateurs » permet d'en ajouter et d'en retirer. Tous ont les mêmes
+droits ; personne ne peut supprimer son propre compte.
+
 ## Mot de passe oublié
 
 Depuis la machine, serveur en marche :

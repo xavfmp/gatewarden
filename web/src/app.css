@@ -114,3 +114,4 @@ td small { display: block; color: var(--muted); white-space: normal; }
   tr { display: flex; flex-wrap: wrap; gap: 0 0.75rem; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--line); }
   td { padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
 }
+.panel.add { margin-top: 1.5rem; }

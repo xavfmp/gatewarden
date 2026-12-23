@@ -37,6 +37,7 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt.mux.HandleFunc("GET /api/health", Health)
 	rt.authRoutes()
 	rt.hostRoutes()
+	rt.userRoutes()
 	rt.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusNotFound, "not_found") })
 	if cfg.Static != nil {
 		rt.mux.Handle("/", static(cfg.Static)) // « /api/ », plus précis, l'emporte
