@@ -1,0 +1,140 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// hostBody est la saisie d'un hôte pour un domaine donné.
+func hostBody(domain string, version int) string {
+	return fmt.Sprintf(`{"domains":[%q],"scheme":"http","targetHost":"app","targetPort":80,"tls":"internal","http3":true,"enabled":true,"version":%d}`, domain, version)
+}
+
+// list renvoie le corps brut d'un GET réussi.
+func (c *client) list(t *testing.T, path string) string {
+	t.Helper()
+	req := httptest.NewRequest("GET", path, nil)
+	req.AddCookie(c.cookie)
+	rec := httptest.NewRecorder()
+	c.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%s : %d %s", path, rec.Code, rec.Body)
+	}
+	return rec.Body.String()
+}
+
+// TestHostsCRUD : créer, lister, lire, modifier, supprimer ; Caddy suit.
+func TestHostsCRUD(t *testing.T) {
+	c, f, _, _ := signedIn(t)
+	if got := c.list(t, "/api/hosts"); strings.TrimSpace(got) != "[]" {
+		t.Fatal(got)
+	}
+	out := c.expect(t, "POST", "/api/hosts", hostBody("A.fr", 0), 201, "")
+	if out["id"] != float64(1) || out["version"] != float64(1) || !strings.Contains(f.last(), `"a.fr"`) {
+		t.Fatal(out, f.last())
+	}
+	c.expect(t, "GET", "/api/hosts/1", "", 200, "")
+	c.expect(t, "PUT", "/api/hosts/1", hostBody("b.fr", 1), 200, "")
+	if !strings.Contains(f.last(), `"b.fr"`) || strings.Contains(f.last(), `"a.fr"`) {
+		t.Fatal(f.last())
+	}
+	c.expect(t, "DELETE", "/api/hosts/1", "", 200, "")
+	if strings.Contains(f.last(), `"b.fr"`) {
+		t.Fatal(f.last())
+	}
+	c.expect(t, "GET", "/api/hosts/1", "", 404, "not_found")
+	c.expect(t, "DELETE", "/api/hosts/1", "", 404, "not_found")
+	c.expect(t, "GET", "/api/hosts/abc", "", 404, "not_found")
+}
+
+// TestHostErrors : validation, domaine pris et version périmée.
+func TestHostErrors(t *testing.T) {
+	c, _, _, _ := signedIn(t)
+	out := c.expect(t, "POST", "/api/hosts", hostBody("a b", 0), 422, "validation")
+	fields, _ := json.Marshal(out["fields"])
+	if string(fields) != `[{"code":"invalid_domain","field":"domains"}]` {
+		t.Fatal(string(fields))
+	}
+	c.expect(t, "POST", "/api/hosts", hostBody("a.fr", 0), 201, "")
+	c.expect(t, "POST", "/api/hosts", hostBody("a.fr", 0), 409, "domain_taken")
+	c.expect(t, "PUT", "/api/hosts/1", hostBody("a.fr", 1), 200, "")
+	c.expect(t, "PUT", "/api/hosts/1", hostBody("c.fr", 1), 409, "stale")
+}
+
+// TestRejectedConfigNotSaved : si Caddy refuse, la base reste inchangée.
+func TestRejectedConfigNotSaved(t *testing.T) {
+	c, f, _, _ := signedIn(t)
+	c.expect(t, "POST", "/api/hosts", hostBody("a.fr", 0), 201, "")
+	f.reject = "port occupé"
+	out := c.expect(t, "POST", "/api/hosts", hostBody("b.fr", 0), 422, "config_rejected")
+	if out["detail"] != "port occupé" {
+		t.Fatal(out)
+	}
+	c.expect(t, "DELETE", "/api/hosts/1", "", 422, "config_rejected")
+	if got := c.list(t, "/api/hosts"); !strings.Contains(got, "a.fr") || strings.Contains(got, "b.fr") {
+		t.Fatal(got)
+	}
+	if got := c.list(t, "/api/audit"); strings.Contains(got, "b.fr") || strings.Contains(got, "host.delete") {
+		t.Fatal(got)
+	}
+}
+
+// TestConcurrentCreatesBothApplied : aucune écriture n'écrase l'autre.
+func TestConcurrentCreatesBothApplied(t *testing.T) {
+	c, f, _, _ := signedIn(t)
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			other := *c // même session, client distinct
+			if code, out := other.do(t, "POST", "/api/hosts", hostBody(fmt.Sprintf("h%d.fr", i), 0)); code != 201 {
+				t.Errorf("%d %v", code, out)
+			}
+		}()
+	}
+	wg.Wait()
+	for i := range 8 {
+		if !strings.Contains(f.last(), fmt.Sprintf(`"h%d.fr"`, i)) {
+			t.Errorf("h%d.fr absent de la dernière configuration", i)
+		}
+	}
+}
+
+// TestAuditRecordsWhoAndWhat : chaque changement est journalisé avec son auteur.
+func TestAuditRecordsWhoAndWhat(t *testing.T) {
+	c, _, _, _ := signedIn(t)
+	c.expect(t, "POST", "/api/hosts", hostBody("a.fr", 0), 201, "")
+	c.expect(t, "DELETE", "/api/hosts/1", "", 200, "")
+	got := c.list(t, "/api/audit?limit=2")
+	for _, want := range []string{`"action":"host.delete"`, `"action":"host.create"`, `"user":"admin@exemple.fr"`, `"detail":"a.fr"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%s absent : %s", want, got)
+		}
+	}
+	if strings.Contains(got, "user.login") {
+		t.Error("limit ignoré")
+	}
+}
+
+// TestStatus : l'état du moteur et le dernier échec.
+func TestStatus(t *testing.T) {
+	c, _, _, _ := signedIn(t)
+	if out := c.expect(t, "GET", "/api/status", "", 200, ""); out["caddy"] != true || out["lastError"] != "" {
+		t.Fatal(out)
+	}
+}
+
+// TestRequiresAuth : rien n'est accessible sans session.
+func TestRequiresAuth(t *testing.T) {
+	c, _, _, _ := server(t)
+	for _, r := range [][2]string{{"GET", "/api/hosts"}, {"POST", "/api/hosts"}, {"GET", "/api/hosts/1"},
+		{"PUT", "/api/hosts/1"}, {"DELETE", "/api/hosts/1"}, {"GET", "/api/audit"}, {"GET", "/api/status"}} {
+		c.expect(t, r[0], r[1], "{}", 401, "unauthorized")
+	}
+}

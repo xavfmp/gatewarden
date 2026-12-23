@@ -1,0 +1,164 @@
+package api
+
+import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"gatewarden/internal/engine"
+	"gatewarden/internal/host"
+	"gatewarden/internal/store"
+)
+
+// hostRoutes déclare les hôtes, le journal d'audit et l'état.
+func (rt *router) hostRoutes() {
+	rt.mux.HandleFunc("GET /api/hosts", rt.requireUser(rt.listHosts))
+	rt.mux.HandleFunc("POST /api/hosts", rt.requireUser(rt.createHost))
+	rt.mux.HandleFunc("GET /api/hosts/{id}", rt.requireUser(rt.getHost))
+	rt.mux.HandleFunc("PUT /api/hosts/{id}", rt.requireUser(rt.updateHost))
+	rt.mux.HandleFunc("DELETE /api/hosts/{id}", rt.requireUser(rt.deleteHost))
+	rt.mux.HandleFunc("GET /api/audit", rt.requireUser(rt.audit))
+	rt.mux.HandleFunc("GET /api/status", rt.requireUser(rt.status))
+}
+
+// hostError traduit une erreur de changement en réponse.
+func hostError(w http.ResponseWriter, err error) {
+	var rejected *engine.RejectedError
+	switch {
+	case errors.As(err, &rejected):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "config_rejected", "detail": rejected.Message})
+	case errors.Is(err, store.ErrNotFound):
+		fail(w, http.StatusNotFound, "not_found")
+	case errors.Is(err, store.ErrDomainTaken):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "domain_taken", "detail": err.Error()})
+	case errors.Is(err, store.ErrStale):
+		fail(w, http.StatusConflict, "stale")
+	default:
+		internalError(w, err)
+	}
+}
+
+// readHost lit, normalise et valide un hôte saisi.
+func readHost(w http.ResponseWriter, r *http.Request) (host.ProxyHost, bool) {
+	var h host.ProxyHost
+	if !readJSON(w, r, &h) {
+		return h, false
+	}
+	h.Normalize()
+	if errs := h.Validate(); len(errs) > 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation", "fields": errs})
+		return h, false
+	}
+	return h, true
+}
+
+// pathID lit l'identifiant de l'URL ; répond 404 s'il n'en est pas un.
+func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		fail(w, http.StatusNotFound, "not_found")
+		return 0, false
+	}
+	return id, true
+}
+
+// listHosts renvoie tous les hôtes.
+func (rt *router) listHosts(w http.ResponseWriter, r *http.Request, _ store.Session) {
+	hosts, err := rt.service.store.ListHosts(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, hosts)
+}
+
+// getHost renvoie un hôte.
+func (rt *router) getHost(w http.ResponseWriter, r *http.Request, _ store.Session) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	h, err := rt.service.store.GetHost(r.Context(), id)
+	if err != nil {
+		hostError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h)
+}
+
+// createHost ajoute un hôte.
+func (rt *router) createHost(w http.ResponseWriter, r *http.Request, s store.Session) {
+	h, ok := readHost(w, r)
+	if !ok {
+		return
+	}
+	err := rt.service.change(r.Context(), rt.config.Now(), s.Email, "host.create", func(tx *sql.Tx) (*host.ProxyHost, error) {
+		return &h, store.CreateHost(tx, &h)
+	})
+	if err != nil {
+		hostError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, h)
+}
+
+// updateHost remplace un hôte, si la version envoyée est la version courante.
+func (rt *router) updateHost(w http.ResponseWriter, r *http.Request, s store.Session) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	h, ok := readHost(w, r)
+	if !ok {
+		return
+	}
+	h.ID = id
+	err := rt.service.change(r.Context(), rt.config.Now(), s.Email, "host.update", func(tx *sql.Tx) (*host.ProxyHost, error) {
+		return &h, store.UpdateHost(tx, &h)
+	})
+	if err != nil {
+		hostError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h)
+}
+
+// deleteHost supprime un hôte.
+func (rt *router) deleteHost(w http.ResponseWriter, r *http.Request, s store.Session) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	err := rt.service.change(r.Context(), rt.config.Now(), s.Email, "host.delete", func(tx *sql.Tx) (*host.ProxyHost, error) {
+		h, err := store.HostIn(r.Context(), tx, id)
+		if err != nil {
+			return nil, err
+		}
+		return &h, store.DeleteHost(tx, id)
+	})
+	if err != nil {
+		hostError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// audit renvoie les derniers changements (limit, 100 par défaut, 1000 au plus).
+func (rt *router) audit(w http.ResponseWriter, r *http.Request, _ store.Session) {
+	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	if err != nil || limit < 1 {
+		limit = 100
+	}
+	entries, err := rt.service.store.ListAudit(r.Context(), min(limit, 1000))
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, entries)
+}
+
+// status dit si Caddy tourne et quel chargement a échoué.
+func (rt *router) status(w http.ResponseWriter, _ *http.Request, _ store.Session) {
+	writeJSON(w, http.StatusOK, map[string]any{"caddy": rt.service.engine.Running(), "lastError": rt.service.LastError()})
+}

@@ -54,6 +54,11 @@ func (s *Service) setLastError(err error) {
 func (s *Service) Reapply(ctx context.Context) {
 	s.write.Lock()
 	defer s.write.Unlock()
+	s.reapplyLocked(ctx)
+}
+
+// reapplyLocked est Reapply quand le verrou d'écriture est déjà tenu.
+func (s *Service) reapplyLocked(ctx context.Context) {
 	hosts, err := s.store.ListHosts(ctx)
 	if err == nil {
 		var cfg []byte

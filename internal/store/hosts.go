@@ -32,9 +32,19 @@ func HostsIn(ctx context.Context, tx *sql.Tx) ([]host.ProxyHost, error) {
 	return queryHosts(ctx, tx, 0)
 }
 
+// HostIn est GetHost à l'intérieur d'une transaction.
+func HostIn(ctx context.Context, tx *sql.Tx, id int64) (host.ProxyHost, error) {
+	return queryHost(ctx, tx, id)
+}
+
 // GetHost renvoie l'hôte id, ou ErrNotFound.
 func (s *Store) GetHost(ctx context.Context, id int64) (host.ProxyHost, error) {
-	hosts, err := queryHosts(ctx, s.db, id)
+	return queryHost(ctx, s.db, id)
+}
+
+// queryHost lit un seul hôte.
+func queryHost(ctx context.Context, q querier, id int64) (host.ProxyHost, error) {
+	hosts, err := queryHosts(ctx, q, id)
 	if err != nil {
 		return host.ProxyHost{}, err
 	}

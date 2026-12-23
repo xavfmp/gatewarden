@@ -32,6 +32,7 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt := &router{service: s, config: cfg, throttle: auth.NewThrottle(cfg.Now), mux: http.NewServeMux()}
 	rt.mux.HandleFunc("GET /api/health", Health)
 	rt.authRoutes()
+	rt.hostRoutes()
 	rt.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusNotFound, "not_found") })
 	return securityHeaders(rt.mux)
 }
