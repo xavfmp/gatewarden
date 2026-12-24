@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"testing/fstest"
 
@@ -34,7 +35,7 @@ func version(t *testing.T, s *Store) (v int) {
 // TestOpenCreatesSchema : une base neuve reçoit le schéma courant.
 func TestOpenCreatesSchema(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "gw.db"))
-	if v := version(t, s); v != 5 {
+	if v := version(t, s); v != 6 {
 		t.Fatalf("version %d", v)
 	}
 	for _, table := range []string{"hosts", "host_domains", "users", "sessions", "audit", "dns_accounts", "streams", "certificates"} {
@@ -208,6 +209,45 @@ func TestMigrateFrom1B(t *testing.T) {
 		t.Fatalf("%+v", h)
 	}
 	if _, err := os.Stat(path + ".v2.bak"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestMigrateSecurity : les hôtes d'une base 0.1.0 (version 5) gardent leurs
+// réglages, sans aucune protection activée.
+func TestMigrateSecurity(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gw.db")
+	names, err := filepath.Glob("migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scripts := fstest.MapFS{}
+	for _, name := range names[:5] {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scripts[filepath.Base(name)] = &fstest.MapFile{Data: data}
+	}
+	old, err := openWith(path, scripts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = old.db.Exec(`INSERT INTO hosts (scheme,target_host,target_port,tls,force_https,hsts,http3,skip_target_verify,enabled)
+		VALUES ('http','app',80,'acme',0,1,0,0,1); INSERT INTO host_domains VALUES ('a.fr',1,0)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	s := open(t, path)
+	hosts, err := s.ListHosts(t.Context())
+	if err != nil || len(hosts) != 1 {
+		t.Fatal(hosts, err)
+	}
+	if h := hosts[0]; !h.HSTS || h.TargetHost != "app" || !reflect.DeepEqual(h.Security, host.DefaultSecurity()) {
+		t.Fatalf("%+v", h)
+	}
+	if _, err := os.Stat(path + ".v5.bak"); err != nil {
 		t.Fatal(err)
 	}
 }

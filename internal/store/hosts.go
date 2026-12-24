@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -55,7 +56,8 @@ func queryHosts(ctx context.Context, q querier, id int64) ([]host.Host, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT h.id, h.scheme, h.target_host, h.target_port, h.tls, h.force_https, h.hsts,
 		       h.http3, h.skip_target_verify, h.enabled, h.version, h.dns_account_id,
-		       h.kind, h.redirect_url, h.redirect_code, h.keep_path, h.certificate_id, d.domain
+		       h.kind, h.redirect_url, h.redirect_code, h.keep_path, h.certificate_id, h.waf, h.waf_body_mib, h.waf_file_mib,
+		       h.waf_methods, h.waf_binary, h.waf_exclusions, h.crowdsec, d.domain
 		FROM hosts h JOIN host_domains d ON d.host_id = h.id
 		WHERE ?1 = 0 OR h.id = ?1
 		ORDER BY h.id, d.position`, id)
@@ -66,11 +68,15 @@ func queryHosts(ctx context.Context, q querier, id int64) ([]host.Host, error) {
 	hosts := []host.Host{}
 	for rows.Next() {
 		var h host.Host
-		var domain string
+		var domain, exclusions string
 		if err := rows.Scan(&h.ID, &h.Scheme, &h.TargetHost, &h.TargetPort, &h.TLS, &h.ForceHTTPS, &h.HSTS,
 			&h.HTTP3, &h.SkipTargetVerify, &h.Enabled, &h.Version, &h.DNSAccountID,
-			&h.Kind, &h.RedirectURL, &h.RedirectCode, &h.KeepPath, &h.CertificateID, &domain); err != nil {
+			&h.Kind, &h.RedirectURL, &h.RedirectCode, &h.KeepPath, &h.CertificateID, &h.WAF, &h.WAFBodyMiB, &h.WAFFileMiB,
+			&h.WAFMethods, &h.WAFBinary, &exclusions, &h.CrowdSec, &domain); err != nil {
 			return nil, err
+		}
+		if err := json.Unmarshal([]byte(exclusions), &h.WAFExclusions); err != nil {
+			return nil, fmt.Errorf("hôte %d, exceptions du WAF : %w", h.ID, err)
 		}
 		if n := len(hosts); n == 0 || hosts[n-1].ID != h.ID {
 			hosts = append(hosts, h)
@@ -78,6 +84,12 @@ func queryHosts(ctx context.Context, q querier, id int64) ([]host.Host, error) {
 		hosts[len(hosts)-1].Domains = append(hosts[len(hosts)-1].Domains, domain)
 	}
 	return hosts, rows.Err()
+}
+
+// exclusionsJSON renvoie les règles écartées par h, telles qu'enregistrées.
+func exclusionsJSON(h *host.Host) string {
+	data, _ := json.Marshal(append([]int{}, h.WAFExclusions...)) // jamais « null »
+	return string(data)
 }
 
 // CreateHost enregistre h et remplit son ID et sa version.
@@ -90,10 +102,12 @@ func CreateHost(tx *sql.Tx, h *host.Host) error {
 	}
 	res, err := tx.Exec(`
 		INSERT INTO hosts (scheme, target_host, target_port, tls, force_https, hsts, http3, skip_target_verify, enabled, dns_account_id,
-		                   kind, redirect_url, redirect_code, keep_path, certificate_id)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		                   kind, redirect_url, redirect_code, keep_path, certificate_id,
+		                   waf, waf_body_mib, waf_file_mib, waf_methods, waf_binary, waf_exclusions, crowdsec)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled, h.DNSAccountID,
-		h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath, h.CertificateID)
+		h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath, h.CertificateID,
+		h.WAF, h.WAFBodyMiB, h.WAFFileMiB, h.WAFMethods, h.WAFBinary, exclusionsJSON(h), h.CrowdSec)
 	if err != nil {
 		return err
 	}
@@ -116,10 +130,12 @@ func UpdateHost(tx *sql.Tx, h *host.Host) error {
 	res, err := tx.Exec(`
 		UPDATE hosts SET scheme=?, target_host=?, target_port=?, tls=?, force_https=?, hsts=?,
 		       http3=?, skip_target_verify=?, enabled=?, dns_account_id=?,
-		       kind=?, redirect_url=?, redirect_code=?, keep_path=?, certificate_id=?, version=version+1
+		       kind=?, redirect_url=?, redirect_code=?, keep_path=?, certificate_id=?,
+		       waf=?, waf_body_mib=?, waf_file_mib=?, waf_methods=?, waf_binary=?, waf_exclusions=?, crowdsec=?, version=version+1
 		WHERE id=? AND version=?`,
 		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled, h.DNSAccountID,
-		h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath, h.CertificateID, h.ID, h.Version)
+		h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath, h.CertificateID,
+		h.WAF, h.WAFBodyMiB, h.WAFFileMiB, h.WAFMethods, h.WAFBinary, exclusionsJSON(h), h.CrowdSec, h.ID, h.Version)
 	if err != nil {
 		return err
 	}

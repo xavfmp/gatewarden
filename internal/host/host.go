@@ -23,7 +23,7 @@ const (
 )
 
 // Host sert un ou plusieurs noms de domaine. Scheme, TargetHost, TargetPort et
-// SkipTargetVerify ne valent que pour un proxy ; RedirectURL, RedirectCode et
+// SkipTargetVerify ne valent que pour un proxy, comme Security ; RedirectURL, RedirectCode et
 // KeepPath que pour une redirection.
 type Host struct {
 	ID               int64    `json:"id"`
@@ -47,6 +47,8 @@ type Host struct {
 	DNSAccountID *int64 `json:"dnsAccountId"`
 	// CertificateID désigne le certificat importé, avec TLSCustom seulement.
 	CertificateID *int64 `json:"certificateId"`
+	// Security : pour un proxy seulement. Ses champs sont à plat en JSON.
+	Security
 }
 
 // FieldError signale une saisie refusée. Code est une clé de traduction.

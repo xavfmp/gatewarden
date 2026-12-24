@@ -38,5 +38,12 @@ func Diff(old, new Host) string {
 	}
 	add("dnsAccountId", ref(old.DNSAccountID), ref(new.DNSAccountID))
 	add("certificateId", ref(old.CertificateID), ref(new.CertificateID))
+	add("waf", old.WAF, new.WAF)
+	add("wafBodyMib", old.WAFBodyMiB, new.WAFBodyMiB)
+	add("wafFileMib", old.WAFFileMiB, new.WAFFileMiB)
+	add("wafMethods", old.WAFMethods, new.WAFMethods)
+	add("wafBinary", old.WAFBinary, new.WAFBinary)
+	add("wafExclusions", old.WAFExclusions, new.WAFExclusions)
+	add("crowdsec", old.CrowdSec, new.CrowdSec)
 	return strings.Join(out, "; ")
 }

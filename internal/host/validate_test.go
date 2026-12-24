@@ -7,7 +7,7 @@ import (
 
 // valid renvoie un hôte correct que les tests dérèglent champ par champ.
 func valid() Host {
-	return Host{Kind: KindProxy, Domains: []string{"exemple.fr"}, Scheme: "http", TargetHost: "app", TargetPort: 8080, TLS: TLSACME, Enabled: true}
+	return Host{Kind: KindProxy, Security: DefaultSecurity(), Domains: []string{"exemple.fr"}, Scheme: "http", TargetHost: "app", TargetPort: 8080, TLS: TLSACME, Enabled: true}
 }
 
 // TestNormalize : casse, espaces, point final et noms internationaux.
@@ -79,7 +79,7 @@ func TestValidate(t *testing.T) {
 // TestDNSChallenge : DNS-01 exige Let's Encrypt, et permet les jokers.
 func TestDNSChallenge(t *testing.T) {
 	account := int64(1)
-	h := Host{Kind: KindProxy, Domains: []string{"*.a.fr"}, Scheme: "http", TargetHost: "app", TargetPort: 80, TLS: TLSACME, DNSAccountID: &account}
+	h := Host{Kind: KindProxy, Domains: []string{"*.a.fr"}, Scheme: "http", TargetHost: "app", TargetPort: 80, TLS: TLSACME, DNSAccountID: &account, Security: DefaultSecurity()}
 	if errs := h.Validate(); len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -160,7 +160,7 @@ func TestRedirectValidation(t *testing.T) {
 func TestKindsIgnoreTarget(t *testing.T) {
 	full := Host{Domains: []string{"exemple.fr"}, Scheme: "https", TargetHost: "app", TargetPort: 80, SkipTargetVerify: true,
 		TLS: TLSInternal, RedirectURL: "https://b.fr", RedirectCode: 301, KeepPath: true}
-	base := Host{Domains: []string{"exemple.fr"}, TLS: TLSInternal}
+	base := Host{Domains: []string{"exemple.fr"}, TLS: TLSInternal, Security: DefaultSecurity()}
 	proxy, redirect, notFound := full, full, full
 	redirect.Kind, notFound.Kind = KindRedirect, KindNotFound
 	want := base

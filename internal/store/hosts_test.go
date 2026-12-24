@@ -13,7 +13,7 @@ import (
 
 // sample renvoie un hôte valide pour les noms donnés.
 func sample(domains ...string) *host.Host {
-	return &host.Host{Kind: host.KindProxy, Domains: domains, Scheme: "http", TargetHost: "app", TargetPort: 80, TLS: host.TLSACME, HTTP3: true, Enabled: true}
+	return &host.Host{Kind: host.KindProxy, Domains: domains, Scheme: "http", TargetHost: "app", TargetPort: 80, TLS: host.TLSACME, HTTP3: true, Enabled: true, Security: host.DefaultSecurity()}
 }
 
 // write exécute fn dans une transaction et renvoie son erreur.
@@ -24,6 +24,7 @@ func TestHostRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	s := open(t, filepath.Join(t.TempDir(), "gw.db"))
 	h := sample("b.fr", "a.fr")
+	h.Security = host.Security{WAF: host.WAFBlock, WAFBodyMiB: 2, WAFFileMiB: 300, WAFMethods: true, WAFExclusions: []int{920350, 942100}}
 	if err := write(s, func(tx *sql.Tx) error { return CreateHost(tx, h) }); err != nil {
 		t.Fatal(err)
 	}
@@ -32,6 +33,7 @@ func TestHostRoundTrip(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	h.TargetPort = 9000
+	h.Security = host.Security{WAF: host.WAFObserve, WAFBodyMiB: 3, WAFFileMiB: 400, WAFBinary: true, WAFExclusions: []int{}, CrowdSec: true}
 	h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath = host.KindRedirect, "https://c.fr", 302, true
 	if err := write(s, func(tx *sql.Tx) error { return UpdateHost(tx, h) }); err != nil {
 		t.Fatal(err)

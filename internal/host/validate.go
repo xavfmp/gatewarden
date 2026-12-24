@@ -44,7 +44,9 @@ func (h *Host) Normalize() {
 	// Une variante n'enregistre pas les champs des autres.
 	if h.Kind != KindProxy {
 		h.Scheme, h.TargetHost, h.TargetPort, h.SkipTargetVerify = "", "", 0, false
+		h.Security = DefaultSecurity()
 	}
+	h.Security.normalize()
 	if h.Kind != KindRedirect {
 		h.RedirectURL, h.RedirectCode, h.KeepPath = "", 0, false
 	}
@@ -70,6 +72,7 @@ func (h Host) Validate() []FieldError {
 		if h.TargetPort < 1 || h.TargetPort > 65535 {
 			add("targetPort", "invalid_port")
 		}
+		h.Security.validate(add)
 	case KindRedirect:
 		if code := h.redirectError(); code != "" {
 			add("redirectUrl", code)
