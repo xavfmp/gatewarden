@@ -16,8 +16,8 @@ const (
 
 // Bornes des réglages.
 const (
-	maxBodyMiB    = 16    // l'analyse coûte environ 0,35 s par Mio
-	maxFileMiB    = 10240 // ces envois passent par le disque
+	maxBodyMiB    = 16   // l'analyse coûte environ 0,35 s par Mio
+	maxFileMiB    = 1024 // plafond de Coraza ; ces envois passent par le disque
 	maxExclusions = 100
 	// Règles qui cherchent une attaque dans la requête. En dehors, elles préparent
 	// l'analyse ou prennent la décision : en écarter une désarmerait tout le WAF.

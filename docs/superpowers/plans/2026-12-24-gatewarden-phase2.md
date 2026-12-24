@@ -91,7 +91,7 @@ La fuite vient de `go-aho-corasick` (profil mémoire : 99 % dans wazero, dont 94
 |---|---|---|
 | `WAF` (`waf`) | `WAFMode` | `off` (défaut), `observe`, `block` |
 | `WAFBodyMiB` (`wafBodyMib`) | int | 1 à 16, défaut 1 : corps hors fichiers |
-| `WAFFileMiB` (`wafFileMib`) | int | 1 à 10240, défaut 100 : requête entière ; au moins `WAFBodyMiB` |
+| `WAFFileMiB` (`wafFileMib`) | int | 1 à 1024 (plafond de Coraza), défaut 100 : requête entière ; au moins `WAFBodyMiB` |
 | `WAFMethods` (`wafMethods`) | bool | autorise `PUT`, `PATCH`, `DELETE` |
 | `WAFBinary` (`wafBinary`) | bool | autorise `application/octet-stream` |
 | `WAFExclusions` (`wafExclusions`) | []int | règles écartées, triées, sans doublon, 100 au plus |

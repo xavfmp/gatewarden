@@ -110,7 +110,7 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 			}
 		}
 		if h.TLS == host.TLSNone {
-			add(&plain, &plainWild, handler(h, o))
+			add(&plain, &plainWild, handlers(h, o)...)
 			continue
 		}
 		wildcards = append(wildcards, wild...)
@@ -118,14 +118,14 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 		if headers := responseHeaders(h, http3); headers != nil {
 			chain = append(chain, headers)
 		}
-		add(&secure, &secureWild, append(chain, handler(h, o))...)
+		add(&secure, &secureWild, append(chain, handlers(h, o)...)...)
 		if h.ForceHTTPS {
 			add(&plain, &plainWild, object{
 				"handler": "static_response", "status_code": 308,
 				"headers": object{"Location": []string{"https://{http.request.host}{http.request.uri}"}},
 			})
 		} else {
-			add(&plain, &plainWild, handler(h, o))
+			add(&plain, &plainWild, handlers(h, o)...)
 		}
 	}
 	secure, plain = append(secure, secureWild...), append(plain, plainWild...)
@@ -210,22 +210,28 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 		tlsApp["automation"] = object{"policies": policies}
 	}
 
+	servers := object{
+		"https": object{
+			"listen":                  []string{":443"},
+			"protocols":               protocols,
+			"automatic_https":         object{"disable_redirects": true},
+			"tls_connection_policies": connectionPolicies(custom, managed),
+			"routes":                  append(secure, notFound),
+		},
+		"http": object{
+			"listen": []string{":80"},
+			"routes": append(plain, notFound),
+		},
+	}
+	if page := blockPage(sorted); page != nil {
+		for _, server := range servers {
+			server.(object)["errors"] = page
+		}
+	}
 	apps := object{
-		"pki": object{"certificate_authorities": object{"local": object{"install_trust": false}}},
-		"tls": tlsApp,
-		"http": object{"servers": object{
-			"https": object{
-				"listen":                  []string{":443"},
-				"protocols":               protocols,
-				"automatic_https":         object{"disable_redirects": true},
-				"tls_connection_policies": connectionPolicies(custom, managed),
-				"routes":                  append(secure, notFound),
-			},
-			"http": object{
-				"listen": []string{":80"},
-				"routes": append(plain, notFound),
-			},
-		}},
+		"pki":  object{"certificate_authorities": object{"local": object{"install_trust": false}}},
+		"tls":  tlsApp,
+		"http": object{"servers": servers},
 	}
 	if servers := streamServers(streams); len(servers) > 0 {
 		apps["layer4"] = object{"servers": servers}
@@ -357,6 +363,15 @@ func responseHeaders(h host.Host, serverHasHTTP3 bool) any {
 		return nil
 	}
 	return object{"handler": "headers", "response": response}
+}
+
+// handlers renvoie la chaîne qui traite une requête pour h, protections comprises.
+func handlers(h host.Host, o Options) []any {
+	var chain []any
+	if wafActive(h) {
+		chain = append(chain, wafHandler(h.Security))
+	}
+	return append(chain, handler(h, o))
 }
 
 // handler renvoie ce que h fait d'une requête, selon sa variante.

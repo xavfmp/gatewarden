@@ -52,7 +52,7 @@ func TestValidateSecurity(t *testing.T) {
 		{"mode", func(h *Host) { h.WAF = "peut-être" }, "waf", "invalid"},
 		{"corps négatif", func(h *Host) { h.WAFBodyMiB = -1 }, "wafBodyMib", "invalid_size"},
 		{"corps trop grand", func(h *Host) { h.WAFBodyMiB = 17 }, "wafBodyMib", "invalid_size"},
-		{"requête trop grande", func(h *Host) { h.WAFFileMiB = 10241 }, "wafFileMib", "invalid_size"},
+		{"requête trop grande", func(h *Host) { h.WAFFileMiB = 1025 }, "wafFileMib", "invalid_size"},
 		{"requête sous le corps", func(h *Host) { h.WAFBodyMiB, h.WAFFileMiB = 5, 4 }, "wafFileMib", "invalid_size"},
 		{"règle de décision", func(h *Host) { h.WAFExclusions = []int{949110} }, "wafExclusions", "invalid_rule"},
 		{"règle d'initialisation", func(h *Host) { h.WAFExclusions = []int{901001} }, "wafExclusions", "invalid_rule"},
@@ -70,7 +70,7 @@ func TestValidateSecurity(t *testing.T) {
 	}
 	for _, id := range []int{911100, 920350, 944999} {
 		h := valid()
-		h.WAFExclusions, h.WAFBodyMiB, h.WAFFileMiB = []int{id}, 16, 10240
+		h.WAFExclusions, h.WAFBodyMiB, h.WAFFileMiB = []int{id}, 16, 1024
 		h.Normalize()
 		if errs := h.Validate(); len(errs) != 0 {
 			t.Errorf("%d : %v", id, errs)
