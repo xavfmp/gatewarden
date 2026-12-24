@@ -2,7 +2,7 @@
 <script lang="ts">
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import HostForm from "../components/HostForm.svelte";
-  import { ApiError, api, type Certificate, type CustomCertificate, type DnsAccount, type Host, type HostKind } from "../lib/api";
+  import { ApiError, api, type Certificate, type CustomCertificate, type DnsAccount, type Host, type HostKind, type SecurityStatus } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
   let { kind = "proxy" }: { kind?: HostKind } = $props();
@@ -13,6 +13,7 @@
   let search = $state("");
   let accounts = $state<DnsAccount[]>([]);
   let certificates = $state<CustomCertificate[]>([]);
+  let crowdsec = $state<boolean | null>(null); // CrowdSec est-il réglé ?
   let failed = $state(new Set<number>()); // hôtes dont un certificat a échoué
   let editing = $state<Host | null | undefined>(undefined); // undefined : fiche fermée
   let deleting = $state<Host | null>(null);
@@ -67,13 +68,16 @@
     api<CustomCertificate[]>("GET", "/api/certificates/custom")
       .then((list) => (certificates = list))
       .catch(() => {});
+    api<SecurityStatus>("GET", "/api/security/status")
+      .then((status) => (crowdsec = status.crowdsec.state !== "disabled"))
+      .catch(() => {});
   }
 </script>
 
 <svelte:window onfocus={loadChoices} />
 
 {#if editing !== undefined}
-  <HostForm {kind} {accounts} {certificates} host={editing} oncancel={() => { editing = undefined; load(); }} onsaved={() => { editing = undefined; load(); }} />
+  <HostForm {kind} {accounts} {certificates} {crowdsec} host={editing} oncancel={() => { editing = undefined; load(); }} onsaved={() => { editing = undefined; load(); }} />
 {:else}
   <div class="heading">
     <h1>{t(`nav.${texts}`)}</h1>
@@ -100,6 +104,7 @@
           <span class="meta">{t("hosts.certificate")} : {t(`tls.${h.tls}`)}</span>
           {#if failed.has(h.id)}<a class="bad" href="#/certificates">{t("hosts.certificateProblem")}</a>{/if}
           {#if h.waf === "observe" || h.waf === "block"}<span class="meta">{t(`hosts.waf.${h.waf}`)}</span>{/if}
+          {#if h.crowdsec}<span class="meta">CrowdSec</span>{/if}
           <span class="meta">{t(h.enabled ? "hosts.enabled" : "hosts.disabled")}</span>
           <span class="buttons">
             <button type="button" class="quiet" onclick={() => (editing = h)}>{t("hosts.edit")}</button>

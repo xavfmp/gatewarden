@@ -21,7 +21,7 @@ type Service struct {
 	store   *store.Store
 	engine  Engine
 	options caddycfg.Options
-	// Secrets masque les identifiants DNS et les clés privées importées dans les messages et les journaux.
+	// Secrets masque les identifiants DNS, les clés privées importées et la clé de CrowdSec dans les messages et les journaux.
 	Secrets *dnsprovider.Redactor
 
 	write sync.Mutex // un seul changement de configuration à la fois
@@ -32,7 +32,11 @@ type Service struct {
 
 // NewService assemble la base, le moteur et les options de génération.
 func NewService(s *store.Store, e Engine, o caddycfg.Options) *Service {
-	return &Service{store: s, engine: e, options: o, Secrets: &dnsprovider.Redactor{}}
+	service := &Service{store: s, engine: e, options: o, Secrets: &dnsprovider.Redactor{}}
+	if o.CrowdSec != nil {
+		service.Secrets.Add(o.CrowdSec.Key)
+	}
+	return service
 }
 
 // LastError renvoie le dernier échec de chargement non résolu, ou "".

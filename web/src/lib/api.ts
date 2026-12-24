@@ -72,6 +72,19 @@ export interface SecurityEvent {
   rules: WafRule[];
 }
 
+/** Protections actives ; blocked et observed comptent les dernières 24 heures. */
+export interface SecurityStatus {
+  waf: { protected: number; observing: number; blocked: number; observed: number };
+  crowdsec: { state: "disabled" | "ok" | "unreachable" | "bad_key"; protected: number; active: number; populated: boolean; sharedAddress: string };
+}
+
+/** Adresse ou plage bannie jusqu'à until (secondes Unix). */
+export interface Ban {
+  address: string;
+  reason: string;
+  until: number;
+}
+
 /** Port TCP ou UDP relayé vers une cible. */
 export interface Stream {
   id: number;

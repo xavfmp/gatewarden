@@ -2,8 +2,10 @@
 package settings
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -24,7 +26,15 @@ type Settings struct {
 	// ports publiés pour les streams, un seul ou une plage (GATEWARDEN_STREAM_PORTS) ;
 	// vide : streams désactivés
 	StreamPorts PortRange
+	// API locale de CrowdSec et clé de lecture (GATEWARDEN_CROWDSEC_URL et
+	// GATEWARDEN_CROWDSEC_KEY) ; vides : CrowdSec n'est pas proposé
+	CrowdSecURL, CrowdSecKey string
+	// journal d'accès lu par CrowdSec (GATEWARDEN_ACCESS_LOG)
+	AccessLog string
 }
+
+// crowdsecKeyRE exclut notamment les accolades, que Caddy interpréterait.
+var crowdsecKeyRE = regexp.MustCompile(`^[A-Za-z0-9_+/=.-]{16,256}$`)
 
 // Load lit les réglages avec getenv (os.Getenv en production) et applique les
 // valeurs par défaut.
@@ -44,6 +54,10 @@ func Load(getenv func(string) string) (Settings, error) {
 		ACMECA:      getenv("GATEWARDEN_ACME_CA"),
 		ACMECARoot:  getenv("GATEWARDEN_ACME_CA_ROOT"),
 
+		CrowdSecURL: getenv("GATEWARDEN_CROWDSEC_URL"),
+		CrowdSecKey: getenv("GATEWARDEN_CROWDSEC_KEY"),
+		AccessLog:   or("GATEWARDEN_ACCESS_LOG", "/var/log/gatewarden/access.log"),
+
 		AdminAllowProxy: getenv("GATEWARDEN_ADMIN_ALLOW_PROXY") == "true",
 	}
 	for _, r := range strings.Split(getenv("GATEWARDEN_ACME_DNS_RESOLVERS"), ",") {
@@ -55,6 +69,16 @@ func Load(getenv func(string) string) (Settings, error) {
 		u, err := url.Parse(s.ACMECA)
 		if err != nil || u.Scheme != "https" || u.Host == "" {
 			return Settings{}, fmt.Errorf("GATEWARDEN_ACME_CA : URL https attendue, reçu %q", s.ACMECA)
+		}
+	}
+	if s.CrowdSecURL != "" || s.CrowdSecKey != "" {
+		u, err := url.Parse(s.CrowdSecURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || strings.ContainsAny(s.CrowdSecURL, "{}?#") {
+			return Settings{}, fmt.Errorf("GATEWARDEN_CROWDSEC_URL : adresse attendue, par exemple http://crowdsec:8080, reçu %q", s.CrowdSecURL)
+		}
+		// La clé n'est pas recopiée : ce message va dans les journaux.
+		if !crowdsecKeyRE.MatchString(s.CrowdSecKey) {
+			return Settings{}, errors.New("GATEWARDEN_CROWDSEC_KEY : 16 lettres ou chiffres au moins, par exemple le résultat de « openssl rand -hex 32 »")
 		}
 	}
 	var err error

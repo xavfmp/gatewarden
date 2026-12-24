@@ -1,9 +1,9 @@
-<!-- Onglet Sécurité de la fiche d'un proxy : pare-feu applicatif (WAF). -->
+<!-- Onglet Sécurité de la fiche d'un proxy : pare-feu applicatif (WAF) et CrowdSec. crowdsec dit si celui-ci est réglé, null si on ne le sait pas. -->
 <script lang="ts">
   import type { Host } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
-  let { form = $bindable(), exclusions = $bindable(), errors }: { form: Host; exclusions: string; errors: Record<string, string> } = $props();
+  let { form = $bindable(), exclusions = $bindable(), crowdsec, errors }: { form: Host; exclusions: string; crowdsec: boolean | null; errors: Record<string, string> } = $props();
   let t = $derived(translator($locale));
 
   /** Attributs reliant un champ à son message d'erreur. */
@@ -48,3 +48,10 @@
   <p class="help">{t("security.exclusionsHelp")} <a href="#/security" target="_blank">{t("nav.security")}</a></p>
   {@render problem("wafExclusions")}
 {/if}
+
+<h3>{t("security.crowdsec")}</h3>
+<label class="check">
+  <!-- Reste modifiable s'il est coché : on doit pouvoir le retirer. -->
+  <input type="checkbox" bind:checked={form.crowdsec} disabled={crowdsec === false && !form.crowdsec} />{t("security.crowdsecOn")}
+</label>
+<p class="help">{t(crowdsec === false ? "security.crowdsecMissing" : "security.crowdsecHelp")}</p>

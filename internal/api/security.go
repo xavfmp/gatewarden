@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"gatewarden/internal/crowdsec"
 	"gatewarden/internal/host"
 	"gatewarden/internal/store"
 	"gatewarden/internal/waf"
@@ -19,9 +21,22 @@ type WAFEvents interface {
 	Counts(now time.Time) (blocked, observed int)
 }
 
+// CrowdSec interroge CrowdSec (voir crowdsec.Client).
+type CrowdSec interface {
+	State(ctx context.Context) crowdsec.State
+	Bans(ctx context.Context, now time.Time) ([]crowdsec.Ban, error)
+}
+
+// Blocklist dit ce que Caddy sait des bannissements (voir engine.Engine).
+type Blocklist interface {
+	CrowdSecInfo(ctx context.Context) (active int, populated bool, err error)
+}
+
 // securityRoutes déclare la page Sécurité.
 func (rt *router) securityRoutes() {
 	rt.mux.HandleFunc("GET /api/security/events", rt.requireUser(rt.securityEvents))
+	rt.mux.HandleFunc("GET /api/security/status", rt.requireUser(rt.securityStatus))
+	rt.mux.HandleFunc("GET /api/security/bans", rt.requireUser(rt.securityBans))
 	rt.mux.HandleFunc("POST /api/hosts/{id}/waf-exclusions", rt.requireUser(rt.excludeRule))
 }
 
@@ -74,6 +89,66 @@ func (rt *router) securityEvents(w http.ResponseWriter, r *http.Request, _ store
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// securityStatus résume les protections actives. À part de /api/status : CrowdSec
+// peut mettre trois secondes à ne pas répondre.
+func (rt *router) securityStatus(w http.ResponseWriter, r *http.Request, _ store.Session) {
+	hosts, err := rt.service.store.ListHosts(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	blocking, observing, protected := 0, 0, 0
+	for _, h := range hosts {
+		if !h.Enabled {
+			continue
+		}
+		switch h.WAF {
+		case host.WAFBlock:
+			blocking++
+		case host.WAFObserve:
+			observing++
+		}
+		if h.CrowdSec {
+			protected++
+		}
+	}
+	blocked, observed := 0, 0
+	if rt.config.WAFEvents != nil {
+		blocked, observed = rt.config.WAFEvents.Counts(rt.config.Now())
+	}
+	state, active, populated, shared := crowdsec.Disabled, 0, false, ""
+	if rt.config.CrowdSec != nil {
+		state = rt.config.CrowdSec.State(r.Context())
+	}
+	if state != crowdsec.Disabled {
+		if rt.config.Blocklist != nil {
+			// En cas d'échec, Caddy est arrêté : le tableau de bord le dit déjà.
+			active, populated, _ = rt.config.Blocklist.CrowdSecInfo(r.Context())
+		}
+		if protected > 0 && rt.config.SharedAddress != nil {
+			shared = rt.config.SharedAddress()
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"waf":      map[string]int{"protected": blocking, "observing": observing, "blocked": blocked, "observed": observed},
+		"crowdsec": map[string]any{"state": state, "protected": protected, "active": active, "populated": populated, "sharedAddress": shared},
+	})
+}
+
+// securityBans renvoie les bannissements décidés par cette installation.
+func (rt *router) securityBans(w http.ResponseWriter, r *http.Request, _ store.Session) {
+	if rt.config.CrowdSec == nil {
+		writeJSON(w, http.StatusOK, []crowdsec.Ban{})
+		return
+	}
+	bans, err := rt.config.CrowdSec.Bans(r.Context(), rt.config.Now())
+	if err != nil {
+		fail(w, http.StatusBadGateway, "crowdsec_unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, bans)
 }
 
 // errUnchanged interrompt un changement qui n'en est pas un.

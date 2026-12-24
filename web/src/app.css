@@ -126,3 +126,7 @@ textarea { font-family: ui-monospace, monospace; font-size: 0.85rem; resize: ver
 .rule { flex: 1 0 100%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.25rem 1rem; padding-left: 0.75rem; border-left: 3px solid var(--line); overflow-wrap: anywhere; }
 .rule > div { flex: 1 1 18rem; min-width: 0; }
 .rule small { display: block; color: var(--muted); }
+h2.next { margin-top: 2.5rem; }
+h3 { font-size: 1rem; margin: 1.75rem 0 0; }
+.command { flex: 1 0 100%; color: var(--muted); }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }

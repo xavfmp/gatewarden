@@ -22,6 +22,7 @@ import (
 	"gatewarden/internal/backup"
 	"gatewarden/internal/caddycfg"
 	"gatewarden/internal/certs"
+	"gatewarden/internal/crowdsec"
 	"gatewarden/internal/engine"
 	"gatewarden/internal/settings"
 	"gatewarden/internal/store"
@@ -106,6 +107,11 @@ func run(ctx context.Context) (restart bool, err error) {
 		KeepSessionCookie: cfg.AdminAllowProxy,
 		DNSResolvers:      cfg.ACMEDNSResolvers,
 	}
+	var cs *crowdsec.Client
+	if cfg.CrowdSecURL != "" {
+		options.CrowdSec = &caddycfg.CrowdSec{URL: cfg.CrowdSecURL, Key: cfg.CrowdSecKey, LogFile: cfg.AccessLog}
+		cs = &crowdsec.Client{URL: cfg.CrowdSecURL, Key: cfg.CrowdSecKey}
+	}
 	// Caddy démarre vide, puis reçoit la configuration de la base : si elle est
 	// refusée, l'interface reste disponible pour la corriger.
 	empty, err := caddycfg.Build(nil, nil, options)
@@ -154,6 +160,7 @@ func run(ctx context.Context) (restart bool, err error) {
 	handler := api.NewRouter(service, api.RouterConfig{SetupToken: setupToken, Static: ui,
 		AllowProxied: cfg.AdminAllowProxy,
 		CertDir:      filepath.Join(cfg.DataDir, "caddy", "certificates"), CertErrors: failures, WAFEvents: events,
+		CrowdSec: cs, Blocklist: caddy, SharedAddress: func() string { return crowdsec.SharedAddress(cfg.AccessLog) },
 		DataDir: cfg.DataDir, Restart: sync.OnceFunc(func() { close(restarting) }),
 		StreamPorts: cfg.StreamPorts, AdminPort: cfg.AdminPort()})
 	srv := &http.Server{Addr: cfg.AdminAddr, Handler: handler,

@@ -75,15 +75,16 @@ func TestWAFOnlyOnTarget(t *testing.T) {
 type site struct {
 	t    *testing.T
 	addr string
+	stop func()
 }
 
 // serve lance un vrai Caddy pour hosts, relayés vers target.
 func serve(t *testing.T, target http.Handler, hosts ...host.Host) site {
-	return serveLogged(t, io.Discard, target, hosts...)
+	return serveWith(t, Options{}, io.Discard, target, hosts...)
 }
 
-// serveLogged est serve, avec les journaux de Caddy dans logs.
-func serveLogged(t *testing.T, logs io.Writer, target http.Handler, hosts ...host.Host) site {
+// serveWith est serve, avec les options o et les journaux de Caddy dans logs.
+func serveWith(t *testing.T, o Options, logs io.Writer, target http.Handler, hosts ...host.Host) site {
 	t.Helper()
 	bin, err := exec.LookPath("caddy")
 	if err != nil {
@@ -102,7 +103,8 @@ func serveLogged(t *testing.T, logs io.Writer, target http.Handler, hosts ...hos
 	}
 	dir := t.TempDir()
 	socket := filepath.Join(dir, "admin.sock")
-	data, err := Build(hosts, nil, Options{AdminSocket: socket, DataDir: dir})
+	o.AdminSocket, o.DataDir = socket, dir
+	data, err := Build(hosts, nil, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,8 +129,9 @@ func serveLogged(t *testing.T, logs io.Writer, target http.Handler, hosts ...hos
 	if err := e.Start(ctx, data); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { e.Stop(context.Background()) })
-	return site{t, addr}
+	stop := func() { e.Stop(context.Background()) }
+	t.Cleanup(stop)
+	return site{t, addr, stop}
 }
 
 // ask envoie une requête au site domain et renvoie le statut et le corps.
@@ -282,7 +285,7 @@ func TestCaddyAcceptsWAF(t *testing.T) {
 // normale n'en donne pas.
 func TestWAFEvents(t *testing.T) {
 	events := waf.NewCollector(500, io.Discard)
-	s := serveLogged(t, events, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}),
+	s := serveWith(t, Options{}, events, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}),
 		h(1, "observe.fr", protected(host.WAFObserve)), h(2, "*.block.fr", protected(host.WAFBlock)))
 	const js = "application/json"
 	for _, domain := range []string{"observe.fr", "a.block.fr"} {

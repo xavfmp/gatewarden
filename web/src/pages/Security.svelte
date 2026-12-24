@@ -1,11 +1,14 @@
 <!-- Requêtes que le pare-feu a refusées, ou qu'il aurait refusées, et de quoi écarter une règle qui gêne un site. -->
 <script lang="ts">
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
-  import { ApiError, api, type SecurityEvent, type WafRule } from "../lib/api";
+  import { ApiError, api, type Ban, type SecurityEvent, type SecurityStatus, type WafRule } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
+  import { warnings } from "../lib/security";
 
   let t = $derived(translator($locale));
   let events = $state<SecurityEvent[] | null>(null);
+  let status = $state<SecurityStatus | null>(null);
+  let bans = $state<Ban[] | null>(null); // null : liste indisponible
   let search = $state("");
   let error = $state<ApiError | null>(null);
   let excluding = $state<{ event: SecurityEvent; rule: WafRule } | null>(null);
@@ -24,8 +27,9 @@
     return t(`security.rule.${families.includes(family) ? family : "other"}`);
   }
 
-  /** Relit les événements. */
+  /** Relit les événements et l'état ; CrowdSec, plus lent, arrive ensuite. */
   async function load() {
+    loadStatus();
     try {
       events = await api<SecurityEvent[]>("GET", "/api/security/events");
     } catch (e) {
@@ -33,6 +37,21 @@
     }
   }
   load();
+
+  /** Relit l'état des protections, et les bannissements si CrowdSec répond. */
+  async function loadStatus() {
+    try {
+      status = await api<SecurityStatus>("GET", "/api/security/status");
+      bans = status.crowdsec.state === "ok" ? await api<Ban[]>("GET", "/api/security/bans") : null;
+    } catch {
+      bans = null;
+    }
+  }
+
+  /** Commande qui lève un bannissement. */
+  function unban(address: string): string {
+    return `docker compose exec crowdsec cscli decisions delete ${address.includes("/") ? "--range" : "--ip"} ${address}`;
+  }
 
   /** Écarte la règle confirmée pour son site. */
   async function exclude() {
@@ -54,6 +73,12 @@
 </div>
 {#if error}
   <div class="alert" role="alert"><p>{t(`error.${error.code}`)}</p>{#if error.detail}<pre>{error.detail}</pre>{/if}</div>
+{/if}
+
+{#if status}
+  {#each warnings(status) as key}
+    <div class="alert" role="alert"><p>{t(`crowdsec.warn.${key}`, { address: status.crowdsec.sharedAddress })}</p></div>
+  {/each}
 {/if}
 
 <h2>{t("security.events")}</h2>
@@ -90,6 +115,28 @@
       <li class="empty">{t("security.noMatch")}</li>
     {/each}
   </ul>
+{/if}
+
+{#if status}
+  <h2 class="next">{t("security.crowdsec")}</h2>
+  {#if status.crowdsec.state === "disabled"}
+    <p class="empty">{t("security.crowdsecMissing")}</p>
+  {:else}
+    <p>{t(`crowdsec.state.${status.crowdsec.state}`)} {t("crowdsec.active", { count: status.crowdsec.active })}</p>
+    {#if bans?.length}
+      <ul class="routes">
+        {#each bans as b (b.address + b.reason + b.until)}
+          <li>
+            <div class="route"><strong>{b.address}</strong><span class="target">{b.reason}</span></div>
+            <span class="meta">{t("crowdsec.until", { date: new Date(b.until * 1000).toLocaleString($locale) })}</span>
+            <small class="command">{t("crowdsec.unban")} <code>{unban(b.address)}</code></small>
+          </li>
+        {/each}
+      </ul>
+    {:else if bans}
+      <p class="empty">{t("crowdsec.noBans")}</p>
+    {/if}
+  {/if}
 {/if}
 
 {#if excluding}

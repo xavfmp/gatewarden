@@ -2,6 +2,7 @@ package settings
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -16,7 +17,7 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Settings{DataDir: "/data", AdminAddr: ":81", CaddyBin: "/usr/bin/caddy", CaddySocket: "/run/gatewarden/caddy.sock"}
+	want := Settings{DataDir: "/data", AdminAddr: ":81", CaddyBin: "/usr/bin/caddy", CaddySocket: "/run/gatewarden/caddy.sock", AccessLog: "/var/log/gatewarden/access.log"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -53,5 +54,23 @@ func TestStreamPorts(t *testing.T) {
 	r := PortRange{10, 12}
 	if !r.Open() || !r.Contains(10) || !r.Contains(12) || r.Contains(13) || (PortRange{}).Open() || (PortRange{}).Contains(0) {
 		t.Error("Contains ou Open")
+	}
+}
+
+// TestCrowdSec : l'adresse et la clé vont ensemble, et une erreur ne cite pas la clé.
+func TestCrowdSec(t *testing.T) {
+	const key = "0123456789abcdef"
+	got, err := Load(env(map[string]string{"GATEWARDEN_CROWDSEC_URL": "http://crowdsec:8080", "GATEWARDEN_CROWDSEC_KEY": key}))
+	if err != nil || got.CrowdSecURL != "http://crowdsec:8080" || got.CrowdSecKey != key {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, c := range [][2]string{
+		{"http://crowdsec:8080", ""}, {"", key}, {"crowdsec:8080", key}, {"ftp://crowdsec", key}, {"http://a:b@crowdsec", key},
+		{"http://{env.X}", key}, {"http://crowdsec:8080", "trop-court"}, {"http://crowdsec:8080", "{env.SECRET}0123456789"},
+	} {
+		_, err := Load(env(map[string]string{"GATEWARDEN_CROWDSEC_URL": c[0], "GATEWARDEN_CROWDSEC_KEY": c[1]}))
+		if err == nil || (c[1] != "" && strings.Contains(err.Error(), c[1])) {
+			t.Errorf("%q : %v", c, err)
+		}
 	}
 }

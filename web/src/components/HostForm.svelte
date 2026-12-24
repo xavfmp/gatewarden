@@ -8,8 +8,8 @@
   import { locale, translator } from "../lib/i18n";
   import SecurityTab from "./SecurityTab.svelte";
 
-  let { kind = "proxy", host, accounts = [], certificates = [], onsaved, oncancel }:
-    { kind?: HostKind; host: Host | null; accounts?: DnsAccount[]; certificates?: CustomCertificate[]; onsaved: () => void; oncancel: () => void } = $props();
+  let { kind = "proxy", host, accounts = [], certificates = [], crowdsec = null, onsaved, oncancel }:
+    { kind?: HostKind; host: Host | null; accounts?: DnsAccount[]; certificates?: CustomCertificate[]; crowdsec?: boolean | null; onsaved: () => void; oncancel: () => void } = $props();
   let t = $derived(translator($locale));
 
   // Copie de travail, prise à l'ouverture de la fiche.
@@ -173,7 +173,7 @@
   </div>
 
   {#if kind === "proxy"}
-    <div hidden={tab !== "security"}><SecurityTab bind:form bind:exclusions {errors} /></div>
+    <div hidden={tab !== "security"}><SecurityTab bind:form bind:exclusions {crowdsec} {errors} /></div>
   {/if}
 
   <div class="actions">

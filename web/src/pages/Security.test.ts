@@ -13,13 +13,15 @@ afterEach(() => {
 const rule = { id: 942100, message: "SQL Injection Attack", target: "ARGS:q", excludable: true, excluded: false };
 const blocked = { ref: "abcDEF", host: "a.fr", path: "/chercher", ip: "192.0.2.1", at: 1798097172, blocked: true, hostId: 3, hostVersion: 7, rules: [rule] };
 
+const status = { waf: { protected: 1, observing: 0, blocked: 1, observed: 0 }, crowdsec: { state: "ok", protected: 1, active: 3, populated: true, sharedAddress: "" } };
+
 /** Affiche la page ; answer répond aux appels, dans l'ordre pour les événements. */
 function open(events: unknown[][], reply = () => new Response("{}")) {
   let read = 0;
   const spy = vi.fn().mockImplementation(async (path: string, init: RequestInit) => {
     if (init.method === "POST") return reply();
     if (path === "/api/security/events") return new Response(JSON.stringify(events[Math.min(read++, events.length - 1)]));
-    return new Response("{}");
+    return new Response(JSON.stringify(path === "/api/security/status" ? status : []));
   });
   vi.stubGlobal("fetch", spy);
   render(Security);
@@ -77,5 +79,33 @@ describe("Security", () => {
   it("dit que tout va bien quand il n'y a rien", async () => {
     open([[]]);
     expect(await screen.findByText(/Aucune requête signalée/)).toBeTruthy();
+  });
+
+  /** Affiche la page avec l'état de CrowdSec donné. */
+  function openWith(crowdsec: object, bans: unknown[] = []) {
+    const replies: Record<string, unknown> = { "/api/security/events": [], "/api/security/status": { ...status, crowdsec: { ...status.crowdsec, ...crowdsec } }, "/api/security/bans": bans };
+    const spy = vi.fn().mockImplementation(async (path: string) => new Response(JSON.stringify(replies[path])));
+    vi.stubGlobal("fetch", spy);
+    render(Security);
+    return spy;
+  }
+
+  it("liste les adresses bannies et la commande pour lever chaque bannissement", async () => {
+    openWith({}, [{ address: "198.51.100.7", reason: "essai", until: 1798097172 }, { address: "203.0.113.0/24", reason: "sonde", until: 1798097172 }]);
+    expect(await screen.findByText("docker compose exec crowdsec cscli decisions delete --ip 198.51.100.7")).toBeTruthy();
+    expect(screen.getByText("docker compose exec crowdsec cscli decisions delete --range 203.0.113.0/24")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("prévient quand CrowdSec ne protège plus", async () => {
+    const spy = openWith({ state: "unreachable", populated: false });
+    expect((await screen.findByRole("alert")).textContent).toContain("aucune adresse n’est refusée");
+    expect(spy.mock.calls.some(([path]) => path === "/api/security/bans")).toBe(false);
+  });
+
+  it("explique comment ajouter CrowdSec", async () => {
+    openWith({ state: "disabled", protected: 0 });
+    expect(await screen.findByText(/docker-compose.crowdsec.yml/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

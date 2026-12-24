@@ -1,0 +1,50 @@
+# Ajoute CrowdSec, qui repère les adresses malveillantes dans les journaux d'accès
+# et les fait refuser par Gatewarden, en complément de docker-compose.yml.
+# Dans le fichier .env, à côté de docker-compose.yml :
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.crowdsec.yml
+#   GATEWARDEN_CROWDSEC_KEY=   (résultat de : openssl rand -hex 32)
+#
+# puis : docker compose up -d
+# Chaque site s'y soumet ensuite dans sa fiche, onglet Sécurité.
+services:
+  gatewarden:
+    environment:
+      GATEWARDEN_CROWDSEC_URL: http://crowdsec:8080
+      GATEWARDEN_CROWDSEC_KEY: ${GATEWARDEN_CROWDSEC_KEY:?indiquez une clé, par exemple le résultat de openssl rand -hex 32}
+    volumes:
+      - logs:/var/log/gatewarden
+
+  crowdsec:
+    image: crowdsecurity/crowdsec:v1.8.3
+    restart: unless-stopped
+    environment:
+      # Déclare Gatewarden, avec un droit de lecture seulement.
+      BOUNCER_KEY_gatewarden: ${GATEWARDEN_CROWDSEC_KEY:?indiquez une clé, par exemple le résultat de openssl rand -hex 32}
+      # Règles pour lire les journaux de Caddy et reconnaître les attaques web,
+      # téléchargées au premier démarrage.
+      COLLECTIONS: crowdsecurity/caddy
+      # Service en ligne coupé par défaut. false : CrowdSec reçoit la liste
+      # communautaire, et envoie les adresses des attaquants repérés ici.
+      DISABLE_ONLINE_API: ${GATEWARDEN_CROWDSEC_OFFLINE:-true}
+    configs:
+      - source: crowdsec-acquis
+        target: /etc/crowdsec/acquis.d/gatewarden.yaml
+    volumes:
+      - crowdsec-config:/etc/crowdsec
+      - crowdsec-data:/var/lib/crowdsec/data
+      # Les journaux d'accès seulement, en lecture : jamais /data.
+      - logs:/var/log/gatewarden:ro
+
+configs:
+  crowdsec-acquis:
+    content: |
+      filenames:
+        - /var/log/gatewarden/access.log
+      labels:
+        type: caddy
+
+volumes:
+  logs:
+  crowdsec-config:
+  crowdsec-data:

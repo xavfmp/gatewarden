@@ -13,7 +13,7 @@ trap cleanup EXIT
 
 mkdir -p certs
 docker compose build
-docker compose up -d upstream dnsserver pebble
+docker compose up -d upstream dnsserver pebble crowdsec
 # Racine qui signe le certificat HTTPS de l'API de Pebble.
 docker compose cp pebble:/test/certs/pebble.minica.pem certs/
 docker compose up -d gatewarden
@@ -32,7 +32,15 @@ SETUP_TOKEN=$(setup_token gatewarden)
 export SETUP_TOKEN
 
 docker compose run --rm tests go test -v -count=1 ./...
+
+# CrowdSec : adresses bannies à la main (tout le réseau du banc), puis panne. Le
+# redémarrage vide les bannissements que Caddy connaissait.
+subnet=$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' gatewarden-e2e_e2e)
+docker compose exec -T crowdsec cscli decisions add --range "$subnet" --duration 1h --reason essai-e2e
+E2E_PHASE=banned BANNED="$subnet" docker compose run --rm tests go test -v -count=1 -run TestCrowdSecBanned ./...
+docker compose stop crowdsec
 docker compose restart gatewarden
+E2E_PHASE=crowdsec-down docker compose run --rm tests go test -v -count=1 -run TestCrowdSecDown ./...
 E2E_PHASE=restart docker compose run --rm tests go test -v -count=1 -run TestRestartRestoresHosts ./...
 
 E2E_PHASE=backup docker compose run --rm tests go test -v -count=1 -run TestBackupRestore ./...
@@ -44,6 +52,6 @@ E2E_PHASE=fresh docker compose run --rm tests go test -v -count=1 -run TestResto
 if docker compose --profile test logs gatewarden fresh 2>&1 | grep -q "Z2F0ZXdhcmRlbi1lMmUtdHNpZy1rZXktMDEyMzQ1Njc="; then
   echo "secret DNS présent dans les journaux" >&2; exit 1
 fi
-if docker compose --profile test logs gatewarden fresh 2>&1 | grep -qE "PRIVATE KEY|MIGHAgEAMBMGByqG|ucWaaJDfXSbqiNx7|I8NnipJz|phrase secrète des tests"; then
-  echo "clé privée ou phrase secrète présente dans les journaux" >&2; exit 1
+if docker compose --profile test logs gatewarden fresh 2>&1 | grep -qE "PRIVATE KEY|MIGHAgEAMBMGByqG|ucWaaJDfXSbqiNx7|I8NnipJz|phrase secrète des tests|cle-crowdsec-e2e"; then
+  echo "clé ou phrase secrète présente dans les journaux" >&2; exit 1
 fi

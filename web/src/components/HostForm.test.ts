@@ -150,4 +150,17 @@ describe("HostForm", () => {
     render(HostForm, { props: { kind: "redirect", host: null, onsaved: () => {}, oncancel: () => {} } });
     expect(screen.queryByRole("tab", { name: "Sécurité" })).toBeNull();
   });
+
+  it("CrowdSec se coche s'il est réglé, et se décoche toujours", async () => {
+    setLocale("fr");
+    const label = "Refuser les adresses bannies par CrowdSec";
+    const props = { onsaved: () => {}, oncancel: () => {} };
+    render(HostForm, { props: { ...props, host: null, crowdsec: false } });
+    await fireEvent.click(screen.getByRole("tab", { name: "Sécurité" }));
+    expect((screen.getByLabelText(label) as HTMLInputElement).disabled).toBe(true);
+    cleanup();
+    const host = { domains: ["a.fr"], wafExclusions: [], waf: "off", crowdsec: true } as never;
+    render(HostForm, { props: { ...props, host, crowdsec: false } });
+    expect((screen.getByLabelText(label) as HTMLInputElement).disabled).toBe(false);
+  });
 });

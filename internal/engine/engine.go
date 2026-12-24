@@ -130,6 +130,31 @@ func (e *Engine) Apply(ctx context.Context, cfg []byte) error {
 	return &RejectedError{Message: reply.Error}
 }
 
+// CrowdSecInfo renvoie le nombre de bannissements que Caddy applique, et s'il a
+// pu lire la liste depuis le dernier changement de configuration.
+func (e *Engine) CrowdSecInfo(ctx context.Context) (active int, populated bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://localhost/crowdsec/info", nil)
+	if err != nil {
+		return 0, false, err
+	}
+	resp, err := e.client.Do(req)
+	if err != nil {
+		return 0, false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, false, fmt.Errorf("statut %d", resp.StatusCode)
+	}
+	var info struct {
+		NumberOfActiveDecisions int
+		DecisionStorePopulated  bool
+	}
+	err = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&info)
+	return info.NumberOfActiveDecisions, info.DecisionStorePopulated, err
+}
+
 // Running dit si le processus Caddy est vivant.
 func (e *Engine) Running() bool {
 	if e.cmd == nil {

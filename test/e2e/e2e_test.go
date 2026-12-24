@@ -581,10 +581,12 @@ func TestWAF(t *testing.T) {
 		t.Fatalf("observation : %d %q", code, body)
 	}
 
+	// La frontière est celle d'un navigateur : courte, elle apparaîtrait dans des
+	// données aléatoires, et Coraza refuserait l'envoi.
 	// Un envoi de fichier, un flux et un WebSocket passent.
-	file := io.MultiReader(strings.NewReader("--x\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n"),
-		io.LimitReader(rand.Reader, 20<<20), strings.NewReader("\r\n--x--\r\n"))
-	if code, body := read(t, c, "POST", "https://waf.test/upload", "multipart/form-data; boundary=x", file); code != 200 || len(body) != 8 {
+	file := io.MultiReader(strings.NewReader("------WebKitFormBoundary7MA4YWxkTrZu0gW\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n"),
+		io.LimitReader(rand.Reader, 20<<20), strings.NewReader("\r\n------WebKitFormBoundary7MA4YWxkTrZu0gW--\r\n"))
+	if code, body := read(t, c, "POST", "https://waf.test/upload", "multipart/form-data; boundary=----WebKitFormBoundary7MA4YWxkTrZu0gW", file); code != 200 || len(body) != 8 {
 		t.Errorf("envoi : %d %q", code, body)
 	}
 	begin := time.Now()
@@ -661,5 +663,91 @@ func TestWAF(t *testing.T) {
 	}
 	if code, _ := read(t, c, "GET", "https://waf.test/?q=%3Cscript%3Ealert(1)%3C/script%3E", "", nil); code != 403 {
 		t.Errorf("autre attaque : %d", code)
+	}
+}
+
+// security lit une route de la page Sécurité.
+func (s *session) security(t *testing.T, path string, out any) int {
+	t.Helper()
+	resp, err := s.http.Get(admin + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	json.NewDecoder(resp.Body).Decode(out)
+	return resp.StatusCode
+}
+
+// crowdsecStatus est la partie CrowdSec de /api/security/status.
+type crowdsecStatus struct {
+	CrowdSec struct {
+		State     string
+		Protected int
+		Active    int
+		Populated bool
+	}
+}
+
+// TestCrowdSec : un site protégé répond aux adresses libres, et lui seul est
+// journalisé pour CrowdSec.
+func TestCrowdSec(t *testing.T) {
+	s := login(t)
+	protected := hostFor("crowdsec.test", "internal", 8080)
+	protected["crowdsec"] = true
+	s.create(t, protected)
+	s.create(t, hostFor("free.test", "internal", 8080))
+	serves(t, internalRoots, "crowdsec.test", false, 200, "HTTP/2.0")
+	serves(t, internalRoots, "free.test", false, 200, "HTTP/2.0")
+	eventually(t, 30*time.Second, func() error {
+		var status crowdsecStatus
+		s.security(t, "/api/security/status", &status)
+		if c := status.CrowdSec; c.State != "ok" || c.Protected != 1 || !c.Populated || c.Active != 0 {
+			return fmt.Errorf("%+v", c)
+		}
+		return nil
+	})
+	log, err := os.ReadFile("/gwlogs/access.log")
+	if err != nil || !strings.Contains(string(log), "crowdsec.test") || strings.Contains(string(log), "free.test") {
+		t.Errorf("journal : %v %.500s", err, log)
+	}
+}
+
+// TestCrowdSecBanned : une adresse bannie est refusée par le site protégé, pas
+// par les autres, et l'interface montre le bannissement.
+func TestCrowdSecBanned(t *testing.T) {
+	if os.Getenv("E2E_PHASE") != "banned" {
+		t.Skip("lancé par run.sh après le bannissement")
+	}
+	s := login(t)
+	answers := func(domain string, want int) error {
+		code, _, _, err := fetch(internalRoots, domain, false)
+		if err == nil && code != want {
+			err = fmt.Errorf("%s : %d, attendu %d", domain, code, want)
+		}
+		return err
+	}
+	eventually(t, 30*time.Second, func() error { return answers("crowdsec.test", 403) })
+	if err := answers("free.test", 200); err != nil {
+		t.Error(err)
+	}
+	var bans []struct{ Address, Reason string }
+	if code := s.security(t, "/api/security/bans", &bans); code != 200 || len(bans) != 1 || bans[0].Address != os.Getenv("BANNED") || bans[0].Reason != "essai-e2e" {
+		t.Errorf("%d %+v", code, bans)
+	}
+}
+
+// TestCrowdSecDown : CrowdSec arrêté, le site répond et l'interface le signale.
+func TestCrowdSecDown(t *testing.T) {
+	if os.Getenv("E2E_PHASE") != "crowdsec-down" {
+		t.Skip("lancé par run.sh après l'arrêt de CrowdSec")
+	}
+	s := login(t)
+	serves(t, internalRoots, "crowdsec.test", false, 200, "HTTP/2.0")
+	var status crowdsecStatus
+	if s.security(t, "/api/security/status", &status); status.CrowdSec.State != "unreachable" || status.CrowdSec.Populated {
+		t.Errorf("%+v", status)
+	}
+	if code := s.security(t, "/api/security/bans", &struct{}{}); code != 502 {
+		t.Errorf("liste : %d", code)
 	}
 }

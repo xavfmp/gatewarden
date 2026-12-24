@@ -247,3 +247,41 @@ func TestWAFMemory(t *testing.T) {
 		t.Fatalf("de %d à %d Mio en 13 changements", early, late)
 	}
 }
+
+// TestCrowdSecInfo : Caddy dit combien d'adresses il refuse, et s'il a lu la
+// liste ; sans CrowdSec, une erreur.
+func TestCrowdSecInfo(t *testing.T) {
+	const decision = `{"duration":"1h","id":1,"origin":"cscli","scenario":"essai","scope":"Ip","type":"ban","value":"198.51.100.7"}`
+	lapi := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, `{"new":[%s],"deleted":[]}`, decision)
+	}))
+	defer lapi.Close()
+	e, socket, addr := start(t)
+	if _, _, err := e.CrowdSecInfo(t.Context()); err == nil {
+		t.Error("pas d'erreur sans CrowdSec")
+	}
+	with := func(url string) []byte {
+		var cfg map[string]any
+		json.Unmarshal(config(socket, addr, map[string]any{"handler": "crowdsec"}), &cfg)
+		cfg["apps"].(map[string]any)["crowdsec"] = map[string]any{"api_url": url, "api_key": "k", "ticker_interval": "15s", "enable_streaming": true}
+		data, _ := json.Marshal(cfg)
+		return data
+	}
+	for url, want := range map[string]int{lapi.URL: 1, "http://127.0.0.1:1": 0} {
+		if err := apply(e, with(url)); err != nil {
+			t.Fatal(err)
+		}
+		var active int
+		var populated bool
+		var err error
+		for range 40 {
+			if active, populated, err = e.CrowdSecInfo(t.Context()); active == 1 {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if err != nil || active != want || populated != (want == 1) {
+			t.Errorf("%s : %d %v %v", url, active, populated, err)
+		}
+	}
+}

@@ -19,17 +19,21 @@ import (
 
 // RouterConfig règle le routeur.
 type RouterConfig struct {
-	SetupToken   string             // exigé pour créer le premier compte
-	Now          func() time.Time   // horloge ; time.Now si nil
-	Static       fs.FS              // interface web ; aucune si nil
-	AllowProxied bool               // accepter les requêtes relayées par un proxy
-	CertDir      string             // dossier « certificates » de Caddy
-	CertErrors   CertErrors         // échecs d'obtention ; aucun si nil
-	WAFEvents    WAFEvents          // requêtes signalées par le pare-feu ; aucune si nil
-	StreamPorts  settings.PortRange // ports ouverts aux streams ; aucun si vide
-	DataDir      string             // dossier de données, pour les sauvegardes
-	Restart      func()             // redémarre Gatewarden, une restauration étant prête ; ne doit pas bloquer
-	AdminPort    int                // port de l'interface, qu'un stream ne doit pas viser
+	SetupToken   string           // exigé pour créer le premier compte
+	Now          func() time.Time // horloge ; time.Now si nil
+	Static       fs.FS            // interface web ; aucune si nil
+	AllowProxied bool             // accepter les requêtes relayées par un proxy
+	CertDir      string           // dossier « certificates » de Caddy
+	CertErrors   CertErrors       // échecs d'obtention ; aucun si nil
+	WAFEvents    WAFEvents        // requêtes signalées par le pare-feu ; aucune si nil
+	CrowdSec     CrowdSec         // liaison avec CrowdSec ; non réglé si nil
+	Blocklist    Blocklist        // bannissements connus de Caddy ; aucun si nil
+	// SharedAddress renvoie l'adresse privée commune à tous les visiteurs, ou "".
+	SharedAddress func() string
+	StreamPorts   settings.PortRange // ports ouverts aux streams ; aucun si vide
+	DataDir       string             // dossier de données, pour les sauvegardes
+	Restart       func()             // redémarre Gatewarden, une restauration étant prête ; ne doit pas bloquer
+	AdminPort     int                // port de l'interface, qu'un stream ne doit pas viser
 }
 
 // router porte l'état partagé des handlers.

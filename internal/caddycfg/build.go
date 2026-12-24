@@ -28,6 +28,7 @@ type Options struct {
 	KeepSessionCookie bool
 	DNSAccounts       map[int64]DNSAccount  // comptes désignés par les hôtes
 	Certificates      map[int64]Certificate // certificats importés désignés par les hôtes
+	CrowdSec          *CrowdSec             // nil : aucun hôte n'est protégé par CrowdSec
 	DNSResolvers      []string              // vérification de propagation ; vide : ceux du système
 }
 
@@ -228,6 +229,12 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 			server.(object)["errors"] = page
 		}
 	}
+	accessLog, logging := accessLogs(sorted, o)
+	if accessLog != nil {
+		for _, server := range servers {
+			server.(object)["logs"] = accessLog
+		}
+	}
 	apps := object{
 		"pki":  object{"certificate_authorities": object{"local": object{"install_trust": false}}},
 		"tls":  tlsApp,
@@ -236,13 +243,20 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 	if servers := streamServers(streams); len(servers) > 0 {
 		apps["layer4"] = object{"servers": servers}
 	}
-	return json.Marshal(object{
+	if o.CrowdSec != nil {
+		apps["crowdsec"] = crowdsecApp(*o.CrowdSec)
+	}
+	config := object{
 		// persist false : la configuration contient les secrets DNS, Caddy ne
 		// doit pas la recopier sur disque.
 		"admin":   object{"listen": "unix/" + o.AdminSocket, "config": object{"persist": false}},
 		"storage": object{"module": "file_system", "root": o.DataDir + "/caddy"},
 		"apps":    apps,
-	})
+	}
+	if logging != nil {
+		config["logging"] = logging
+	}
+	return json.Marshal(config)
 }
 
 // streamServers renvoie un serveur layer4 par stream activé. La base garantit
@@ -368,6 +382,10 @@ func responseHeaders(h host.Host, serverHasHTTP3 bool) any {
 // handlers renvoie la chaîne qui traite une requête pour h, protections comprises.
 func handlers(h host.Host, o Options) []any {
 	var chain []any
+	// En premier : une adresse bannie ne coûte ni analyse, ni appel à la cible.
+	if crowdsecActive(h, o) {
+		chain = append(chain, object{"handler": "crowdsec"})
+	}
 	if wafActive(h) {
 		chain = append(chain, wafHandler(h.Security))
 	}
