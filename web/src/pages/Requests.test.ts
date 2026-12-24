@@ -184,4 +184,13 @@ describe("Requests", () => {
     await waitFor(() => expect(erase().length).toBe(1));
     expect(await screen.findByText("Requêtes et statistiques effacées.")).toBeTruthy();
   });
+
+  it("renvoie un 502 d'un site distant vers son connecteur", async () => {
+    open(() => page([request(1, { status: 502 })]), "#/requests", {
+      "GET /api/requests/1": { ...request(1, { status: 502 }), rules: [] },
+      "GET /api/connectors": { connectors: [{ id: 1, name: "maison", users: ["a.fr"] }] },
+    });
+    await fireEvent.click(await screen.findByRole("button", { name: /Détail de GET/ }));
+    expect((await screen.findByRole("link", { name: /maison/ })).getAttribute("href")).toBe("#/connectors");
+  });
 });

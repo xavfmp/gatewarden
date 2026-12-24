@@ -45,8 +45,8 @@ func (rt *router) connectorPort() int {
 	return rt.service.Tunnels.Port()
 }
 
-// listConnectors renvoie les connecteurs, le port ouvert (null si aucun) et l'adresse
-// publique annoncée.
+// listConnectors renvoie les connecteurs, le port ouvert (null si aucun), l'adresse
+// publique annoncée et l'image à lancer.
 func (rt *router) listConnectors(w http.ResponseWriter, r *http.Request, _ store.Session) {
 	state, err := rt.service.store.Snapshot(r.Context())
 	if err != nil {
@@ -77,7 +77,7 @@ func (rt *router) listConnectors(w http.ResponseWriter, r *http.Request, _ store
 		}
 		views = append(views, v)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"port": port, "error": failure, "settings": state.ConnectorSettings, "connectors": views})
+	writeJSON(w, http.StatusOK, map[string]any{"port": port, "error": failure, "image": rt.config.ConnectorImage, "settings": state.ConnectorSettings, "connectors": views})
 }
 
 // connectorInput est la saisie d'un connecteur.

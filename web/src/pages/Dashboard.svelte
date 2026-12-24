@@ -1,6 +1,7 @@
 <!-- Vue d'ensemble : trafic du jour, hôtes actifs par variante, état du serveur proxy, dernier échec. -->
 <script lang="ts">
-  import { ApiError, api, type Certificate, type Host, type HostKind, type LogSettings, type SecurityStatus, type Stats } from "../lib/api";
+  import { ApiError, api, type Certificate, type Connector, type Host, type HostKind, type LogSettings, type SecurityStatus, type Stats } from "../lib/api";
+  import { connectorState, loadConnectors } from "../lib/connectors";
   import { integer, timeZone } from "../lib/format";
   import { locale, translator } from "../lib/i18n";
   import { allSites, logWarnings, requestsLink } from "../lib/requests";
@@ -11,12 +12,14 @@
   let security = $state<SecurityStatus | null>(null);
   let log = $state<LogSettings | null>(null);
   let traffic = $state<Stats | null>(null);
+  let silent = $state<Connector[]>([]); // muets, alors que des sites en dépendent
   let error = $state("");
 
   // À part : CrowdSec en panne met trois secondes à ne pas répondre.
   api<SecurityStatus>("GET", "/api/security/status")
     .then((s) => (security = s))
     .catch(() => {});
+  loadConnectors().then((list) => (silent = list.filter((c) => c.enabled && c.users.length && !c.status.connected)));
   // Sans journal, le reste du tableau de bord vaut toujours.
   api<LogSettings>("GET", "/api/logs/settings").then((s) => (log = s)).catch(() => {});
   api<Stats>("GET", `/api/stats?period=24h&tz=${encodeURIComponent(timeZone())}`).then((s) => (traffic = s)).catch(() => {});
@@ -56,6 +59,9 @@
       <div class="alert" role="alert"><p>{t(w.key, { ...w.params })}</p></div>
     {/each}
   {/if}
+  {#each silent as c (c.id)}
+    <div class="alert" role="alert"><p>{t("dashboard.connector", { name: c.name, state: connectorState(c, $locale).text, users: c.users.join(", ") })} <a href="#/connectors">{t("nav.connectors")}</a></p></div>
+  {/each}
   <dl class="facts">
     {#if traffic}
       <div><dt>{t("dashboard.requests")}</dt><dd><a href="#/stats">{integer(traffic.total.requests, $locale)}</a></dd></div>

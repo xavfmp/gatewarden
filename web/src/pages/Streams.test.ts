@@ -40,7 +40,7 @@ describe("Streams", () => {
     const form = screen.getByLabelText("Nom").closest("form")!;
     fireEvent.submit(form);
     fireEvent.submit(form);
-    await waitFor(() => expect(sent(spy, "GET")).toHaveLength(2));
+    await waitFor(() => expect(sent(spy, "GET").filter(([path]) => path === "/api/streams")).toHaveLength(2));
     expect(sent(spy, "POST")).toHaveLength(1);
     expect(JSON.parse(sent(spy, "POST")[0][1].body)).toMatchObject({ name: "Base", protocol: "tcp", listenPort: 20000, targetHost: "db", targetPort: 5432, enabled: true });
   });

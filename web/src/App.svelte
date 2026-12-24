@@ -8,6 +8,7 @@
   import Backup from "./pages/Backup.svelte";
   import Certificates from "./pages/Certificates.svelte";
   import DnsAccounts from "./pages/DnsAccounts.svelte";
+  import Connectors from "./pages/Connectors.svelte";
   import Dashboard from "./pages/Dashboard.svelte";
   import Hosts from "./pages/Hosts.svelte";
   import Directory from "./pages/Directory.svelte";
@@ -86,7 +87,7 @@
 {:else if screen === "app"}
   <Layout {route} {email} {version} {source} onlogout={logout}>
     {#if logoutError}<div class="alert" role="alert">{t(`error.${logoutError}`)}</div>{/if}
-    {#if route === "#/hosts"}<Hosts />{:else if route === "#/redirects"}<Hosts kind="redirect" />{:else if route === "#/notfound"}<Hosts kind="notfound" />{:else if route === "#/streams"}<Streams />{:else if route === "#/requests"}<Requests {hash} />{:else if route === "#/stats"}<Stats {hash} />{:else if route === "#/security"}<Security {hash} />{:else if route === "#/audit"}<Audit />{:else if route === "#/certificates"}<Certificates />{:else if route === "#/dns"}<DnsAccounts />{:else if route === "#/backup"}<Backup onrestored={restored} />{:else if route === "#/account"}<Account />{:else if route === "#/members"}<Members />{:else if route === "#/directory"}<Directory />{:else if route === "#/users"}<Users {email} />{:else}<Dashboard />{/if}
+    {#if route === "#/hosts"}<Hosts />{:else if route === "#/redirects"}<Hosts kind="redirect" />{:else if route === "#/notfound"}<Hosts kind="notfound" />{:else if route === "#/streams"}<Streams />{:else if route === "#/connectors"}<Connectors />{:else if route === "#/requests"}<Requests {hash} />{:else if route === "#/stats"}<Stats {hash} />{:else if route === "#/security"}<Security {hash} />{:else if route === "#/audit"}<Audit />{:else if route === "#/certificates"}<Certificates />{:else if route === "#/dns"}<DnsAccounts />{:else if route === "#/backup"}<Backup onrestored={restored} />{:else if route === "#/account"}<Account />{:else if route === "#/members"}<Members />{:else if route === "#/directory"}<Directory />{:else if route === "#/users"}<Users {email} />{:else}<Dashboard />{/if}
   </Layout>
 {:else}
   <p class="gate">{t("common.loading")}</p>

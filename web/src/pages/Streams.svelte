@@ -4,7 +4,9 @@
 -->
 <script lang="ts">
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
-  import { ApiError, api, type Stream } from "../lib/api";
+  import TargetPlace from "../components/TargetPlace.svelte";
+  import { ApiError, api, type Connector, type Stream } from "../lib/api";
+  import { loadConnectors } from "../lib/connectors";
   import { locale, translator } from "../lib/i18n";
 
   type Ports = { first: number; last: number } | null;
@@ -12,6 +14,7 @@
   let t = $derived(translator($locale));
   let ports = $state<Ports>(null);
   let streams = $state<Stream[] | null>(null);
+  let connectors = $state<Connector[]>([]);
   let error = $state<ApiError | null>(null);
   let errors = $state<Record<string, string>>({});
   let form = $state<Stream | null>(null); // id 0 pour un nouveau, null si la fiche est fermée
@@ -21,6 +24,7 @@
 
   /** Relit les streams et la plage ouverte. */
   async function load() {
+    loadConnectors().then((list) => (connectors = list));
     try {
       ({ ports, streams } = await api<{ ports: Ports; streams: Stream[] }>("GET", "/api/streams"));
     } catch (e) {
@@ -46,7 +50,7 @@
     wasEnabled = stream?.enabled ?? false;
     form = stream
       ? { ...stream }
-      : { id: 0, name: "", protocol: "tcp", listenPort: freePort(), targetHost: "", targetPort: 0, enabled: true, version: 0 };
+      : { id: 0, name: "", protocol: "tcp", listenPort: freePort(), targetHost: "", targetPort: 0, connectorId: null, enabled: true, version: 0 };
   }
 
   /** Ferme la fiche et relit la liste : elle a pu changer entre-temps. */
@@ -125,18 +129,20 @@
     </div>
     {#if ports}<p class="help">{t("streams.range", { first: String(ports.first), last: String(ports.last) })}</p>{/if}
     {@render problem("listenPort")}
-    <div class="row">
-      <div class="grow">
-        <label for="targetHost">{t("host.targetHost")}</label>
-        <input id="targetHost" bind:value={form.targetHost} placeholder="192.168.1.10" {...invalid("targetHost")} />
+    <TargetPlace {connectors} bind:connectorId={form.connectorId} protocol={form.protocol} targetHost={form.targetHost} targetPort={form.targetPort} error={errors.connectorId}>
+      <div class="row">
+        <div class="grow">
+          <label for="targetHost">{t("host.targetHost")}</label>
+          <input id="targetHost" bind:value={form.targetHost} placeholder="192.168.1.10" {...invalid("targetHost")} />
+        </div>
+        <div class="port">
+          <label for="targetPort">{t("host.targetPort")}</label>
+          <input id="targetPort" type="number" min="1" max="65535" value={form.targetPort || ""} oninput={(e) => (form!.targetPort = Number(e.currentTarget.value))} {...invalid("targetPort")} />
+        </div>
       </div>
-      <div class="port">
-        <label for="targetPort">{t("host.targetPort")}</label>
-        <input id="targetPort" type="number" min="1" max="65535" value={form.targetPort || ""} oninput={(e) => (form!.targetPort = Number(e.currentTarget.value))} {...invalid("targetPort")} />
-      </div>
-    </div>
-    {@render problem("targetHost")}
-    {@render problem("targetPort")}
+      {@render problem("targetHost")}
+      {@render problem("targetPort")}
+    </TargetPlace>
     <label class="check"><input type="checkbox" bind:checked={form.enabled} />{t("streams.enabledLabel")}</label>
     {#if wasEnabled && !form.enabled}<p class="help">{t("streams.disableHelp")}</p>{/if}
     <div class="actions">
@@ -168,6 +174,7 @@ GATEWARDEN_STREAM_PORTS=20000-20019</pre>
             <span class="target">{s.protocol.toUpperCase()} {s.listenPort}</span>
             <span class="gate open" aria-hidden="true"></span>
             <span class="target">{s.targetHost.includes(":") ? `[${s.targetHost}]` : s.targetHost}:{s.targetPort}</span>
+            {#if s.connectorId}<a class="meta" href="#/connectors">{t("hosts.through", { name: connectors.find((c) => c.id === s.connectorId)?.name ?? "" })}</a>{/if}
           </div>
           {#if s.enabled && !published(s.listenPort)}<span class="bad" title={t("error.port_not_open")}>{t("streams.unpublished")}</span>{/if}
           <span class="meta">{t(s.enabled ? "hosts.enabled" : "hosts.disabled")}</span>

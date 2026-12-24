@@ -5,7 +5,8 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import LogSettings from "../components/LogSettings.svelte";
-  import { ApiError, api, type Host, type LogSettings as Settings, type RequestDetail, type RequestPage, type SiteRequest } from "../lib/api";
+  import { ApiError, api, type Connector, type Host, type LogSettings as Settings, type RequestDetail, type RequestPage, type SiteRequest } from "../lib/api";
+  import { loadConnectors } from "../lib/connectors";
   import { bytes, duration, integer, moment, timeZone } from "../lib/format";
   import { locale, translator } from "../lib/i18n";
   import { allSites, logWarnings, readFilters, requestsLink, type Filters } from "../lib/requests";
@@ -148,6 +149,8 @@
     clearTimeout(timer);
   });
 
+  let through = $state<Connector | null>(null); // connecteur du site dont la cible n'a pas répondu
+
   /** Déplie ou replie une requête. */
   async function open(r: SiteRequest) {
     if (opened === r.id) {
@@ -157,6 +160,10 @@
     opened = r.id;
     detail = null;
     detailError = "";
+    through = null;
+    if (!r.refused && (r.status === 502 || r.status === 504)) {
+      loadConnectors().then((list) => opened === r.id && (through = list.find((c) => c.users.includes(r.site)) ?? null));
+    }
     try {
       const found = await api<RequestDetail>("GET", `/api/requests/${r.id}`);
       if (opened === r.id) detail = found;
@@ -280,6 +287,7 @@
               {:else if !detail}<p>{t("common.loading")}</p>
               {:else}
                 {#if meaning(detail)}<p>{meaning(detail)}</p>{/if}
+                {#if through}<p><a href="#/connectors">{t("requests.why.connector", { name: through.name })}</a></p>{/if}
                 <dl>
                   {@render fact("requests.address", `${detail.host}${detail.path}${detail.query ? `?${detail.query}` : ""}`)}
                   {@render fact("requests.agent", detail.agent)}

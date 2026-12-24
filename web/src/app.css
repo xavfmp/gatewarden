@@ -229,3 +229,9 @@ summary { cursor: pointer; font-weight: 600; }
   .facts { gap: 1rem 2rem; }
 }
 .facts .bad a { color: inherit; }
+
+/* Connecteurs : le fichier à lancer, et le résultat d'un essai. */
+.panel.wide { max-width: 52rem; }
+.panel.notice.wide textarea { margin-top: 0; }
+.panel ol { margin: 0 0 1rem; padding-left: 1.25rem; }
+.try { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 0.75rem; }

@@ -2,7 +2,8 @@
 <script lang="ts">
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import HostForm from "../components/HostForm.svelte";
-  import { ApiError, api, type Certificate, type CustomCertificate, type DnsAccount, type Host, type HostKind, type Member, type SecurityStatus } from "../lib/api";
+  import { ApiError, api, type Certificate, type Connector, type CustomCertificate, type DnsAccount, type Host, type HostKind, type Member, type SecurityStatus } from "../lib/api";
+  import { loadConnectors } from "../lib/connectors";
   import { locale, translator } from "../lib/i18n";
   import { requestsLink } from "../lib/requests";
 
@@ -14,6 +15,7 @@
   let search = $state("");
   let accounts = $state<DnsAccount[]>([]);
   let certificates = $state<CustomCertificate[]>([]);
+  let connectors = $state<Connector[]>([]);
   let members = $state<Member[] | null>(null); // null : inconnus
   let crowdsec = $state<boolean | null>(null); // CrowdSec est-il réglé ?
   let failed = $state(new Set<number>()); // hôtes dont un certificat a échoué
@@ -71,6 +73,7 @@
     api<CustomCertificate[]>("GET", "/api/certificates/custom")
       .then((list) => (certificates = list))
       .catch(() => {});
+    loadConnectors().then((list) => (connectors = list));
     api<Member[]>("GET", "/api/members")
       .then((list) => (members = list))
       .catch(() => {});
@@ -83,7 +86,7 @@
 <svelte:window onfocus={loadChoices} />
 
 {#if editing !== undefined}
-  <HostForm {kind} {accounts} {certificates} {crowdsec} {members} {portal} host={editing} oncancel={() => { editing = undefined; load(); }} onsaved={() => { editing = undefined; load(); }} />
+  <HostForm {kind} {accounts} {certificates} {connectors} {crowdsec} {members} {portal} host={editing} oncancel={() => { editing = undefined; load(); }} onsaved={() => { editing = undefined; load(); }} />
 {:else}
   <div class="heading">
     <h1>{t(`nav.${texts}`)}</h1>
@@ -105,6 +108,7 @@
             <strong>{h.domains.join(", ")}</strong>
             <span class={["gate", { open: h.tls === "none" }]} title={t(`tls.${h.tls}`)} aria-hidden="true"></span>
             <span class="target">{destination(h)}</span>
+            {#if h.connectorId}<a class="meta" href="#/connectors">{t("hosts.through", { name: connectors.find((c) => c.id === h.connectorId)?.name ?? "" })}</a>{/if}
           </div>
           {#if h.kind === "redirect"}<span class="meta">{h.redirectCode}{h.keepPath ? `, ${t("redirects.pathKept")}` : ""}</span>{/if}
           <span class="meta">{t("hosts.certificate")} : {t(`tls.${h.tls}`)}</span>

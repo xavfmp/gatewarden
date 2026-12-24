@@ -169,6 +169,47 @@ try {
   await shot("admin-tableau");
   console.log("requêtes, direct et statistiques : ok");
 
+  // --- Connecteur : créé, lancé avec le fichier affiché, puis employé par un site.
+  const fill = (selector, value) => run(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await open(`${ADMIN}/?6#/connectors`);
+  await sees("Aucun connecteur");
+  await press("Ajouter un connecteur");
+  await fill("#name", "maison");
+  await fill("#endpoint", "gatewarden");
+  await shot("admin-connecteur");
+  await button("Créer");
+  await sees("Lancez le connecteur");
+  await sees("Pas encore connecté");
+  await shot("admin-connecteur-fichier");
+  await press("Hôtes proxy"); // depuis les boutons, le clavier fait le tour de la page
+  await sees("Quitter quand même");
+  await shot("admin-connecteur-quitter");
+  await button("Annuler");
+  const token = /GATEWARDEN_TOKEN: (\S+)/.exec(await run("document.querySelector('#compose').value"))[1];
+  writeFileSync("/handed/token", token);
+  await until("connecteur connecté", async () => !(await text()).includes("Pas encore connecté") && (await text()).includes("Connecté"), 40);
+  await button("Fermer");
+  await button("Quitter quand même");
+  await open(`${ADMIN}/?7#/hosts`);
+  await sees("photos.site.test");
+  await press("Modifier", "photos.site.test");
+  await sees("Où est la cible ?");
+  await run(`(() => { const e = document.querySelector("#connectorId"); e.selectedIndex = 1; e.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await fill("#targetPort", "9");
+  await press("Essayer");
+  await sees("rien n’écoute sur ce port");
+  await fill("#targetPort", "8080");
+  await press("Essayer");
+  await sees("La cible répond.");
+  await shot("admin-cible");
+  await button("Enregistrer");
+  await sees("par maison");
+  await shot("admin-sites");
+  await open(`${ADMIN}/?8#/connectors`);
+  await sees("Sert : photos.site.test");
+  await shot("admin-connecteurs");
+  console.log("connecteur, au clavier aussi : ok");
+
   if (problems.length) throw new Error(problems.join("\n"));
   console.log("aucune erreur de script ni de politique de contenu");
 } catch (e) {

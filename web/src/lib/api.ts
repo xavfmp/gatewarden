@@ -29,6 +29,7 @@ export interface Host {
   scheme: "http" | "https";
   targetHost: string;
   targetPort: number;
+  connectorId: number | null; // null : cible jointe directement
   tls: "none" | "acme" | "internal" | "custom";
   forceHttps: boolean;
   hsts: boolean;
@@ -244,8 +245,30 @@ export interface Stream {
   listenPort: number;
   targetHost: string;
   targetPort: number;
+  connectorId: number | null;
   enabled: boolean;
   version: number;
+}
+
+/** Connecteur : conteneur lancé près de services distants. users : sites et streams
+ *  qui en dépendent ; outdated : d'une autre version que Gatewarden. */
+export interface Connector {
+  id: number;
+  name: string;
+  enabled: boolean;
+  version: number;
+  outdated: boolean;
+  users: string[];
+  status: { connected: boolean; lastSeen: number; address: string; version: string; duplicate: boolean; received: number; sent: number };
+}
+
+/** Connecteurs et réglages communs ; port est null si rien ne leur est ouvert. */
+export interface ConnectorList {
+  port: number | null;
+  error: string;
+  image: string;
+  settings: { endpoint: string; version: number };
+  connectors: Connector[];
 }
 
 /** Réglage d'un fournisseur DNS. */

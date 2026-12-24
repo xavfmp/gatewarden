@@ -4,19 +4,20 @@
 -->
 <script lang="ts">
   import { untrack } from "svelte";
-  import { ApiError, api, type CustomCertificate, type DnsAccount, type Host, type HostKind, type Member } from "../lib/api";
+  import { ApiError, api, type Connector, type CustomCertificate, type DnsAccount, type Host, type HostKind, type Member } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
   import AccessTab from "./AccessTab.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import SecurityTab from "./SecurityTab.svelte";
+  import TargetPlace from "./TargetPlace.svelte";
 
-  let { kind = "proxy", host, accounts = [], certificates = [], crowdsec = null, members = null, portal = null, passkeys = 0, onsaved, oncancel }:
-    { kind?: HostKind; host: Host | null; accounts?: DnsAccount[]; certificates?: CustomCertificate[]; crowdsec?: boolean | null; members?: Member[] | null; portal?: boolean | null; passkeys?: number; onsaved: () => void; oncancel: () => void } = $props();
+  let { kind = "proxy", host, accounts = [], certificates = [], connectors = [], crowdsec = null, members = null, portal = null, passkeys = 0, onsaved, oncancel }:
+    { kind?: HostKind; host: Host | null; accounts?: DnsAccount[]; certificates?: CustomCertificate[]; connectors?: Connector[]; crowdsec?: boolean | null; members?: Member[] | null; portal?: boolean | null; passkeys?: number; onsaved: () => void; oncancel: () => void } = $props();
   let t = $derived(translator($locale));
 
   // Copie de travail, prise à l'ouverture de la fiche.
   const start: Host = untrack(() => host) ?? {
-    id: 0, kind: untrack(() => kind), redirectUrl: "", redirectCode: 301, keepPath: true, domains: [], scheme: "http", targetHost: "", targetPort: 80, tls: "acme",
+    id: 0, kind: untrack(() => kind), redirectUrl: "", redirectCode: 301, keepPath: true, domains: [], scheme: "http", targetHost: "", targetPort: 80, connectorId: null, tls: "acme",
     forceHttps: true, hsts: false, http3: true, skipTargetVerify: false, enabled: true, version: 0, dnsAccountId: null, certificateId: null,
     waf: "off", wafBodyMib: 1, wafFileMib: 100, wafMethods: false, wafBinary: false, wafExclusions: [], crowdsec: false,
     access: "public", accessGroups: [], accessMembers: [], accessPasskey: false, accessPaths: [], log: "full",
@@ -122,22 +123,24 @@
     {@render problem("domains")}
 
     {#if kind === "proxy"}
-      <div class="row">
-        <div>
-          <label for="scheme">{t("host.scheme")}</label>
-          <select id="scheme" bind:value={form.scheme}><option value="http">http</option><option value="https">https</option></select>
+      <TargetPlace {connectors} bind:connectorId={form.connectorId} protocol="tcp" targetHost={form.targetHost} targetPort={form.targetPort} error={errors.connectorId}>
+        <div class="row">
+          <div>
+            <label for="scheme">{t("host.scheme")}</label>
+            <select id="scheme" bind:value={form.scheme}><option value="http">http</option><option value="https">https</option></select>
+          </div>
+          <div class="grow">
+            <label for="targetHost">{t("host.targetHost")}</label>
+            <input id="targetHost" bind:value={form.targetHost} placeholder="192.168.1.10" {...invalid("targetHost")} />
+          </div>
+          <div class="port">
+            <label for="targetPort">{t("host.targetPort")}</label>
+            <input id="targetPort" type="number" min="1" max="65535" bind:value={form.targetPort} {...invalid("targetPort")} />
+          </div>
         </div>
-        <div class="grow">
-          <label for="targetHost">{t("host.targetHost")}</label>
-          <input id="targetHost" bind:value={form.targetHost} placeholder="192.168.1.10" {...invalid("targetHost")} />
-        </div>
-        <div class="port">
-          <label for="targetPort">{t("host.targetPort")}</label>
-          <input id="targetPort" type="number" min="1" max="65535" bind:value={form.targetPort} {...invalid("targetPort")} />
-        </div>
-      </div>
-      {@render problem("targetHost")}
-      {@render problem("targetPort")}
+        {@render problem("targetHost")}
+        {@render problem("targetPort")}
+      </TargetPlace>
 
       {#if form.scheme === "https"}
         <label class="check"><input type="checkbox" bind:checked={form.skipTargetVerify} />{t("host.skipVerify")}</label>
