@@ -3,7 +3,7 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
-## 0.4.0 (à venir)
+## 0.4.0 (2026-12-24)
 
 - **Les requêtes de tous les sites sont maintenant enregistrées**, adresse du visiteur
   comprise : 30 jours et 500 Mio au plus. Pour l'éviter, choisissez « Statistiques

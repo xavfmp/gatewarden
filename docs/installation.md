@@ -1,6 +1,6 @@
 # Installer Gatewarden
 
-Version 0.3, jeune : à réserver aux essais.
+Version 0.4, jeune : à réserver aux essais.
 
 ## Prérequis
 
@@ -415,7 +415,7 @@ printf 'net.core.rmem_max=7500000\nnet.core.wmem_max=7500000\n' | sudo tee /etc/
 | `GATEWARDEN_ACME_CA` | Autre serveur ACME (HTTPS), par exemple celui d'essai de Let’s Encrypt : `https://acme-staging-v02.api.letsencrypt.org/directory` |
 | `GATEWARDEN_ACME_DNS_RESOLVERS` | Résolveurs (séparés par des virgules) vérifiant la propagation DNS-01 |
 | `GATEWARDEN_STREAM_PORTS` | Port ou plage pour les streams, avec `docker-compose.streams.yml` |
-| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.3`) |
+| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.4`) |
 | `GATEWARDEN_ACME_CA_ROOT` | Certificat racine de ce serveur, s'il est privé : chemin dans le conteneur, où il faut monter le fichier |
 
 ## Exposer l'interface au réseau local
@@ -503,8 +503,8 @@ Faites une sauvegarde, puis :
 docker compose pull && docker compose up -d
 ```
 
-`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.3`, par défaut, suit les
-corrections de la version 0.2 ; `0.2.0` ne suit rien. Lisez `CHANGELOG.md` avant de
+`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.4`, par défaut, suit les
+corrections de la version 0.4 ; `0.4.0` ne suit rien. Lisez `CHANGELOG.md` avant de
 changer le deuxième nombre. Si vous construisez l'image :
 
 ```sh
