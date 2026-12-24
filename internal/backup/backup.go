@@ -56,7 +56,23 @@ type Manifest struct {
 // TempDir est le dossier des fichiers de passage, vidé au démarrage.
 func TempDir(dataDir string) string { return filepath.Join(dataDir, "tmp") }
 
+// limited écrit au plus left octets, puis échoue avec ErrTooLarge.
+type limited struct {
+	w    io.Writer
+	left int64
+}
+
+// Write écrit sans dépasser la limite.
+func (l *limited) Write(p []byte) (int, error) {
+	if l.left -= int64(len(p)); l.left < 0 {
+		return 0, ErrTooLarge
+	}
+	return l.w.Write(p)
+}
+
 // Write écrit dans w la sauvegarde chiffrée de la base s et du dossier dataDir.
+// ErrTooLarge : elle dépasserait ce qu'une restauration accepte. En cas d'erreur,
+// w peut avoir reçu un début de fichier.
 func Write(ctx context.Context, w io.Writer, s *store.Store, dataDir, version, passphrase string, now time.Time) (err error) {
 	if err := os.MkdirAll(TempDir(dataDir), 0o700); err != nil {
 		return err
@@ -76,12 +92,12 @@ func Write(ctx context.Context, w io.Writer, s *store.Store, dataDir, version, p
 		return err
 	}
 	to.SetWorkFactor(workFactor)
-	encrypted, err := age.Encrypt(w, to)
+	encrypted, err := age.Encrypt(&limited{w, MaxFile}, to)
 	if err != nil {
 		return err
 	}
 	compressed := gzip.NewWriter(encrypted)
-	archive := tar.NewWriter(compressed)
+	archive := tar.NewWriter(&limited{compressed, maxExtracted})
 
 	manifest, err := json.Marshal(Manifest{Format: format, Version: version, CreatedAt: now.Unix()})
 	if err != nil {

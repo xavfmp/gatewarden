@@ -19,12 +19,9 @@ import (
 	"gatewarden/internal/version"
 )
 
-// maxBackup borne la taille d'une sauvegarde envoyée ; réglable par les tests.
-// L'interface connaît la même limite (web/src/pages/Backup.svelte).
-var maxBackup int64 = 64 << 20
-
-// uploadTime est le temps laissé pour envoyer une sauvegarde.
-const uploadTime = 5 * time.Minute
+// uploadTime est le temps laissé pour envoyer une sauvegarde ; réglable par les
+// tests.
+var uploadTime = 5 * time.Minute
 
 // backupRoutes déclare la sauvegarde et la restauration.
 func (rt *router) backupRoutes() {
@@ -103,7 +100,10 @@ func (rt *router) createBackup(w http.ResponseWriter, r *http.Request, s store.S
 	}
 	defer done()
 	now := rt.config.Now()
-	if err := backup.Write(r.Context(), f, rt.service.store, rt.config.DataDir, version.Version, in.Passphrase, now); err != nil {
+	if err := backup.Write(r.Context(), f, rt.service.store, rt.config.DataDir, version.Version, in.Passphrase, now); errors.Is(err, backup.ErrTooLarge) {
+		fail(w, http.StatusInsufficientStorage, "backup_oversize")
+		return
+	} else if err != nil {
 		internalError(w, err)
 		return
 	}
@@ -144,8 +144,11 @@ func (rt *router) restore(w http.ResponseWriter, r *http.Request, s store.Sessio
 // setupRestore restaure une machine neuve, aux mêmes conditions que la création
 // du premier compte.
 func (rt *router) setupRestore(w http.ResponseWriter, r *http.Request) {
+	if !rt.setupOpen(w, r) { // avant de lire quoi que ce soit
+		return
+	}
 	rt.receiveBackup(w, r, "initialisation", func(fields map[string]string) bool {
-		return rt.setupAllowed(w, r, fields["token"])
+		return rt.setupToken(w, fields["token"])
 	})
 }
 
@@ -157,6 +160,22 @@ func (rt *router) receiveBackup(w http.ResponseWriter, r *http.Request, user str
 		fail(w, http.StatusUnsupportedMediaType, "bad_request")
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, backup.MaxFile+(64<<10)) // le formulaire en plus du fichier
+	form, err := r.MultipartReader()
+	if err != nil {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	fields, file, ok := readFields(form)
+	if !ok {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	if !allowed(fields) {
+		return
+	}
+	// Ni le verrou ni le délai plus long ne sont donnés avant ce point : un
+	// visiteur empêcherait toute sauvegarde avec un envoi laissé en suspens.
 	// Une restauration réussie garde le verrou : rien ne doit toucher à ce qui est
 	// prêt avant le redémarrage.
 	if !rt.backup.TryLock() {
@@ -172,31 +191,20 @@ func (rt *router) receiveBackup(w http.ResponseWriter, r *http.Request, user str
 	// Le délai de lecture du serveur est fait pour de petites requêtes. Un
 	// serveur de test ne sait pas le changer : l'erreur est sans conséquence.
 	http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadTime))
-	r.Body = http.MaxBytesReader(w, r.Body, maxBackup+(64<<10)) // le formulaire en plus du fichier
-	form, err := r.MultipartReader()
-	if err != nil {
-		fail(w, http.StatusBadRequest, "bad_request")
-		return
-	}
-	fields, file, ok := readFields(form)
-	if !ok {
-		fail(w, http.StatusBadRequest, "bad_request")
-		return
-	}
-	if !allowed(fields) {
-		return
-	}
 	f, done, err := rt.tempFile()
 	if err != nil {
 		internalError(w, err)
 		return
 	}
 	defer done()
-	size, err := io.Copy(f, io.LimitReader(file, maxBackup+1))
+	size, err := io.Copy(f, io.LimitReader(file, backup.MaxFile+1))
 	var tooLarge *http.MaxBytesError
 	switch {
-	case errors.As(err, &tooLarge) || size > maxBackup:
+	case errors.As(err, &tooLarge) || size > backup.MaxFile:
 		fail(w, http.StatusRequestEntityTooLarge, "backup_too_large")
+		return
+	case errors.Is(err, os.ErrDeadlineExceeded):
+		fail(w, http.StatusRequestTimeout, "upload_timeout")
 		return
 	case err != nil:
 		log.Printf("réception de la sauvegarde interrompue : %v", err)

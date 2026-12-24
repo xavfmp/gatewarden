@@ -66,6 +66,15 @@ func Stage(ctx context.Context, r io.Reader, passphrase, dataDir, user string, n
 	return syncTree(staging)
 }
 
+// unusable range err parmi les sauvegardes illisibles, sauf si la machine est en
+// cause : un disque plein ne rend pas le fichier mauvais.
+func unusable(err error) error {
+	if store.MachineError(err) {
+		return err
+	}
+	return invalid(err)
+}
+
 // prepareDatabase migre et vérifie la base restaurée, et y note la restauration.
 func prepareDatabase(ctx context.Context, path, user string, m Manifest, now time.Time) error {
 	db, err := store.Open(path)
@@ -73,13 +82,17 @@ func prepareDatabase(ctx context.Context, path, user string, m Manifest, now tim
 		return ErrTooNew
 	}
 	if err != nil {
-		return invalid(err)
+		return unusable(err)
 	}
 	defer db.Close() // sans effet après la fermeture vérifiée ci-dessous
 	if err := db.Check(ctx); err != nil {
-		return invalid(err)
+		return unusable(err)
 	}
 	err = db.Tx(ctx, func(tx *sql.Tx) error {
+		// Déjà absentes d'une sauvegarde de Gatewarden ; aucune ne doit revenir.
+		if _, err := tx.Exec("DELETE FROM sessions"); err != nil {
+			return err
+		}
 		return store.AddAudit(tx, now, user, "backup.restore", time.Unix(m.CreatedAt, 0).UTC().Format("2006-01-02 15:04 UTC"), m.Version)
 	})
 	if err != nil {

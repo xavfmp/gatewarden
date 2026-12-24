@@ -302,5 +302,7 @@
   "restore.login": "Se connecter",
   "restore.lost": "Gatewarden n’a pas répondu depuis une minute. Regardez ses journaux : docker compose logs gatewarden",
   "nav.version": "Version {version}, licence AGPL-3.0.",
-  "nav.source": "Code source"
+  "nav.source": "Code source",
+  "error.upload_timeout": "Envoi trop lent : le fichier doit arriver en moins de 5 minutes.",
+  "error.backup_oversize": "La sauvegarde dépasserait la taille qu’une restauration accepte (64 Mio, 512 Mio une fois ouverte)."
 }

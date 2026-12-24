@@ -18,6 +18,9 @@ services:
     environment:
       # Adresse de contact transmise à l'autorité de certification (facultative).
       GATEWARDEN_ACME_EMAIL: ${GATEWARDEN_ACME_EMAIL:-}
+      # Autre serveur ACME, et sa racine s'il est privé (à monter dans le conteneur).
+      GATEWARDEN_ACME_CA: ${GATEWARDEN_ACME_CA:-}
+      GATEWARDEN_ACME_CA_ROOT: ${GATEWARDEN_ACME_CA_ROOT:-}
       # Résolveurs pour vérifier la propagation DNS-01 (facultatif).
       GATEWARDEN_ACME_DNS_RESOLVERS: ${GATEWARDEN_ACME_DNS_RESOLVERS:-}
       # true pour accéder à l'interface à travers un reverse proxy (refusé sinon).

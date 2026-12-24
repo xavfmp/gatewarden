@@ -21,11 +21,16 @@ var (
 	ErrPassphrase = errors.New("phrase secrète incorrecte")
 	ErrInvalid    = errors.New("sauvegarde illisible ou abîmée")
 	ErrTooNew     = errors.New("sauvegarde d'une version plus récente")
+	ErrTooLarge   = errors.New("sauvegarde trop volumineuse")
 )
 
-// maxExtracted borne la taille d'une sauvegarde décompressée ; réglable par les
-// tests.
-var maxExtracted int64 = 512 << 20
+// Tailles maximales d'une sauvegarde, chiffrée et décompressée, valables à
+// l'écriture comme à la lecture ; réglables par les tests. L'interface connaît la
+// première (web/src/lib/backup.ts).
+var (
+	MaxFile      int64 = 64 << 20
+	maxExtracted int64 = 512 << 20
+)
 
 // bounded lit au plus left octets, puis échoue : une petite archive peut se
 // décompresser en un contenu énorme.
@@ -37,7 +42,7 @@ type bounded struct {
 // Read lit sans dépasser la borne.
 func (b *bounded) Read(p []byte) (int, error) {
 	if b.left <= 0 {
-		return 0, errors.New("sauvegarde trop volumineuse")
+		return 0, ErrTooLarge
 	}
 	n, err := b.r.Read(p[:min(int64(len(p)), b.left)])
 	b.left -= int64(n)

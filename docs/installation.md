@@ -193,7 +193,7 @@ printf 'net.core.rmem_max=7500000\nnet.core.wmem_max=7500000\n' | sudo tee /etc/
 | `GATEWARDEN_ACME_DNS_RESOLVERS` | Résolveurs (séparés par des virgules) vérifiant la propagation DNS-01 |
 | `GATEWARDEN_STREAM_PORTS` | Port ou plage pour les streams, avec `docker-compose.streams.yml` |
 | `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.1`) |
-| `GATEWARDEN_ACME_CA_ROOT` | Certificat racine de ce serveur, s'il est privé |
+| `GATEWARDEN_ACME_CA_ROOT` | Certificat racine de ce serveur, s'il est privé : chemin dans le conteneur, où il faut monter le fichier |
 
 ## Exposer l'interface au réseau local
 
@@ -231,21 +231,40 @@ version plus ancienne est migrée ; celle d'une version plus récente est refus�
 - **Machine neuve :** démarrez Gatewarden, puis « Restaurer une sauvegarde » sur
   l'écran d'initialisation, avec le jeton des journaux.
 - **Revenir en arrière :** l'état d'avant la dernière restauration reste dans
-  `/data/before-restore`, en clair comme le reste de `/data`. Supprimez-le quand
-  vous n'en avez plus besoin.
+  `/data/before-restore`, en clair comme le reste de `/data` (voir plus bas).
+  Supprimez-le quand vous n'en avez plus besoin.
 - **Mémoire :** une sauvegarde ou une restauration demande 256 Mio pendant une
   seconde environ.
+- **Taille :** 64 Mio au plus pour le fichier, 512 Mio une fois ouvert. Au-delà,
+  la sauvegarde est refusée dès sa création.
 
-Pour une sauvegarde automatique, mettez la phrase secrète dans un fichier lisible
-par vous seul, et lancez ceci depuis `cron`, dans le dossier de
-`docker-compose.yml` :
+Pour une sauvegarde automatique, mettez la phrase secrète dans un fichier
+`phrase.txt` lisible par vous seul, dans le dossier de `docker-compose.yml`, et
+ajoutez cette ligne avec `crontab -e` (tous les jours à 3 h 15 ; adaptez le chemin,
+et gardez le `\%`, que `cron` exige) :
 
-```sh
-umask 077; docker compose exec -T gatewarden gatewarden backup < phrase.txt > "gatewarden-$(date +%F).age"
+```
+15 3 * * * cd /chemin/gatewarden && umask 077 && docker compose exec -T gatewarden gatewarden backup < phrase.txt > partiel.age && mv partiel.age "gatewarden-$(date +\%F).age"
 ```
 
-Vérifiez son code de retour : en cas d'échec, le fichier est vide. Copiez les
-sauvegardes sur une autre machine.
+Un échec ne remplace donc jamais une bonne sauvegarde, et `cron` vous envoie le
+message d'erreur. Copiez les sauvegardes sur une autre machine.
+
+Pour annuler la dernière restauration, remettez l'état précédent en place ; celui
+de la restauration est gardé dans `/data/replaced` (supprimez ce dossier s'il existe
+déjà) :
+
+```sh
+docker compose stop
+```
+
+```sh
+docker compose run --rm --no-deps --entrypoint sh gatewarden -ec 'cd /data; mkdir replaced; mv gatewarden.db* caddy replaced/; mv before-restore/* .; rmdir before-restore'
+```
+
+```sh
+docker compose start
+```
 
 Le format est celui de [age](https://age-encryption.org) : `age -d fichier.age |
 tar -xz` ouvre une sauvegarde sans Gatewarden.

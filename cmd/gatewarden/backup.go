@@ -68,7 +68,8 @@ func runBackup(args []string, in io.Reader, out, notes io.Writer, getenv func(st
 		return store.AddAudit(tx, now, "console", "backup.create", "gatewarden backup", "")
 	})
 	if err != nil {
-		return err
+		// Le fichier est complet : ne pas le faire passer pour un échec.
+		fmt.Fprintf(notes, "sauvegarde non notée au journal : %v\n", err)
 	}
 	fmt.Fprintf(notes, "sauvegarde écrite : %d octets\n", size)
 	return nil

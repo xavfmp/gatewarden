@@ -5,8 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // CopyTo écrit dans path, qui ne doit pas exister, une copie cohérente de la base
@@ -25,8 +29,9 @@ func (s *Store) CopyTo(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	// VACUUM réécrit le fichier : les lignes effacées n'y laissent pas de trace.
-	_, err = db.ExecContext(ctx, "DELETE FROM sessions; VACUUM")
+	// secure_delete remplace les lignes effacées par des zéros. Un VACUUM ferait
+	// de même, mais en passant par une copie en clair dans /var/tmp.
+	_, err = db.ExecContext(ctx, "PRAGMA secure_delete=ON; DELETE FROM sessions")
 	return errors.Join(err, db.Close())
 }
 
@@ -44,4 +49,23 @@ func (s *Store) Check(ctx context.Context) error {
 		return cmpErr(err, errors.New("base sans compte"))
 	}
 	return nil
+}
+
+// MachineError dit si err vient de la machine (disque plein, droits, annulation)
+// plutôt que du contenu de la base.
+func MachineError(err error) bool {
+	var file *fs.PathError
+	if errors.As(err, &file) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var e *sqlite.Error
+	if !errors.As(err, &e) {
+		return false
+	}
+	switch e.Code() & 0xff { // le reste précise la cause
+	case sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_READONLY,
+		sqlite3.SQLITE_PERM, sqlite3.SQLITE_NOMEM, sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED:
+		return true
+	}
+	return false
 }

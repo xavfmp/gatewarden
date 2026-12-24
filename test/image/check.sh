@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 image=$1
 version=$2
 name=gatewarden-check-$$
-trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+trap 'docker rm -fv "$name" >/dev/null 2>&1 || true' EXIT
 fail() { echo "$image : $1" >&2; exit 1; }
 
 got=$(docker run --rm "$image" version)

@@ -53,3 +53,23 @@ func TestCheckNeedsAccount(t *testing.T) {
 		t.Fatal("acceptée")
 	}
 }
+
+// TestMachineError : un disque plein n'est pas une base abîmée.
+func TestMachineError(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "gw.db"))
+	_, full := s.db.Exec("PRAGMA max_page_count=1; CREATE TABLE x AS SELECT zeroblob(1000000)")
+	path := filepath.Join(t.TempDir(), "texte.db")
+	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), 5000), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, notDB := Open(path)
+	_, missing := Open(filepath.Join(t.TempDir(), "absent", "gw.db"))
+	for name, try := range map[string]struct {
+		err  error
+		want bool
+	}{"disque plein": {full, true}, "pas une base": {notDB, false}, "dossier absent": {missing, true}} {
+		if try.err == nil || MachineError(try.err) != try.want {
+			t.Errorf("%s : %v", name, try.err)
+		}
+	}
+}

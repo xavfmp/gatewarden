@@ -82,10 +82,10 @@ func (rt *router) setupNeeded(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"needed": !has})
 }
 
-// setupAllowed dit si une installation neuve peut être initialisée : aucun
-// compte, une adresse locale et le jeton des journaux. X-Forwarded-For est
-// ignoré, il est falsifiable. En cas de refus, la réponse est écrite.
-func (rt *router) setupAllowed(w http.ResponseWriter, r *http.Request, token string) bool {
+// setupOpen dit si cette installation est encore à initialiser et si la demande
+// vient du réseau local. X-Forwarded-For est ignoré, il est falsifiable. En cas de
+// refus, la réponse est écrite.
+func (rt *router) setupOpen(w http.ResponseWriter, r *http.Request) bool {
 	if has, err := rt.service.store.HasUsers(r.Context()); err != nil {
 		internalError(w, err)
 		return false
@@ -97,6 +97,12 @@ func (rt *router) setupAllowed(w http.ResponseWriter, r *http.Request, token str
 		fail(w, http.StatusForbidden, "not_local")
 		return false
 	}
+	return true
+}
+
+// setupToken dit si token est le jeton des journaux. En cas de refus, la réponse
+// est écrite.
+func (rt *router) setupToken(w http.ResponseWriter, token string) bool {
 	if rt.config.SetupToken == "" || subtle.ConstantTimeCompare([]byte(token), []byte(rt.config.SetupToken)) != 1 {
 		fail(w, http.StatusForbidden, "bad_token")
 		return false
@@ -104,13 +110,13 @@ func (rt *router) setupAllowed(w http.ResponseWriter, r *http.Request, token str
 	return true
 }
 
-// setup crée le premier compte, si setupAllowed le permet.
+// setup crée le premier compte, si setupOpen et setupToken le permettent.
 func (rt *router) setup(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Token, Email, Password string }
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if !rt.setupAllowed(w, r, in.Token) {
+	if !rt.setupOpen(w, r) || !rt.setupToken(w, in.Token) {
 		return
 	}
 	email, ok := parseEmail(in.Email)

@@ -1,10 +1,13 @@
 package api
 
 import (
+	"bufio"
 	"bytes"
+	"fmt"
 	"io"
 	"log"
 	"mime/multipart"
+	"net"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -125,8 +128,8 @@ func TestRestoreAPI(t *testing.T) {
 	c.expect(t, "POST", "/api/hosts", hostBody("a.fr", 0), 201, "")
 	file := c.post("/api/backup", "application/json", strings.NewReader(backupBody)).Body.Bytes()
 	const password = "un mot de passe long"
-	defer func(n int64) { maxBackup = n }(maxBackup)
-	maxBackup = int64(len(file)) + 1000
+	defer func(n int64) { backup.MaxFile = n }(backup.MaxFile)
+	backup.MaxFile = int64(len(file)) + 1000
 	for name, try := range map[string]struct {
 		file   []byte
 		fields []string
@@ -199,5 +202,63 @@ func TestSetupRestore(t *testing.T) {
 	try("jeton", 409, "setup_done")
 	if *restarts != 0 {
 		t.Fatal("redémarré")
+	}
+}
+
+// slowUpload commence un envoi vers path et le laisse en suspens. Il annonce plus
+// de 256 Kio : en dessous, net/http lit la fin du corps avant de répondre.
+func slowUpload(t *testing.T, address, path, headers, body string) net.Conn {
+	t.Helper()
+	conn, err := net.Dial("tcp", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	fmt.Fprintf(conn, "POST %s HTTP/1.1\r\nHost: x\r\n%sContent-Type: multipart/form-data; boundary=b\r\nContent-Length: 1000000\r\n\r\n%s", path, headers, body)
+	return conn
+}
+
+// TestVisitorCannotBlockBackups : un envoi en suspens, sans droit, n'occupe pas
+// la place d'une sauvegarde.
+func TestVisitorCannotBlockBackups(t *testing.T) {
+	c, _, _ := backupServer(t, true)
+	srv := httptest.NewServer(c.h)
+	defer srv.CloseClientConnections()
+	slowUpload(t, srv.Listener.Addr().String(), "/api/setup/restore", "", "--b\r\n")
+	session := fmt.Sprintf("Cookie: %s=%s\r\nX-CSRF-Token: %s\r\n", c.cookie.Name, c.cookie.Value, c.csrf)
+	slowUpload(t, srv.Listener.Addr().String(), "/api/restore", session, "--b\r\n")
+	time.Sleep(300 * time.Millisecond)
+	if rec := c.post("/api/backup", "application/json", strings.NewReader(backupBody)); rec.Code != 200 {
+		t.Fatal(rec.Code, rec.Body)
+	}
+}
+
+// TestSetupRestoreRefusedBeforeBody : une installation déjà faite répond sans
+// attendre le corps.
+func TestSetupRestoreRefusedBeforeBody(t *testing.T) {
+	c, _, _ := backupServer(t, true)
+	srv := httptest.NewServer(c.h)
+	defer srv.CloseClientConnections()
+	conn := slowUpload(t, srv.Listener.Addr().String(), "/api/setup/restore", "", "--b\r\n")
+	conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil || !strings.Contains(line, "409") {
+		t.Fatal(line, err)
+	}
+}
+
+// TestSlowUpload : un envoi trop lent a son propre message.
+func TestSlowUpload(t *testing.T) {
+	defer func(d time.Duration) { uploadTime = d }(uploadTime)
+	uploadTime = 200 * time.Millisecond
+	c, _, _ := backupServer(t, false)
+	srv := httptest.NewServer(c.h)
+	defer srv.CloseClientConnections()
+	conn := slowUpload(t, srv.Listener.Addr().String(), "/api/setup/restore", "",
+		"--b\r\nContent-Disposition: form-data; name=\"token\"\r\n\r\njeton\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"x\"\r\n\r\nabc")
+	conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	answer, _ := io.ReadAll(conn)
+	if !strings.Contains(string(answer), `"upload_timeout"`) {
+		t.Fatal(string(answer))
 	}
 }

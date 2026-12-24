@@ -318,6 +318,10 @@ func TestApplyResumes(t *testing.T) {
 		if tree(t, filepath.Join(old, "caddy")) != before || read(old, "gatewarden.db-wal") != "journal périmé" || read(old, "reste") != "" {
 			t.Fatalf("coupure %d : ancien état incomplet", stop)
 		}
+		os.Remove(filepath.Join(old, "gatewarden.db-wal")) // factice : SQLite le refuserait
+		if got := domains(t, old); got != "ancien.fr" {
+			t.Fatalf("coupure %d : ancienne base perdue : %q", stop, got)
+		}
 		if _, err := os.Stat(filepath.Join(dir, "restore")); err == nil {
 			t.Fatalf("coupure %d : préparation oubliée", stop)
 		}
@@ -392,7 +396,8 @@ func TestStageMigratesAndAudits(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := raw.Exec("PRAGMA user_version = 2; INSERT INTO users(email,password_hash) VALUES('a@b.fr','x')"); err != nil {
+	if _, err := raw.Exec(`PRAGMA user_version = 2; INSERT INTO users(email,password_hash) VALUES('a@b.fr','x');
+		INSERT INTO sessions(token_hash,user_id,csrf,expires_at) VALUES('jeton',1,'c',9999999999)`); err != nil {
 		t.Fatal(err)
 	}
 	raw.Close()
@@ -409,7 +414,23 @@ func TestStageMigratesAndAudits(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Action != "backup.restore" || entries[0].User != "c@d.fr" {
 		t.Fatal(entries, err)
 	}
+	if _, err := s.Session(t.Context(), "jeton", moment); err != store.ErrNotFound {
+		t.Fatal("session restaurée", err)
+	}
 	if hosts, err := s.ListHosts(t.Context()); err != nil || len(hosts) != 0 {
 		t.Fatal(hosts, err)
+	}
+}
+
+// TestWriteRefusesOversize : une sauvegarde qu'on ne pourrait pas restaurer n'est
+// pas annoncée comme bonne.
+func TestWriteRefusesOversize(t *testing.T) {
+	dir, s := instance(t, "a.fr")
+	defer func(file, extracted int64) { MaxFile, maxExtracted = file, extracted }(MaxFile, maxExtracted)
+	for _, limits := range [][2]int64{{500, 1 << 30}, {1 << 30, 5000}} {
+		MaxFile, maxExtracted = limits[0], limits[1]
+		if err := Write(t.Context(), io.Discard, s, dir, "0.1.0", phrase, moment); !errors.Is(err, ErrTooLarge) {
+			t.Errorf("%v : %v", limits, err)
+		}
 	}
 }

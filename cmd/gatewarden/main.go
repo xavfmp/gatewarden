@@ -112,7 +112,10 @@ func run(ctx context.Context) (restart bool, err error) {
 	caddy.Stderr = service.Secrets.Writer(io.MultiWriter(os.Stderr, failures))
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if err := caddy.Start(startup, empty); err != nil {
+	if err := caddy.Start(startup, empty); ctx.Err() != nil {
+		caddy.Stop(context.Background())
+		return false, nil // arrêt demandé pendant le démarrage
+	} else if err != nil {
 		return false, err
 	}
 	defer func() {
