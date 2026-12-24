@@ -114,7 +114,7 @@ Présenté clairement dans l'interface :
 4. **Logs et statistiques :** ingestion, recherche, tableau de bord.
 5. **Tunnels WireGuard.**
 
-(L'ordre phases 3 et 4 est interchangeable ; la phase 5 n'est pas détaillée ici : elle aura son propre design le moment venu.)
+(L'ordre phases 3 et 4 est interchangeable ; la phase 5 est détaillée dans son plan, `docs/superpowers/plans/2026-12-24-gatewarden-phase5.md`, qui lui tient lieu de design.)
 
 ## Ce qui est laissé au builder
 
