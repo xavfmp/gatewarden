@@ -483,6 +483,7 @@ func TestWAFWithoutDisk(t *testing.T) {
 	if code, _ := s.ask("a.fr", "POST", "/", "multipart/form-data; boundary=x", upload); code != 500 {
 		t.Errorf("fichier : %d", code)
 	}
+	s.stop() // le journal n'est complet qu'une fois Caddy arrêté
 	if !strings.Contains(logs.String(), "failed to append request body") {
 		t.Error("échec absent du journal")
 	}

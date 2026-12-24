@@ -375,11 +375,12 @@ func TestPortalDown(t *testing.T) {
 	if b.hits.Load() != before {
 		t.Fatal("la cible a été appelée")
 	}
-	if !strings.Contains(b.logs.String(), "portal.sock") {
-		t.Error("rien dans le journal")
-	}
 	if resp, _ := v.do(v.request("GET", "nu.fr", "/", nil)); resp.StatusCode != 200 {
 		t.Error("site public :", resp.StatusCode)
+	}
+	b.site.stop() // le journal n'est complet qu'une fois Caddy arrêté
+	if !strings.Contains(b.logs.String(), "portal.sock") {
+		t.Error("rien dans le journal")
 	}
 }
 
