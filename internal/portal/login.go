@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -37,7 +38,9 @@ func (p *Portal) login(w http.ResponseWriter, r *http.Request) {
 	// Compté avant la vérification : des essais simultanés ne contournent rien. La
 	// limite par compte ne vaut que pour le mot de passe : quand un attaquant
 	// l'épuise, le membre entre encore avec sa passkey.
-	if !p.byAddress.Allow(address) || !p.byAccount.Allow(name) {
+	// Une adresse privée peut être celle de la passerelle Docker, commune à tous les
+	// visiteurs : la limiter laisserait un inconnu les bloquer tous.
+	if !auth.IsLocal(net.JoinHostPort(r.Header.Get("X-Forwarded-For"), "0")) && !p.byAddress.Allow(address) || !p.byAccount.Allow(name) {
 		fail(w, http.StatusTooManyRequests, "throttled")
 		return
 	}

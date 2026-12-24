@@ -446,7 +446,7 @@ func proxy(h host.Host, o Options) object {
 	if hidden != nil {
 		request["replace"] = object{"Cookie": append(hidden, object{"search_regexp": leftoverRE, "replace": ""})}
 	}
-	return object{
+	out := object{
 		"handler":   "reverse_proxy",
 		"headers":   object{"request": request},
 		"upstreams": []any{object{"dial": net.JoinHostPort(h.TargetHost, strconv.Itoa(h.TargetPort))}},
@@ -454,4 +454,9 @@ func proxy(h host.Host, o Options) object {
 		// Les WebSocket survivent 24 h à un changement de configuration.
 		"stream_close_delay": "24h",
 	}
+	if h.Protected() {
+		// L'accès n'est vérifié qu'à l'ouverture d'un WebSocket : il lui faut une fin.
+		out["stream_timeout"] = "24h"
+	}
+	return out
 }

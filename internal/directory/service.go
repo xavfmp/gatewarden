@@ -75,7 +75,10 @@ func (s *Service) ask(ctx context.Context, question func(client) (store.Member, 
 		return store.Member{}, &Failure{"directory_unreachable", ctx.Err()}
 	}
 	m, err := question(client{d})
-	s.note(err)
+	// Un visiteur qui s'en va interrompt l'échange : ce n'est pas une panne.
+	if !errors.Is(ctx.Err(), context.Canceled) {
+		s.note(err)
+	}
 	return m, err
 }
 

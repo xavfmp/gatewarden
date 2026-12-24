@@ -150,7 +150,8 @@ d'administration, et les administrateurs ne sont pas des membres.
    Vous ne connaissez jamais son mot de passe.
 3. **Réservez le site.** Dans sa fiche, onglet « Accès » : tous les membres, ou certains
    groupes et membres. « Exiger une passkey » refuse les connexions par mot de passe
-   seul.
+   seul. Un membre sans passkey peut en créer une avec son mot de passe : pour un site
+   sensible, vérifiez que chacun a déjà la sienne.
 
 À savoir :
 
@@ -160,13 +161,16 @@ d'administration, et les administrateurs ne sont pas des membres.
   retirez d'abord sa passkey dans la fiche du membre : ses sessions se ferment.
 - **Retirer un accès** (membre supprimé, désactivé ou sorti d'un groupe) prend effet à la
   requête suivante, sur tous les sites. Exception : une connexion WebSocket déjà ouverte
-  peut durer jusqu'à 24 heures ; `docker compose restart` les coupe toutes.
+  dure 24 heures au plus ; `docker compose restart` les coupe toutes.
 - **Changer le nom de la page de connexion** rend inutilisables toutes les passkeys :
   elles sont liées à ce nom. Gatewarden le rappelle avant d'enregistrer.
 - **Passkeys et certificat :** les navigateurs refusent les passkeys sur une page dont le
   certificat n'est pas reconnu. Avec l'autorité interne, installez-la sur chaque appareil.
 - **Durée des sessions :** 24 heures sans visite, 7 jours au plus, 30 jours avec « Rester
   connecté ». Cela se règle dans « Membres ».
+- **Essais de mots de passe :** 5 par adresse en 15 minutes et 20 par nom et par heure.
+  Selon le réseau Docker, tous les visiteurs peuvent porter l'adresse de la passerelle :
+  la limite par adresse ne s'applique donc pas aux adresses privées.
 - **Limites :** les sites doivent être servis sur le port 443. Un site réservé affiché
   dans un cadre (`iframe`) d'un autre domaine ne peut pas ouvrir la connexion.
   « Se connecter avec Gatewarden » (OIDC) n'existe pas encore.
@@ -200,8 +204,10 @@ base, puis essayez avec un nom avant d'enregistrer.
   passkey.
 - Un groupe de l'annuaire compte comme un groupe de même nom créé ici. Vous pouvez
   réserver un site à un groupe avant que quiconque ne se soit connecté : « Autres groupes ».
-- Les groupes sont relus toutes les 5 minutes environ. Une personne retirée de l'annuaire
-  perd l'accès dans ce délai.
+- Les groupes sont relus pendant les visites. Une personne retirée de l'annuaire ou d'un
+  groupe perd l'accès en 10 minutes au plus, si l'annuaire répond.
+- **Pour retirer l'accès à une personne de l'annuaire, désactivez-la** dans « Membres ».
+  Supprimée, elle revient à sa prochaine connexion.
 - Annuaire en panne : les sessions ouvertes continuent, mais aucun membre LDAP ne peut se
   connecter. Les membres créés ici ne sont pas gênés.
 - À nom égal, le membre créé ici l'emporte.
@@ -381,6 +387,8 @@ Restaurer remplace **tout**, comptes compris, et redémarre Gatewarden : les sit
 sont coupés quelques secondes et tout le monde doit se reconnecter. Le fichier est
 vérifié en entier avant ; s'il est refusé, rien ne change. Une sauvegarde d'une
 version plus ancienne est migrée ; celle d'une version plus récente est refusée.
+Les règles d'accès reviennent aussi à leur état d'alors : un site réservé après la
+sauvegarde redevient **public**, et un membre supprimé depuis réapparaît.
 
 - **Machine neuve :** démarrez Gatewarden, puis « Restaurer une sauvegarde » sur
   l'écran d'initialisation, avec le jeton des journaux.

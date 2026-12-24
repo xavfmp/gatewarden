@@ -68,6 +68,13 @@ describe("Members", () => {
     await waitFor(() => expect(calls(spy, "DELETE")[0][0]).toBe("/api/members/1?version=3"));
   });
 
+  it("prévient qu'un membre de l'annuaire supprimé peut revenir", async () => {
+    server({ "GET /api/members": [{ ...alice, source: "ldap" }] });
+    render(Members);
+    await fireEvent.click(await screen.findByRole("button", { name: "Supprimer" }));
+    expect(screen.getByText(/reviendra à sa prochaine connexion/)).toBeTruthy();
+  });
+
   it("annonce les passkeys perdues avant de changer le nom de la page de connexion", async () => {
     const spy = server();
     render(Members);

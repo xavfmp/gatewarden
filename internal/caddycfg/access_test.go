@@ -71,6 +71,13 @@ func TestAccessOrder(t *testing.T) {
 	lacks(t, built(t, o, []host.Host{h(1, "a.fr", membersOnly)}, append(plain, "routes")...), "app:8080")
 }
 
+// TestAccessStreamTimeout : une connexion WebSocket d'un site réservé a une fin,
+// même si rien d'autre ne change, pour qu'un accès retiré le soit vraiment.
+func TestAccessStreamTimeout(t *testing.T) {
+	has(t, built(t, withPortal(), []host.Host{h(1, "a.fr", membersOnly)}, https...), `"stream_timeout":"24h"`)
+	lacks(t, built(t, withPortal(), []host.Host{h(1, "a.fr")}, https...), "stream_timeout")
+}
+
 // TestAccessNeedsPortal : sans socket, un site réservé n'est pas servi en clair.
 func TestAccessNeedsPortal(t *testing.T) {
 	for _, change := range []func(*host.Host){membersOnly, asPortal} {

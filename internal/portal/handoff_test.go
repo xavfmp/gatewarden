@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"gatewarden/internal/auth"
 	"gatewarden/internal/host"
 )
 
@@ -73,6 +74,21 @@ func TestHandoffAbuse(t *testing.T) {
 	b.status(alice.send(RolePortal, "POST", portalName, "/api/logout", "", "Origin", "https://"+portalName), 200)
 	b.status(alice.send(RoleSite, "GET", "a.fr", orphan, ""), 400)
 	b.status(alice.page("a.fr", "/"), 302)
+}
+
+// TestHandoffNoState : l'empreinte d'un cookie absent est connue de tous ; elle ne
+// connecte pas une victime sans cookie au compte de l'attaquant.
+func TestHandoffNoState(t *testing.T) {
+	b := newBench(t)
+	b.host("a.fr", nil)
+	attacker, victim := b.browser(), b.browser()
+	b.status(attacker.login("alice", password), 200)
+	empty := auth.HashToken("")
+	b.status(attacker.send(RolePortal, "GET", portalName, "/go?"+url.Values{"to": {"https://a.fr/"}, "state": {empty}}.Encode(), ""), 400)
+
+	code, _ := b.p.codes.add(grant{sessionID: 1, hostID: 1, name: "a.fr", uri: "/", state: empty})
+	b.status(victim.send(RoleSite, "GET", "a.fr", "/.gatewarden/auth?code="+code, ""), 400)
+	b.status(victim.page("a.fr", "/"), 302)
 }
 
 // TestHandoffOnce : deux échanges simultanés du même code, un seul réussit.

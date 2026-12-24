@@ -105,6 +105,27 @@ func TestLoginLimits(t *testing.T) {
 	b.status(w.login("alice", password), 200)
 }
 
+// TestLoginSharedAddress : selon le réseau Docker, tous les visiteurs portent
+// l'adresse de la passerelle ; un inconnu ne doit pas les bloquer tous. La limite par
+// compte reste.
+func TestLoginSharedAddress(t *testing.T) {
+	b := newBench(t)
+	for _, ip := range []string{"172.18.0.1", "fd00::1", "127.0.0.1"} {
+		w := b.browser()
+		w.ip = ip
+		for range 6 {
+			b.status(w.login("inconnu-"+strings.ReplaceAll(ip, ":", "-"), "faux"), 401)
+		}
+		b.status(w.login("alice", password), 200)
+	}
+	w := b.browser()
+	w.ip = "172.18.0.1"
+	for range 20 {
+		w.login("alice", "faux")
+	}
+	b.status(w.login("alice", password), 429)
+}
+
 // TestLoginIPv6 : un réseau /64 compte pour une seule adresse.
 func TestLoginIPv6(t *testing.T) {
 	b := newBench(t)

@@ -82,6 +82,10 @@ func (c *codes) take(code string) (grant, bool) {
 // stateRE est la forme d'une empreinte de cookie d'état.
 var stateRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
+// noState est l'empreinte d'un cookie absent : tout le monde la connaît, elle ne lie
+// donc un code à aucun navigateur.
+var noState = auth.HashToken("")
+
 // target lit l'adresse de retour to et renvoie le site réservé qu'elle désigne. Un
 // lien vers le portail ne doit jamais servir à envoyer quelqu'un ailleurs.
 func (p *Portal) target(r *http.Request, to string) (h host.Host, name, uri string, ok bool, err error) {
@@ -123,7 +127,7 @@ func (p *Portal) goTo(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	if !ok || (state != "" && !stateRE.MatchString(state)) {
+	if !ok || state == noState || (state != "" && !stateRE.MatchString(state)) {
 		message(w, r, http.StatusBadRequest, "badLink", pageData{})
 		return
 	}
@@ -179,7 +183,7 @@ func (p *Portal) site(w http.ResponseWriter, r *http.Request) {
 func (p *Portal) exchange(w http.ResponseWriter, r *http.Request) {
 	g, ok := p.codes.take(r.URL.Query().Get("code"))
 	state := auth.HashToken(cookie(r, StateCookie))
-	if !ok || g.hostID != hostID(r) || g.name != siteName(r) || subtle.ConstantTimeCompare([]byte(state), []byte(g.state)) != 1 {
+	if !ok || state == noState || g.hostID != hostID(r) || g.name != siteName(r) || subtle.ConstantTimeCompare([]byte(state), []byte(g.state)) != 1 {
 		message(w, r, http.StatusBadRequest, "badCode", pageData{})
 		return
 	}

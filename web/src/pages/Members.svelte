@@ -220,5 +220,5 @@
 {/if}
 
 {#if deleting}
-  <ConfirmDialog message={t("members.deleteConfirm", { name: deleting.name })} onconfirm={remove} oncancel={() => (deleting = null)} />
+  <ConfirmDialog message={t(deleting.source === "ldap" ? "members.deleteLdapConfirm" : "members.deleteConfirm", { name: deleting.name })} onconfirm={remove} oncancel={() => (deleting = null)} />
 {/if}
