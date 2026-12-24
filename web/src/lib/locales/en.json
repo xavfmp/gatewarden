@@ -659,5 +659,8 @@
   "stats.paths": "Paths",
   "stats.notFound": "Paths not found (404)",
   "stats.agents": "Browsers and bots",
-  "requests.textHint": "path, browser, referrer"
+  "requests.textHint": "path, browser, referrer",
+  "requests.everything": "Everything, unknown names included",
+  "requests.masked": "Addresses are recorded without their end: other visitors from the same network may show up.",
+  "requests.why.interrupted": "The response was cut off before the end, by the visitor or by the target."
 }

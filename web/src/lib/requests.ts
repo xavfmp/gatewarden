@@ -6,6 +6,9 @@ export const filterNames = ["site", "status", "text", "refused", "ip", "member",
 export type FilterName = (typeof filterNames)[number];
 export type Filters = Partial<Record<FilterName, string>>;
 
+/** Valeur du filtre « site » pour tous les sites, sans les noms inconnus. */
+export const allSites = "*";
+
 /** Lit les filtres d'une adresse « #/requests?site=a.fr ». Un site vide désigne les noms inconnus. */
 export function readFilters(hash: string): Filters {
   const query = new URLSearchParams(hash.split("?").slice(1).join("?"));

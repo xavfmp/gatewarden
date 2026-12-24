@@ -3,6 +3,7 @@ package logs
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"io"
 	"log"
 	"slices"
@@ -227,7 +228,8 @@ func (l *Service) run() {
 		l.trim()
 		if now := l.options.Now(); now.Sub(cleaned).Abs() > time.Hour {
 			cleaned = now
-			l.failed(l.store.trimStats(context.Background(), now))
+			db := l.store.conn()
+			l.failed(db, l.store.trimStats(context.Background(), now))
 		}
 	}
 }
@@ -271,8 +273,9 @@ func (l *Service) flush(ctx context.Context) error {
 		if b.empty() {
 			return nil
 		}
+		db := l.store.conn()
 		if err := l.store.save(ctx, b); err != nil {
-			l.failed(err)
+			l.failed(db, err)
 			return err
 		}
 		l.mu.Lock()
@@ -282,14 +285,14 @@ func (l *Service) flush(ctx context.Context) error {
 }
 
 // failed traite un échec de la base : il est journalisé une fois, et une base abîmée
-// est remplacée.
-func (l *Service) failed(err error) {
+// est remplacée. db est celle qui a échoué.
+func (l *Service) failed(db *sql.DB, err error) {
 	if err == nil {
 		return
 	}
 	if store.DamagedError(err) {
 		log.Printf("journal des requêtes abîmé, mis de côté dans %s : %v", l.store.path+damagedSuffix, err)
-		if err = l.store.replace(); err == nil {
+		if err = l.store.replace(db); err == nil {
 			return
 		}
 	}
@@ -314,8 +317,9 @@ func (l *Service) trim() {
 	// Quelques lots par passage : les écritures n'attendent pas la fin d'un grand
 	// ménage.
 	for range 10 {
+		db := l.store.conn()
 		more, err := l.store.trim(context.Background(), cutoff, int64(s.SizeMiB)<<20)
-		if l.failed(err); err != nil || !more {
+		if l.failed(db, err); err != nil || !more {
 			return
 		}
 	}

@@ -82,7 +82,7 @@ func (c *counts) add(r Request, lost bool) {
 	}
 	c.Received += r.Received
 	c.Sent += r.Sent
-	if class != 1 { // un WebSocket dure des heures sans être lent
+	if class != 1 && r.Duration >= 0 { // un WebSocket dure des heures sans être lent
 		slot := 0
 		for slot < len(durationLimits) && r.Duration > durationLimits[slot] {
 			slot++

@@ -3,7 +3,7 @@
   import { ApiError, api, type Certificate, type Host, type HostKind, type LogSettings, type SecurityStatus, type Stats } from "../lib/api";
   import { integer, timeZone } from "../lib/format";
   import { locale, translator } from "../lib/i18n";
-  import { logWarnings, requestsLink } from "../lib/requests";
+  import { allSites, logWarnings, requestsLink } from "../lib/requests";
   import { warnings } from "../lib/security";
 
   let t = $derived(translator($locale));
@@ -59,7 +59,7 @@
   <dl class="facts">
     {#if traffic}
       <div><dt>{t("dashboard.requests")}</dt><dd><a href="#/stats">{integer(traffic.total.requests, $locale)}</a></dd></div>
-      <div><dt>{t("dashboard.serverErrors")}</dt><dd class={{ bad: traffic.total.serverErrors }}><a href={requestsLink({ status: "5xx", from: String(traffic.bars[0].at * 1000) })}>{integer(traffic.total.serverErrors, $locale)}</a></dd></div>
+      <div><dt>{t("dashboard.serverErrors")}</dt><dd class={{ bad: traffic.total.serverErrors }}><a href={requestsLink({ site: allSites, status: "5xx", from: String(traffic.bars[0].at * 1000) })}>{integer(traffic.total.serverErrors, $locale)}</a></dd></div>
     {/if}
     {#each kinds as [kind, href]}
       {#if kind === "proxy" || data.active[kind]}<div><dt>{t(`dashboard.${kind}`)}</dt><dd><a {href}>{data.active[kind]}</a></dd></div>{/if}

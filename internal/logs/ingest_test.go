@@ -3,6 +3,7 @@ package logs
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -305,6 +306,19 @@ func TestDamaged(t *testing.T) {
 		var n int
 		return l.store.conn().QueryRow(countRequests).Scan(&n) == nil && n == 3
 	})
+	// Un second constat sur l'ancienne base ne met pas la neuve de côté.
+	old, _ := os.ReadFile(path + damagedSuffix)
+	stale, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stale.Close()
+	if err := l.store.replace(stale); err != nil {
+		t.Fatal(err)
+	}
+	if kept, _ := os.ReadFile(path + damagedSuffix); !bytes.Equal(kept, old) {
+		t.Error("base abîmée écrasée")
+	}
 }
 
 // TestTooNew : la base d'une version plus récente reste intacte.

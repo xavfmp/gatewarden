@@ -1,6 +1,7 @@
 package caddycfg
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gatewarden/internal/host"
 	"gatewarden/internal/logs"
@@ -39,13 +41,13 @@ func TestAccessLogConfig(t *testing.T) {
 		s := built(t, o, hosts, server...)
 		has(t, s, `"logger_names":{"a.fr":["requests","gatewarden"],"b.fr":["requests"],"d.fr":["gatewarden-only"]}`,
 			`"default_logger_name":"requests"`, `"skip_hosts":["c.fr"]`, `"log_skip":true`,
-			`{"handler":"log_append","key":"gw_site","value":"b.fr"}`)
+			`{"early":true,"handler":"log_append","key":"gw_site","value":"b.fr"}`)
 		if strings.Count(s, `"gw_agent"`) != 1 {
 			t.Error("navigateur noté pour un site en statistiques")
 		}
 		lacks(t, s, `"value":"c.fr"`, `"value":"d.fr"`)
 	}
-	has(t, built(t, o, hosts, https...), `{"handler":"log_append","key":"gw_guards","value":"crowdsec,access,waf"}`)
+	has(t, built(t, o, hosts, https...), `{"early":true,"handler":"log_append","key":"gw_guards","value":"crowdsec,access,waf"}`)
 	s := built(t, o, hosts, "logging", "logs", "requests")
 	for _, field := range []string{"request>headers", "request>tls", "resp_headers"} {
 		has(t, s, `"`+strings.ReplaceAll(field, ">", `\u003e`)+`":{"filter":"delete"}`)
@@ -60,6 +62,67 @@ func TestAccessLogConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	lacks(t, string(data), "gw_site", "requests", "log_append", "log_skip")
+}
+
+// TestAccessLogDisabled : un site désactivé réglé sans détail n'en laisse pas sous
+// « nom inconnu », sauf si un joker actif sert désormais son nom.
+func TestAccessLogDisabled(t *testing.T) {
+	off := func(p *host.Host) { p.Enabled = false }
+	s := built(t, withRequestLog(Options{}), []host.Host{
+		h(1, "off.fr", logging(host.LogOff), off), h(2, "stats.fr", logging(host.LogStats), off), h(3, "full.fr", logging(host.LogFull), off),
+		h(4, "*.wild.fr", logging(host.LogFull)), h(5, "a.wild.fr", logging(host.LogOff), off),
+	}, https...)
+	has(t, s, `"skip_hosts":["off.fr","stats.fr"]`)
+}
+
+// TestAccessLogAborted : une réponse interrompue, par le visiteur ou par la cible,
+// garde son site et son niveau : sinon un site en statistiques serait détaillé.
+func TestAccessLogAborted(t *testing.T) {
+	logs := &lockedBuffer{}
+	s := serveWith(t, withRequestLog(Options{}), logs, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "100000000")
+		w.Write(make([]byte, 64<<10))
+		w.(http.Flusher).Flush()
+		if r.URL.Path == "/panne" {
+			panic(http.ErrAbortHandler)
+		}
+		for r.Context().Err() == nil {
+			if _, err := w.Write(make([]byte, 64<<10)); err != nil {
+				return
+			}
+		}
+	}), h(1, "stats.fr", logging(host.LogStats), protected(host.WAFBlock)))
+	for _, path := range []string{"/panne", "/annule"} {
+		ctx, cancel := context.WithCancel(t.Context())
+		req, _ := http.NewRequestWithContext(ctx, "GET", "http://"+s.addr+path, nil)
+		req.Host = "stats.fr"
+		req.Header.Set("User-Agent", "essai")
+		req.Header.Set("Accept", "*/*")
+		resp, err := http.DefaultTransport.RoundTrip(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if path == "/annule" {
+			io.ReadFull(resp.Body, make([]byte, 1000))
+			cancel()
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		cancel()
+	}
+	for range 100 { // Caddy écrit la ligne une fois la cible quittée
+		if lines, _ := requestLines(t, logs.String()); len(lines) == 2 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	s.stop()
+	lines, _ := requestLines(t, logs.String())
+	for _, path := range []string{"/panne", "/annule"} {
+		if l := lines["stats.fr"+path]; l.Site != "stats.fr" || l.Log != "stats" || l.Guards != "waf" || l.passed() != "waf" {
+			t.Errorf("%s : %+v", path, l)
+		}
+	}
 }
 
 // logLine est une ligne du journal des requêtes.
@@ -240,9 +303,17 @@ func TestAccessLogBanned(t *testing.T) {
 	t.Fatalf("%d %+v", code, lines)
 }
 
-// TestAccessLogMember : le membre n'est noté que si le portail l'a dit.
+// TestAccessLogMember : le membre n'est noté que si le portail l'a dit, et se
+// connecter n'est un refus d'aucune protection.
 func TestAccessLogMember(t *testing.T) {
-	b := newAccessBench(t, func(http.ResponseWriter, *http.Request) {})
+	t.Run("seul", func(t *testing.T) { accessLogMember(t, "access") })
+	t.Run("avec le pare-feu", func(t *testing.T) { accessLogMember(t, "access,waf", protected(host.WAFBlock)) })
+}
+
+// accessLogMember suit un visiteur puis un membre ; all sont les protections
+// franchies par une requête servie.
+func accessLogMember(t *testing.T, all string, change ...func(*host.Host)) {
+	b := newAccessBench(t, func(http.ResponseWriter, *http.Request) {}, change...)
 	anonymous := &visitor{b, map[string]map[string]string{}}
 	anonymous.do(anonymous.request("GET", "a.fr", "/anonyme", nil, "Remote-User", "alice"))
 	anonymous.do(anonymous.request("GET", "a.fr", "/api/libre", nil, "Remote-User", "alice"))
@@ -266,8 +337,8 @@ func TestAccessLogMember(t *testing.T) {
 		status         int
 		passed, member string
 	}{
-		{"/anonyme", 302, "", ""}, {"/api/libre", 200, "access", ""}, {"/public", 200, "", ""},
-		{"/encore", 200, "access", "alice"}, {"/.gatewarden/auth", 303, "access", ""}, {"/panne", 502, "", ""},
+		{"/anonyme", 302, "", ""}, {"/api/libre", 200, all, ""}, {"/public", 200, "", ""},
+		{"/encore", 200, all, "alice"}, {"/.gatewarden/auth", 303, all, ""}, {"/panne", 502, "", ""},
 	} {
 		if l, ok := seen[c.path]; !ok || l.Status != c.status || l.passed() != c.passed || l.Member != c.member {
 			t.Errorf("%s : %v %+v", c.path, ok, l)

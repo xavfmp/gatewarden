@@ -252,13 +252,15 @@ navigateurs.
   tailles, navigateur, page d'origine et membre connecté. Des paramètres, seuls les
   **noms** sont gardés ; ni cookie, ni contenu, ni mot de passe. Un jeton placé dans le
   chemin même (`/lien/abc123`) est en revanche visible.
-- **Combien de temps :** 30 jours et 500 Mio au plus, soit environ trois millions de
-  requêtes. Les plus anciennes partent d'abord. Les statistiques, sans donnée sur les
+- **Combien de temps :** 30 jours et 500 Mio au plus, soit environ un million et
+  demi de requêtes. Les plus anciennes partent d'abord. Les statistiques, sans donnée sur les
   visiteurs, restent 13 mois. Tout se règle dans « Requêtes », « Réglages ».
 - **Disque presque plein :** sous 512 Mio libres, le détail n'est plus enregistré ; les
   statistiques continuent et le tableau de bord prévient.
 - **Sauvegardes :** les requêtes et les statistiques n'y sont **pas**. Une restauration
   laisse en place celles de la machine.
+- **Site désactivé :** rien n'est gardé si son niveau n'est pas « Toutes » ; sinon ses
+  requêtes sont rangées sous « Autres noms ».
 - **Débit :** sur la machine d'essai, le proxy passe de 50 000 à 38 000 requêtes par
   seconde avec le détail, et à 41 000 avec les statistiques seules. S'il en arrive trop à
   la fois, des détails sont sautés, jamais les sites ralentis ; le nombre est affiché.
@@ -535,7 +537,7 @@ sont conservés. La première construction de l'image est plus longue.
 ## Limites connues
 
 - Requêtes : le trafic des streams n'est pas enregistré. Un WebSocket n'apparaît qu'à sa
-  fermeture. Dans un fuseau décalé d'une demi-heure, les jours des statistiques commencent à
+  fermeture. La durée d'une réponse interrompue n'est pas connue. Dans un fuseau décalé d'une demi-heure, les jours des statistiques commencent à
   une demi-heure près.
 - Pare-feu : les réponses des sites ne sont pas analysées, ni les messages
   WebSocket. Les 500 derniers événements sont gardés en mémoire et disparaissent au

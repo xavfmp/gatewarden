@@ -110,10 +110,14 @@ func remove(path string) error {
 	return nil
 }
 
-// replace met de côté la base ouverte, abîmée en cours de route, et en crée une.
-func (s *Store) replace() error {
+// replace met de côté la base broken, abîmée en cours de route, et en crée une. Si
+// elle l'a déjà été, rien ne change : deux lectures peuvent faire le même constat.
+func (s *Store) replace(broken *sql.DB) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db != broken {
+		return nil
+	}
 	s.db.Close()
 	if err := setAside(s.path); err != nil && !os.IsNotExist(err) {
 		return err

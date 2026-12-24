@@ -133,6 +133,26 @@ describe("Requests", () => {
     expect(searches().length).toBe(before + 1);
   });
 
+  it("retire l'ancienne liste quand une recherche échoue", async () => {
+    const { rerender } = open(() => page([request(1)]));
+    await screen.findByText("/page-1");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('{"error":"invalid_ip"}', { status: 422 })));
+    await rerender({ hash: "#/requests?ip=x" });
+    expect((await screen.findByRole("alert")).textContent).toContain("Adresse attendue");
+    expect(screen.queryByText("/page-1")).toBeNull();
+    expect(screen.queryByText(/Aucune requête/)).toBeNull();
+  });
+
+  it("prévient qu'une adresse abrégée désigne tout un réseau", async () => {
+    open(() => page([request(1)]), "#/requests?ip=203.0.113.7", { "GET /api/logs/settings": { ...settings, maskIp: true } });
+    expect(await screen.findByText(/même réseau/)).toBeTruthy();
+  });
+
+  it("n'écrit pas une durée inconnue", async () => {
+    open(() => page([request(1, { duration: -1 })]));
+    expect((await screen.findByRole("listitem")).textContent).not.toContain("ms");
+  });
+
   it("dit que tout n'est pas enregistré", async () => {
     open(() => page([]), "", { "GET /api/logs/settings": { ...settings, unavailable: "logs_too_new" } });
     expect(await screen.findByText(/version plus récente/)).toBeTruthy();

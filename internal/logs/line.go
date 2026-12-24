@@ -30,7 +30,7 @@ type Request struct {
 	Path     string `json:"path"`     // sans les valeurs des paramètres
 	Query    string `json:"query"`    // noms des paramètres : « q=…&page=… »
 	Status   int    `json:"status"`   // 0 : le visiteur est parti avant la réponse
-	Duration int64  `json:"duration"` // en millisecondes
+	Duration int64  `json:"duration"` // en millisecondes ; -1 : inconnue, la réponse a été interrompue
 	Received int64  `json:"received"` // octets reçus, corps seulement
 	Sent     int64  `json:"sent"`     // octets envoyés, corps seulement
 	Proto    string `json:"proto"`
@@ -107,6 +107,9 @@ func parse(line []byte) (r Request, level host.LogLevel, ok bool) {
 		At: int64(l.TS * 1000), Site: l.Site, Status: l.Status, Duration: int64(l.Duration * 1000),
 		Received: l.BytesRead, Sent: l.Size,
 	}
+	if l.Duration == 0 { // Caddy ne la mesure pas quand la réponse est interrompue
+		r.Duration = -1
+	}
 	if l.Guards != "" && r.Status >= 300 {
 		passed := map[string]string{"crowdsec": l.CrowdSec, "access": l.Access, "waf": l.Firewall}
 		for guard := range strings.SplitSeq(l.Guards, ",") {
@@ -160,15 +163,13 @@ var (
 	// Un paramètre commence après « ? », ou après « ; » et « # » que certains sites
 	// acceptent, écrits tels quels ou encodés, même plusieurs fois.
 	queryRE = regexp.MustCompile(`[?;#]|%(?:25)*(?:3[fFbB]|23)`)
-	// partRE sépare deux paramètres.
-	partRE = regexp.MustCompile(`[?&;#/]|%(?:25)*(?:3[fFbB]|2[36fF])`)
 	// equalRE sépare un nom de sa valeur.
 	equalRE = regexp.MustCompile(`=|%(?:25)*3[dD]`)
 	// nameRE accepte un nom de paramètre. Tout autre texte est caché : ce peut être
 	// un jeton placé là sans nom.
 	nameRE = regexp.MustCompile(`^[A-Za-z0-9_.$:\[\]-]+$`)
-	// slashRE sépare deux éléments d'un chemin.
-	slashRE = regexp.MustCompile(`/|%(?:25)*2[fF]`)
+	// onlyEqualRE reconnaît une fin de base64, sans rien d'autre.
+	onlyEqualRE = regexp.MustCompile(`^(?:=|%(?:25)*3[dD])*$`)
 )
 
 // cleanURI sépare le chemin et les noms des paramètres de uri. Aucune valeur n'est
@@ -198,33 +199,25 @@ func cleanURI(uri string) (path, query string) {
 	return clean(cleanPath(path), maxPath), query
 }
 
-// cleanPath cache ce qui suit un signe égal dans chaque élément du chemin.
+// cleanPath cache tout ce qui suit un signe égal : une valeur peut contenir « / ».
 func cleanPath(path string) string {
-	if !equalRE.MatchString(path) {
-		return path
+	if loc := equalRE.FindStringIndex(path); loc != nil {
+		return path[:loc[0]] + "=" + hidden
 	}
-	var out strings.Builder
-	for path != "" {
-		part, slash := path, ""
-		if loc := slashRE.FindStringIndex(path); loc != nil {
-			part, slash = path[:loc[0]], path[loc[0]:loc[1]]
-		}
-		path = path[len(part)+len(slash):]
-		if loc := equalRE.FindStringIndex(part); loc != nil {
-			part = part[:loc[0]] + "=" + hidden
-		}
-		out.WriteString(part + slash)
-	}
-	return out.String()
+	return path
 }
+
+// partSeparators séparent deux paramètres. Leur forme encodée, ou « / », peut être au
+// milieu d'une valeur : ce qui suit n'est pas un nom, et reste caché avec elle.
+const partSeparators = "&;?#"
 
 // cleanQuery ne garde que les noms des paramètres.
 func cleanQuery(query string) string {
 	var out strings.Builder
 	for query != "" {
 		part := query
-		if loc := partRE.FindStringIndex(query); loc != nil {
-			part, query = query[:loc[0]], query[loc[1]:]
+		if i := strings.IndexAny(query, partSeparators); i >= 0 {
+			part, query = query[:i], query[i+1:]
 		} else {
 			query = ""
 		}
@@ -234,7 +227,7 @@ func cleanQuery(query string) string {
 		shown := hidden
 		// Un nom sans valeur (« ?dG9rZW4= ») est peut-être la valeur elle-même.
 		if loc := equalRE.FindStringIndex(part); loc != nil && loc[0] <= maxName && nameRE.MatchString(part[:loc[0]]) &&
-			strings.Trim(part[loc[1]:], "=") != "" {
+			!onlyEqualRE.MatchString(part[loc[1]:]) {
 			shown = part[:loc[0]] + "=" + hidden
 		}
 		if out.Len()+len(shown) > maxQuery {

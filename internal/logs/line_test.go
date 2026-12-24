@@ -38,6 +38,10 @@ func TestLine(t *testing.T) {
 			t.Errorf("acceptée : %s", other)
 		}
 	}
+	// Une réponse interrompue : Caddy écrit une durée nulle, faute de la connaître.
+	if r, _, ok := parse(caddyLine(func(l, _ map[string]any) { l["duration"] = 0 })); !ok || r.Duration != -1 {
+		t.Error(ok, r.Duration)
+	}
 	// Un nom inconnu n'a ni site ni niveau : il est gardé en entier.
 	if r, level, ok := parse(caddyLine(func(l, q map[string]any) { delete(l, "gw_site"); delete(l, "gw_log"); q["host"] = "X.fr:80" })); !ok || level != host.LogFull || r.Site != "" || r.Host != "x.fr" {
 		t.Error(ok, level, r)
@@ -81,11 +85,19 @@ func TestCleanURI(t *testing.T) {
 		"/a%20b/c":                             "/a%20b/c",
 		"/r?q=SECRET&page=SECRET":              "/r?q=…&page=…",
 		"/r?a=1;token=SECRET":                  "/r?a=…&token=…",
-		"/r;jsessionid=SECRET/x":               "/r?jsessionid=…&…",
+		"/r;jsessionid=SECRET/x":               "/r?jsessionid=…",
 		"/r%3Ftoken=SECRET":                    "/r?token=…",
 		"/r%253ftoken%253dSECRET":              "/r?token=…",
 		"/r?a=1?token=SECRET":                  "/r?a=…&token=…",
-		"/r?a=1%26token=SECRET":                "/r?a=…&token=…",
+		"/r?a=1%26token=SECRET":                "/r?a=…",
+		"/r?token=abcdEF%2FSECRET%3D%3D":       "/r?token=…",
+		"/r?token=abcdEF/SECRET==":             "/r?token=…",
+		"/r?token=abcdEF%26SECRET%3Dx":         "/r?token=…",
+		"/r?SECRET%3D%3D":                      "/r?…",
+		"/r?SECRET%253D%253D":                  "/r?…",
+		"/r?q=un/SECRET=x":                     "/r?q=…",
+		"/x&token=abc/SECRET":                  "/x&token=…",
+		"/x&token=abc%2FSECRET%3D%3D":          "/x&token=…",
 		"/r?a=x=SECRET":                        "/r?a=…",
 		"/r?SECRET":                            "/r?…",
 		"/r?SECRET=":                           "/r?…",
@@ -96,8 +108,8 @@ func TestCleanURI(t *testing.T) {
 		"/r?&&":                                "/r",
 		"/r#token=SECRET":                      "/r?token=…",
 		"/x&token=SECRET":                      "/x&token=…",
-		"/reset/token=SECRET/fin":              "/reset/token=…/fin",
-		"/reset/token%3DSECRET/fin":            "/reset/token=…/fin",
+		"/reset/token=SECRET/fin":              "/reset/token=…",
+		"/reset/token%3DSECRET/fin":            "/reset/token=…",
 		"http://bob:SECRET@a.fr/x?y=SECRET":    "/x?y=…",
 		"http://bob:SECRET@a.fr":               "/",
 		"bob:SECRET@a.fr:443":                  "a.fr:443",
@@ -156,10 +168,12 @@ func FuzzLine(f *testing.F) {
 		const secret = "Zq9SECRETq9Z"
 		for _, sep := range []string{"?", ";", "&", "%3f", "%3B", "%253F", "?x=1&", "#"} {
 			for _, eq := range []string{"=", "%3D", "%253d"} {
-				uri := "/" + before + sep + name + eq + secret
-				path, query := cleanURI(uri)
-				if strings.Contains(path+"?"+query, secret) {
-					t.Fatalf("%q : %q %q", uri, path, query)
+				for _, value := range []string{secret, "ab/" + secret + "==", "ab%2F" + secret + "%3D%3D"} {
+					uri := "/" + before + sep + name + eq + value
+					path, query := cleanURI(uri)
+					if strings.Contains(path+"?"+query, secret) {
+						t.Fatalf("%q : %q %q", uri, path, query)
+					}
 				}
 			}
 		}

@@ -13,8 +13,9 @@ export function bytes(n: number, locale: string): string {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: i && n < 10 ? 1 : 0 }).format(n)} ${units[i]}`;
 }
 
-/** Durée en millisecondes. */
+/** Durée en millisecondes ; négative : inconnue. */
 export function duration(ms: number, locale: string): string {
+  if (ms < 0) return "–";
   if (ms < 1000) return `${ms} ms`;
   if (ms < 60_000) return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(ms / 1000)} s`;
   const minutes = Math.floor(ms / 60_000);

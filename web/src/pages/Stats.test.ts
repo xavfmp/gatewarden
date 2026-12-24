@@ -67,8 +67,8 @@ describe("Stats", () => {
 
   it("mène d'un classement aux requêtes, sans interpréter les noms", async () => {
     open("#/stats?period=7d");
-    expect((await screen.findByRole("link", { name: "203.0.113.7" })).getAttribute("href")).toBe(`#/requests?ip=203.0.113.7&from=${start * 1000}`);
-    expect(screen.getByRole("link", { name: "/a&b" }).getAttribute("href")).toBe(`#/requests?text=%2Fa%26b&from=${start * 1000}`);
+    expect((await screen.findByRole("link", { name: "203.0.113.7" })).getAttribute("href")).toBe(`#/requests?site=*&ip=203.0.113.7&from=${start * 1000}`);
+    expect(screen.getByRole("link", { name: "/a&b" }).getAttribute("href")).toBe(`#/requests?site=*&text=%2Fa%26b&from=${start * 1000}`);
     expect(screen.getByRole("link", { name: "a.fr" }).getAttribute("href")).toBe("#/stats?period=7d&site=a.fr");
     expect(screen.getByText("<b>Robot</b>")).toBeTruthy();
     expect(screen.getByText(/3 requêtes sans détail/)).toBeTruthy();
@@ -80,6 +80,16 @@ describe("Stats", () => {
     await waitFor(() => expect(spy.mock.calls.some((c) => /^\/api\/stats\?period=30d&tz=[^&]+&site=$/.test(c[0]))).toBe(true));
     await fireEvent.change(screen.getByLabelText("Période"), { target: { value: "12m" } });
     expect(location.hash).toBe("#/stats?period=12m&site=");
+  });
+
+  it("abandonne les calculs d'une période quittée", async () => {
+    const { spy, rerender } = open("#/stats");
+    await screen.findByRole("figure", { name: "Requêtes" });
+    const first = spy.mock.calls.find((c) => c[0].startsWith("/api/stats/top"))!;
+    expect(first[1].signal.aborted).toBe(false);
+    await rerender({ hash: "#/stats?period=7d" });
+    expect(first[1].signal.aborted).toBe(true);
+    expect(await screen.findByRole("link", { name: "203.0.113.7" })).toBeTruthy();
   });
 
   it("garde les graphiques quand les classements échouent", async () => {

@@ -28,7 +28,7 @@ describe("Dashboard", () => {
   it("compte les requêtes et les erreurs du serveur", async () => {
     open(settings, new Response(JSON.stringify({ bars: [{ at: 100 }], total: { requests: 1234, serverErrors: 5 } })));
     expect((await screen.findByRole("link", { name: /1\s234/ })).getAttribute("href")).toBe("#/stats");
-    expect(screen.getByRole("link", { name: "5" }).getAttribute("href")).toBe("#/requests?status=5xx&from=100000");
+    expect(screen.getByRole("link", { name: "5" }).getAttribute("href")).toBe("#/requests?site=*&status=5xx&from=100000");
   });
   it("prévient que rien n'est enregistré, et montre le reste", async () => {
     open({ ...settings, unavailable: "logs_unavailable" }, new Response('{"error":"logs_unavailable"}', { status: 503 }));

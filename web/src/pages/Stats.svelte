@@ -1,13 +1,13 @@
 <!-- Statistiques : trafic d'un site ou de tous, sur une période. Le site et la période sont dans l'adresse de la page. -->
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import BarChart from "../components/BarChart.svelte";
   import TopList from "../components/TopList.svelte";
   import { ApiError, api, type Host, type Stats, type Top, type Totals } from "../lib/api";
   import { periods, type Period, type Series } from "../lib/chart";
   import { bytes, integer, moment, timeZone } from "../lib/format";
   import { locale, translator } from "../lib/i18n";
-  import { requestsLink, type Filters } from "../lib/requests";
+  import { allSites, requestsLink, type Filters } from "../lib/requests";
 
   let { hash = "" }: { hash?: string } = $props();
   let t = $derived(translator($locale));
@@ -24,6 +24,8 @@
   let error = $state(""), topError = $state("");
   let busy = $state(false);
   let generation = 0; // écarte une réponse dépassée
+  let pending = new AbortController(); // un calcul inutile retiendrait la place d'une recherche
+  onDestroy(() => pending.abort());
 
   $effect(() => {
     const parameters = `period=${period}&tz=${encodeURIComponent(timeZone())}${site === null ? "" : `&site=${encodeURIComponent(site)}`}`;
@@ -35,14 +37,16 @@
   /** Lit les graphiques, et à part les classements, plus longs à calculer. */
   async function load(parameters: string, wanted: Period) {
     const mine = ++generation;
+    pending.abort();
+    const { signal } = (pending = new AbortController());
     busy = true;
     error = topError = "";
     top = null;
-    api<Top>("GET", `/api/stats/top?${parameters}`)
+    api<Top>("GET", `/api/stats/top?${parameters}`, undefined, signal)
       .then((r) => { if (mine === generation) top = r; })
       .catch((e: ApiError) => { if (mine === generation) topError = e.code; });
     try {
-      const read = await api<Stats>("GET", `/api/stats?${parameters}`);
+      const read = await api<Stats>("GET", `/api/stats?${parameters}`, undefined, signal);
       if (mine !== generation) return;
       stats = read;
       shown = wanted;
@@ -65,7 +69,7 @@
 
   /** Requêtes de la période affichée, pour le même site. */
   function requests(filters: Filters): string {
-    return requestsLink({ ...(site === null ? {} : { site }), ...filters, from: String(stats!.bars[0].at * 1000) });
+    return requestsLink({ site: site ?? allSites, ...filters, from: String(stats!.bars[0].at * 1000) });
   }
 
   /** Série faite des valeurs de read dans chaque barre. */

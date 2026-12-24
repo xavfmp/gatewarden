@@ -49,7 +49,7 @@ func TestRequestsAPI(t *testing.T) {
 	now := time.Now().UnixMilli()
 	for query, want := range map[string]int{
 		"": 3, "site=a.fr": 3, "site=": 0, "ip=203.0.113.1": 1, "ip=203.0.113.0/31": 2, "ip=::ffff:203.0.113.1": 1, "status=404": 1, "status=4XX": 1,
-		"text=/B": 1, "text=secret": 0, "text=token": 0, "method=get": 3, "refused=any": 0, "before=2": 1, "after=2": 1, "after=0": 3,
+		"text=/B": 1, "text=secret": 0, "text=token": 1, "text=token%3Dautre": 1, "method=get": 3, "refused=any": 0, "before=2": 1, "after=2": 1, "after=0": 3,
 		fmt.Sprintf("from=%d&to=%d", now-60000, now+60000): 3, fmt.Sprintf("from=%d", now+60000): 0,
 	} {
 		out := c.expect(t, "GET", "/api/requests?"+query, "", 200, "")

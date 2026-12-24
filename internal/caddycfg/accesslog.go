@@ -2,6 +2,7 @@ package caddycfg
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 
 	"gatewarden/internal/host"
@@ -49,9 +50,16 @@ func logLevel(h host.Host, o Options) host.LogLevel {
 	return cmp.Or(h.Log, host.LogFull)
 }
 
-// logField ajoute un champ à la ligne de la requête, une fois la suite de la chaîne
-// finie : ce qui précède ce handler a donc été franchi.
+// logField ajoute un champ à la ligne de la requête, aussitôt : attendre la fin de la
+// chaîne le perdrait quand la réponse est interrompue, et un site en statistiques
+// serait pris pour un nom inconnu, donc détaillé.
 func logField(key, value string) object {
+	return object{"handler": "log_append", "key": key, "value": value, "early": true}
+}
+
+// logFieldLate fait de même une fois la chaîne finie, pour une valeur que la suite
+// de la chaîne donne.
+func logFieldLate(key, value string) object {
 	return object{"handler": "log_append", "key": key, "value": value}
 }
 
@@ -108,6 +116,14 @@ func accessLogs(hosts []host.Host, o Options) (server, logging any) {
 	crowdsec := false
 	for _, h := range hosts {
 		if !h.Enabled {
+			// Ses visiteurs demandent un nom désormais inconnu, qui serait détaillé.
+			if o.RequestLog && logLevel(h, o) != host.LogFull {
+				for _, d := range h.Domains {
+					if !underWildcard(d, hosts) {
+						skipped = append(skipped, d)
+					}
+				}
+			}
 			continue
 		}
 		var loggers []string
@@ -174,6 +190,17 @@ func accessLogs(hosts []host.Host, o Options) (server, logging any) {
 	}
 	logs["default"] = object{"exclude": excluded}
 	return settings, object{"logs": logs}
+}
+
+// underWildcard dit si un joker actif de hosts sert domain : son niveau s'applique.
+func underWildcard(domain string, hosts []host.Host) bool {
+	_, parent, _ := strings.Cut(domain, ".")
+	for _, h := range hosts {
+		if h.Enabled && slices.Contains(h.Domains, "*."+parent) {
+			return true
+		}
+	}
+	return false
 }
 
 // filtered écrit du JSON sans les champs donnés.

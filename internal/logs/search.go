@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -46,6 +47,7 @@ type Filter struct {
 	Method   string
 	Refused  string // crowdsec, access, waf, ou any
 	Text     string // cherché tel quel dans le chemin, le nom, le navigateur et la provenance, ou référence du WAF
+	Masked   bool   // les adresses sont abrégées : une adresse vaut aussi pour son réseau
 	From, To int64  // millisecondes Unix, To exclu
 	Before   int64  // seulement les numéros plus petits : page suivante
 	Live     bool   // seulement les numéros plus grands qu'After, les plus récents
@@ -79,6 +81,12 @@ func ipIn(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) 
 	return int64(1), nil
 }
 
+// AllSites, comme site, désigne tous les sites, sans les noms inconnus.
+const AllSites = "*"
+
+// valueRE reconnaît la valeur d'un paramètre, dans un texte cherché.
+var valueRE = regexp.MustCompile(`=[^&]*`)
+
 // like prépare text pour LIKE : ses caractères spéciaux sont cherchés tels quels.
 func like(text string) string {
 	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text) + "%"
@@ -90,11 +98,15 @@ func (f Filter) where() (string, []any) {
 	add := func(condition string, values ...any) {
 		conditions, args = append(conditions, condition), append(args, values...)
 	}
-	if f.Site != nil {
+	if f.Site != nil && *f.Site == AllSites {
+		add("site <> ''")
+	} else if f.Site != nil {
 		add("site = ?", *f.Site)
 	}
 	if f.IP.IsValid() {
-		if f.IP.IsSingleIP() {
+		if f.IP.IsSingleIP() && f.Masked {
+			add("ip IN (?, ?)", f.IP.Addr().String(), MaskIP(f.IP.Addr().String()))
+		} else if f.IP.IsSingleIP() {
 			add("ip = ?", f.IP.Addr().String())
 		} else {
 			add("gw_ip_in(ip, ?)", f.IP.Masked().String())
@@ -121,10 +133,18 @@ func (f Filter) where() (string, []any) {
 	}
 	if f.Text != "" {
 		text := like(f.Text)
+		// Les valeurs tapées ne sont pas gardées : « /page?id=5 » cherche « /page?id=… ».
+		shown := valueRE.ReplaceAllString(f.Text, "="+hidden)
 		// Un chemin accentué est enregistré tel que le navigateur l'encode.
-		encoded := like((&url.URL{Path: f.Text}).EscapedPath())
-		add(`(path LIKE ? ESCAPE '\' OR path LIKE ? ESCAPE '\' OR host LIKE ? ESCAPE '\' OR agent LIKE ? ESCAPE '\' OR referer LIKE ? ESCAPE '\' OR ref = ?)`,
-			text, encoded, text, text, text, f.Text)
+		encoded := shown
+		if i := strings.IndexAny(shown, "?="); i < 0 {
+			encoded = (&url.URL{Path: shown}).EscapedPath()
+		} else {
+			encoded = (&url.URL{Path: shown[:i]}).EscapedPath() + shown[i:]
+		}
+		const address = `(path || iif(query = '', '', '?' || query))`
+		add(`(`+address+` LIKE ? ESCAPE '\' OR `+address+` LIKE ? ESCAPE '\' OR host LIKE ? ESCAPE '\' OR agent LIKE ? ESCAPE '\' OR referer LIKE ? ESCAPE '\' OR ref = ?)`,
+			like(shown), like(encoded), text, text, text, f.Text)
 	}
 	// Le signe + écarte l'index des dates : la recherche suit les numéros.
 	if f.From != 0 {
@@ -180,13 +200,13 @@ func (l *Service) Search(ctx context.Context, f Filter) (Page, error) {
 	defer release()
 	db := l.store.conn()
 	if page.Last, err = lastID(ctx, db); err != nil {
-		l.checkRead(err)
+		l.checkRead(db, err)
 		return page, err
 	}
 	// high est exclu, low est compris.
 	high, low := page.Last+1, int64(1)
 	if err := db.QueryRowContext(ctx, "SELECT coalesce(min(id), ?) FROM requests", high).Scan(&low); err != nil {
-		l.checkRead(err)
+		l.checkRead(db, err)
 		return page, err
 	}
 	if f.Live {
@@ -217,7 +237,7 @@ func (l *Service) Search(ctx context.Context, f Filter) (Page, error) {
 		limit := PageSize - len(page.Requests)
 		rows, err := db.QueryContext(ctx, query, append(append([]any{from, high}, args...), limit)...)
 		if err != nil {
-			l.checkRead(err)
+			l.checkRead(db, err)
 			return page, err
 		}
 		found := 0
@@ -231,7 +251,7 @@ func (l *Service) Search(ctx context.Context, f Filter) (Page, error) {
 			found++
 		}
 		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-			l.checkRead(err)
+			l.checkRead(db, err)
 			return page, err
 		}
 		if found == limit {
@@ -252,10 +272,10 @@ func (l *Service) Search(ctx context.Context, f Filter) (Page, error) {
 	return page, nil
 }
 
-// checkRead remplace la base si une lecture la montre abîmée.
-func (l *Service) checkRead(err error) {
+// checkRead remplace la base db si une lecture la montre abîmée.
+func (l *Service) checkRead(db *sql.DB, err error) {
 	if store.DamagedError(err) {
-		l.failed(err)
+		l.failed(db, err)
 	}
 }
 
@@ -272,7 +292,7 @@ func (l *Service) Get(ctx context.Context, id int64) (out Detail, err error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, store.ErrNotFound
 	} else if err != nil {
-		l.checkRead(err)
+		l.checkRead(db, err)
 		return out, err
 	}
 	out.Rules = []waf.Rule{}

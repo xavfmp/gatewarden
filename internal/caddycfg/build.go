@@ -398,7 +398,7 @@ func handlers(h host.Host, o Options) []any {
 	if wafActive(h) {
 		if logLevel(h, o) == host.LogFull {
 			// Lue une fois la requête finie : le WAF la donne en la recevant.
-			chain = append(chain, logField(fieldWAF, "{http.transaction_id}"))
+			chain = append(chain, logFieldLate(fieldWAF, "{http.transaction_id}"))
 		}
 		chain = append(chain, wafHandler(h.Security))
 		chain = append(chain, logPassed(h, o, guardWAF)...)

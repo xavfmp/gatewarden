@@ -121,6 +121,7 @@ func (rt *router) searchRequests(w http.ResponseWriter, r *http.Request, _ store
 		fail(w, http.StatusUnprocessableEntity, code)
 		return
 	}
+	f.Masked = rt.config.RequestLog.MaskIP()
 	page, err := rt.config.RequestLog.Search(r.Context(), f)
 	if err != nil {
 		logError(w, err)

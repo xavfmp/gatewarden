@@ -112,9 +112,10 @@ func (l *Service) Stats(ctx context.Context, period string, site *string, loc *t
 	bars := make([]counts, len(begins))
 	sites := map[string]*counts{}
 	var total counts
-	rows, err := l.store.conn().QueryContext(ctx, "SELECT hour, site, "+strings.Join(hourColumns, ", ")+" FROM hourly WHERE hour >= ?", begins[0].Unix())
+	db := l.store.conn()
+	rows, err := db.QueryContext(ctx, "SELECT hour, site, "+strings.Join(hourColumns, ", ")+" FROM hourly WHERE hour >= ?", begins[0].Unix())
 	if err != nil {
-		l.checkRead(err)
+		l.checkRead(db, err)
 		return Stats{}, err
 	}
 	defer rows.Close()
@@ -205,7 +206,7 @@ func (l *Service) Top(ctx context.Context, period string, site *string, loc *tim
 		into          *[]Count
 	}{{"ip", "", &out.IPs}, {"path", "", &out.Paths}, {"path", " AND status = 404", &out.NotFound}, {"agent", "", &out.Agents}} {
 		if *x.into, err = topOf(ctx, db, x.column, where+x.extra+" AND "+x.column+" <> ''", args); err != nil {
-			l.checkRead(err)
+			l.checkRead(db, err)
 			return out, err
 		}
 	}

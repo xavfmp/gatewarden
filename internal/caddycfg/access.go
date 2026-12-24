@@ -69,12 +69,16 @@ func accessHandlers(h host.Host, o Options) []any {
 		"match":  object{"status_code": []int{2}},
 		"routes": identity,
 	}}
-	// Se connecter n'est pas être refusé.
 	passed := logPassed(h, o, guardAccess)
+	// Se connecter n'est un refus ni de l'accès, ni du pare-feu, qui vient après.
+	signIn := slices.Clone(passed)
+	if wafActive(h) {
+		signIn = append(signIn, logPassed(h, o, guardWAF)...)
+	}
 	chain := []any{
 		object{"handler": "subroute", "routes": []any{object{
 			"match":  []any{object{"path": []string{host.PortalPath + "*"}}},
-			"handle": append(slices.Clone(passed), portalProxy(h, o, portal.RoleSite, nil)), "terminal": true,
+			"handle": append(signIn, portalProxy(h, o, portal.RoleSite, nil)), "terminal": true,
 		}}},
 		object{"handler": "headers", "request": object{"delete": forgedHeaders}},
 		verify,

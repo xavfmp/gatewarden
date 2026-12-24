@@ -37,12 +37,12 @@ func TestSearch(t *testing.T) {
 	l := start(t, temp(t), Options{})
 	at := now.UnixMilli()
 	fill(t, l,
-		Request{At: at - 9000, Site: "a.fr", Host: "a.fr", IP: "203.0.113.7", Method: "GET", Path: "/Soldes/100%_sur", Status: 200, Agent: "Firefox"},         // 1
-		Request{At: at - 8000, Site: "b.fr", Host: "b.fr", IP: "203.0.113.99", Method: "POST", Path: "/x", Status: 404, Member: "alice"},                      // 2
-		Request{At: at - 7000, Site: "", Host: "robot.fr", IP: "2001:db8::1", Method: "GET", Path: "/wp-login.php", Status: 404},                              // 3
-		Request{At: at - 6000, Site: "a.fr", Host: "a.fr", IP: "198.51.100.1", Method: "GET", Path: "/y", Status: 502, Referer: "https://Soldes.fr/"},         // 4
-		Request{At: at - 5000, Site: "a.fr", Host: "a.fr", IP: "203.0.113.7", Method: "GET", Path: "/%C3%A9t%C3%A9", Status: 403, Refused: "waf", Ref: "aBc"}, // 5
-		Request{At: at - 4000, Site: "a.fr", Host: "a.fr", IP: "203.0.113.7", Method: "GET", Path: `/"quote'`, Status: 503},                                   // 6
+		Request{At: at - 9000, Site: "a.fr", Host: "a.fr", IP: "203.0.113.7", Method: "GET", Path: "/Soldes/100%_sur", Status: 200, Agent: "Firefox"},          // 1
+		Request{At: at - 8000, Site: "b.fr", Host: "b.fr", IP: "203.0.113.99", Method: "POST", Path: "/x", Query: "id=…&page=…", Status: 404, Member: "alice"}, // 2
+		Request{At: at - 7000, Site: "", Host: "robot.fr", IP: "2001:db8::1", Method: "GET", Path: "/wp-login.php", Status: 404},                               // 3
+		Request{At: at - 6000, Site: "a.fr", Host: "a.fr", IP: "198.51.100.1", Method: "GET", Path: "/y", Status: 502, Referer: "https://Soldes.fr/"},          // 4
+		Request{At: at - 5000, Site: "a.fr", Host: "a.fr", IP: "203.0.113.7", Method: "GET", Path: "/%C3%A9t%C3%A9", Status: 403, Refused: "waf", Ref: "aBc"},  // 5
+		Request{At: at - 4000, Site: "a.fr", Host: "a.fr", IP: "203.0.113.7", Method: "GET", Path: `/"quote'`, Status: 503},                                    // 6
 	)
 	site := func(s string) *string { return &s }
 	net := netip.MustParsePrefix
@@ -68,6 +68,10 @@ func TestSearch(t *testing.T) {
 		"navigateur":        {Filter{Text: "firefox"}, []int64{1}},
 		"texte accentué":    {Filter{Text: "été"}, []int64{5}},
 		"référence":         {Filter{Text: "aBc"}, []int64{5}},
+		"adresse affichée":  {Filter{Text: "/x?id=…&p"}, []int64{2}},
+		"adresse tapée":     {Filter{Text: "/x?ID=12&page"}, []int64{2}},
+		"paramètre":         {Filter{Text: "page="}, []int64{2}},
+		"nos sites":         {Filter{Site: site("*")}, []int64{6, 5, 4, 2, 1}},
 		"guillemets":        {Filter{Text: `"quote'`}, []int64{6}},
 		"nom demandé":       {Filter{Text: "robot.fr"}, []int64{3}},
 		"depuis":            {Filter{From: at - 5000}, []int64{6, 5}},
@@ -80,6 +84,20 @@ func TestSearch(t *testing.T) {
 		p, err := l.Search(t.Context(), c.f)
 		if err != nil || !reflect.DeepEqual(ids(p), c.want) || p.Next != 0 || p.Last != 6 {
 			t.Errorf("%s : %v %+v, attendu %v", name, err, p, c.want)
+		}
+	}
+}
+
+// TestSearchMasked : quand les adresses sont abrégées, une adresse entière retrouve
+// aussi son réseau.
+func TestSearchMasked(t *testing.T) {
+	l := start(t, temp(t), Options{})
+	fill(t, l, Request{At: 1, IP: "203.0.113.0"}, Request{At: 2, IP: "203.0.113.7"}, Request{At: 3, IP: "203.0.113.8"})
+	f := Filter{IP: netip.MustParsePrefix("203.0.113.7/32")}
+	for masked, want := range map[bool][]int64{false: {2}, true: {2, 1}} {
+		f.Masked = masked
+		if p, err := l.Search(t.Context(), f); err != nil || !reflect.DeepEqual(ids(p), want) {
+			t.Errorf("%t : %v %+v", masked, err, p)
 		}
 	}
 }

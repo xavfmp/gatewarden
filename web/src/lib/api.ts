@@ -67,7 +67,7 @@ export interface SiteRequest {
   path: string;
   query: string; // noms des paramètres seulement
   status: number; // 0 : visiteur parti avant la réponse
-  duration: number; // millisecondes
+  duration: number; // millisecondes ; -1 : réponse interrompue
   received: number;
   sent: number;
   proto: string;
@@ -328,14 +328,14 @@ export function onUnauthorized(callback: () => void): void {
 }
 
 /** Envoie une requête et renvoie la réponse si elle réussit, ou lève ApiError. */
-async function send(method: string, path: string, body?: string | FormData): Promise<Response> {
+async function send(method: string, path: string, body?: string | FormData, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = {};
   // Pour un FormData, le navigateur fixe lui-même le type et sa frontière.
   if (typeof body === "string") headers["Content-Type"] = "application/json";
   if (method !== "GET" && csrf) headers["X-CSRF-Token"] = csrf;
   let response: Response;
   try {
-    response = await fetch(path, { method, headers, body });
+    response = await fetch(path, { method, headers, body, signal });
   } catch {
     throw new ApiError("network");
   }
@@ -346,9 +346,9 @@ async function send(method: string, path: string, body?: string | FormData): Pro
   throw new ApiError(code, data?.fields ?? [], data?.detail ?? "");
 }
 
-/** Appelle l'API et renvoie le corps décodé, ou lève ApiError. */
-export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
-  const response = await send(method, path, body === undefined ? undefined : JSON.stringify(body));
+/** Appelle l'API et renvoie le corps décodé, ou lève ApiError. signal l'abandonne. */
+export async function api<T = unknown>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await send(method, path, body === undefined ? undefined : JSON.stringify(body), signal);
   return (await response.json().catch(() => null)) as T;
 }
 

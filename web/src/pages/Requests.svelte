@@ -8,7 +8,7 @@
   import { ApiError, api, type Host, type LogSettings as Settings, type RequestDetail, type RequestPage, type SiteRequest } from "../lib/api";
   import { bytes, duration, integer, moment, timeZone } from "../lib/format";
   import { locale, translator } from "../lib/i18n";
-  import { logWarnings, readFilters, requestsLink, type Filters } from "../lib/requests";
+  import { allSites, logWarnings, readFilters, requestsLink, type Filters } from "../lib/requests";
 
   let { hash = "" }: { hash?: string } = $props();
   let t = $derived(translator($locale));
@@ -36,6 +36,8 @@
   // Valeur du choix « Autres noms » : un nom de domaine n'a pas d'espace.
   const others = " ", every = "";
 
+  let pending = new AbortController(); // recherche en cours, abandonnée si une autre la remplace
+
   // Une nouvelle adresse est une nouvelle recherche.
   $effect(() => {
     const wanted = filters;
@@ -62,15 +64,17 @@
   }
 
   /** Appelle la recherche avec les filtres en cours et extra. */
-  function search(extra: Record<string, number>): Promise<RequestPage> {
+  function search(extra: Record<string, number>, signal?: AbortSignal): Promise<RequestPage> {
     const query = new URLSearchParams(Object.entries(filters) as [string, string][]);
     for (const [name, value] of Object.entries(extra)) query.set(name, String(value));
-    return api<RequestPage>("GET", `/api/requests?${query}`);
+    return api<RequestPage>("GET", `/api/requests?${query}`, undefined, signal);
   }
 
   /** Relit la première page, ou la suite. */
   async function load(before = 0) {
     const mine = ++generation;
+    pending.abort();
+    pending = new AbortController();
     busy = true;
     error = null;
     if (!before) {
@@ -78,7 +82,7 @@
       skipped = false;
     }
     try {
-      const page = await search(before ? { before } : {});
+      const page = await search(before ? { before } : {}, pending.signal);
       if (mine !== generation) return;
       list = before ? [...(list ?? []), ...page.requests] : page.requests;
       next = page.next;
@@ -86,7 +90,8 @@
     } catch (e) {
       if (mine !== generation) return;
       error = e as ApiError;
-      list ??= [];
+      // Les lignes d'une autre recherche tromperaient.
+      if (!before) [list, next] = [[], 0];
     } finally {
       if (mine === generation) busy = false;
     }
@@ -139,6 +144,7 @@
   onDestroy(() => {
     live = false;
     generation++;
+    pending.abort();
     clearTimeout(timer);
   });
 
@@ -168,6 +174,7 @@
   /** Ce que veut dire la réponse, quand son code ne suffit pas. */
   function meaning(r: SiteRequest): string {
     if (r.refused) return t(`requests.why.${r.refused}${r.status >= 500 ? "Down" : ""}`);
+    if (r.duration < 0) return t("requests.why.interrupted");
     if (r.status === 0) return t("requests.why.gone");
     if (r.status === 101) return t("requests.why.websocket");
     if (r.status === 502 || r.status === 504) return t("requests.why.target");
@@ -207,8 +214,9 @@
     <div>
       <label for="f-site">{t("requests.site")}</label>
       <select id="f-site" bind:value={form.site}>
-        <option value={every}>{t("requests.allSites")}</option>
-        {#each [...new Set([...sites, ...(filters.site ? [filters.site] : [])])] as s}<option value={s}>{s}</option>{/each}
+        <option value={every}>{t("requests.everything")}</option>
+        <option value={allSites}>{t("requests.allSites")}</option>
+        {#each [...new Set([...sites, ...(filters.site && filters.site !== allSites ? [filters.site] : [])])] as s}<option value={s}>{s}</option>{/each}
         <option value={others}>{t("requests.others")}</option>
       </select>
     </div>
@@ -244,6 +252,8 @@
     </div>
   </form>
   <p class="help">{t("requests.zone", { zone: timeZone() })}</p>
+
+  {#if settings?.maskIp && filters.ip}<p class="help">{t("requests.masked")}</p>{/if}
 
   {#if error}<div class="alert" role="alert"><p>{t(`error.${error.code}`)}</p></div>{/if}
   <p class="help" role="status">
@@ -292,7 +302,7 @@
         </li>
       {/each}
     </ul>
-  {:else if list && !busy && !next}
+  {:else if list && !busy && !next && !error}
     <p class="empty">{t(filtered ? "requests.noMatch" : "requests.empty")}</p>
   {:else if !list}
     <p>{t("common.loading")}</p>

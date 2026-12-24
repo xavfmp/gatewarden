@@ -659,5 +659,8 @@
   "stats.paths": "Chemins",
   "stats.notFound": "Chemins introuvables (404)",
   "stats.agents": "Navigateurs et robots",
-  "requests.textHint": "chemin, navigateur, provenance"
+  "requests.textHint": "chemin, navigateur, provenance",
+  "requests.everything": "Tout, noms inconnus compris",
+  "requests.masked": "Les adresses sont enregistrées sans leur fin : d’autres visiteurs du même réseau peuvent apparaître.",
+  "requests.why.interrupted": "La réponse a été interrompue avant la fin, par le visiteur ou par la cible."
 }
