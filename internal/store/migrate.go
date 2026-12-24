@@ -2,10 +2,14 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 )
+
+// ErrTooNew : la base vient d'une version plus récente de Gatewarden.
+var ErrTooNew = errors.New("schéma plus récent que ce programme")
 
 // migrate applique les migrations manquantes, chacune dans sa transaction. La
 // version du schéma (PRAGMA user_version) est le nombre de migrations appliquées.
@@ -20,7 +24,7 @@ func migrate(db *sql.DB, path string, migrations fs.FS) error {
 		return err
 	}
 	if current > len(names) {
-		return fmt.Errorf("schéma en version %d, ce programme connaît la version %d : mettez Gatewarden à jour", current, len(names))
+		return fmt.Errorf("%w : version %d, ce programme connaît la version %d ; mettez Gatewarden à jour", ErrTooNew, current, len(names))
 	}
 	if current == len(names) {
 		return nil
