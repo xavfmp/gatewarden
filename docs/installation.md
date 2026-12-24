@@ -1,6 +1,6 @@
 # Installer Gatewarden
 
-Version en cours de développement : à réserver aux essais.
+Version 0.1, jeune : à réserver aux essais.
 
 ## Prérequis
 
@@ -14,11 +14,10 @@ Version en cours de développement : à réserver aux essais.
 Récupérez ce dépôt : `docker-compose.yml` télécharge l'image publiée,
 `ghcr.io/xavfmp/gatewarden`.
 
-> Aucune version n'est encore publiée. D'ici là, construisez l'image vous-même
-> (quelques minutes) : créez un fichier `.env` à côté de `docker-compose.yml`
-> avec `COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml`, et ajoutez
-> `--build` à la commande suivante. Passer plus tard à l'image publiée garde vos
-> données : retirez cette ligne, puis `docker compose up -d`.
+Pour construire l'image vous-même, créez un fichier `.env` à côté de
+`docker-compose.yml` avec
+`COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml`, et ajoutez `--build` à
+la commande suivante. Passer de l'une à l'autre garde vos données.
 
 ```sh
 docker compose up -d
@@ -290,9 +289,8 @@ version plus ancienne refuse de démarrer sur une base plus récente. Pour reven
 une ancienne version, il faut donc repartir d'un volume `data` vide et y restaurer
 la sauvegarde faite avant la mise à jour.
 
-Depuis la version 1C : `docker-compose.yml` ne construit plus l'image. Suivez
-l'encadré de « Démarrer » tant qu'aucune version n'est publiée. Si `.env` contient
-déjà `COMPOSE_FILE`, ajoutez-y `:docker-compose.build.yml`.
+Depuis la version 1C : `docker-compose.yml` ne construit plus l'image, il la
+télécharge. Vos données sont conservées.
 
 Depuis la version 1B : rien à faire. La base est migrée (copie
 `gatewarden.db.v2.bak`) et vos hôtes restent des hôtes proxy. Les streams restent
@@ -314,5 +312,3 @@ sont conservés. La première construction de l'image est plus longue.
   sur l'adresse du client. Selon le réseau Docker (IPv6 notamment), Gatewarden
   peut voir l'adresse de la passerelle à la place : le jeton reste alors la seule
   protection de l'initialisation.
-- Les images ARM64 sont compilées mais n'ont pas encore été exécutées : elles le
-  seront par les tests automatiques, une fois le dépôt en ligne.

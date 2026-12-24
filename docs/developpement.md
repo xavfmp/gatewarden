@@ -73,5 +73,4 @@ installation ne change pas de version mineure sans le vouloir.
 
 La première fois : le dépôt doit être public (les machines ARM64 de GitHub ne sont
 gratuites que là), et l'image est privée tant qu'on ne la rend pas publique dans
-les réglages du paquet sur GitHub. Retirez ensuite l'encadré de « Démarrer » dans
-`docs/installation.md`.
+les réglages du paquet sur GitHub.
