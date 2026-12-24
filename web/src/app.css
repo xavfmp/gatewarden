@@ -116,3 +116,6 @@ td small { display: block; color: var(--muted); white-space: normal; }
 }
 .add { margin-top: 1.5rem; }
 .panel pre { padding: 0.75rem; overflow-x: auto; background: var(--ground); border-radius: 4px; font-size: 0.85rem; }
+
+input[type="file"] { margin-top: 0.4rem; border-style: dashed; font-size: 0.875rem; }
+textarea { font-family: ui-monospace, monospace; font-size: 0.85rem; resize: vertical; }

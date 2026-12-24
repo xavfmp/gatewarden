@@ -68,6 +68,25 @@ describe("HostForm", () => {
     expect(onsaved).not.toHaveBeenCalled();
   });
 
+  it("propose les certificats importés avec leur échéance, et n'envoie le choix qu'en mode importé", async () => {
+    setLocale("fr");
+    const spy = vi.fn().mockImplementation(async () => new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", spy);
+    const certificates = [{ id: 7, name: "Joker", names: ["*.a.fr"], issuer: "CA", notAfter: 1_900_000_000, state: "valid" as const, hosts: [] }];
+    render(HostForm, { props: { host: null, certificates, onsaved: () => {}, oncancel: () => {} } });
+    await fireEvent.click(screen.getByRole("tab", { name: "SSL" }));
+    await fireEvent.change(screen.getByLabelText("Certificat"), { target: { value: "custom" } });
+    const choice = screen.getByLabelText("Certificat à utiliser") as HTMLSelectElement;
+    expect(choice.options[1].textContent).toMatch(/Joker.*2030/);
+    choice.selectedIndex = 1;
+    await fireEvent.change(choice);
+    await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(JSON.parse(spy.mock.calls[0][1].body)).toMatchObject({ tls: "custom", certificateId: 7, dnsAccountId: null }));
+    await fireEvent.change(screen.getByLabelText("Certificat"), { target: { value: "internal" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(JSON.parse(spy.mock.calls[1][1].body).certificateId).toBeNull());
+  });
+
   it("une redirection demande une adresse, un code et le sort du chemin, pas de cible", async () => {
     setLocale("fr");
     const spy = vi.fn().mockImplementation(async () =>

@@ -21,7 +21,7 @@ export interface Host {
   scheme: "http" | "https";
   targetHost: string;
   targetPort: number;
-  tls: "none" | "acme" | "internal";
+  tls: "none" | "acme" | "internal" | "custom";
   forceHttps: boolean;
   hsts: boolean;
   http3: boolean;
@@ -29,6 +29,7 @@ export interface Host {
   enabled: boolean;
   version: number;
   dnsAccountId: number | null;
+  certificateId: number | null;
 }
 
 /** Port TCP ou UDP relayé vers une cible. */
@@ -71,11 +72,22 @@ export interface DnsAccount {
 export interface Certificate {
   domain: string;
   hostId: number;
-  mode: "acme" | "internal";
+  mode: "acme" | "internal" | "custom";
   state: "valid" | "expiring" | "expired" | "pending" | "failed";
   notAfter: number;
   issuer: string;
   error: string;
+}
+
+/** Certificat importé tel que l'API le montre : sans sa clé. */
+export interface CustomCertificate {
+  id: number;
+  name: string;
+  names: string[];
+  issuer: string;
+  notAfter: number;
+  state: "valid" | "expiring" | "expired";
+  hosts: string[];
 }
 
 /** Entrée du journal d'audit. */

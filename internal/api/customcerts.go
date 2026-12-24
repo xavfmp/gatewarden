@@ -80,12 +80,10 @@ type customCertInput struct {
 	Key         string `json:"key"`
 }
 
-// certField donne le champ auquel se rapporte un code de certs.Parse.
-func certField(code string) string {
-	if code == "invalid_certificate" || code == "certificate_expired" {
-		return "certificate"
-	}
-	return "key"
+// certFields donne le champ auquel se rapporte chaque code de certs.Parse.
+var certFields = map[string]string{
+	"invalid_certificate": "certificate", "certificate_expired": "certificate",
+	"invalid_key": "key", "key_encrypted": "key", "key_mismatch": "key",
 }
 
 // certificate vérifie la saisie. previous, s'il n'est pas nul, garde son
@@ -116,7 +114,7 @@ func (in customCertInput) certificate(previous *store.Certificate, now time.Time
 	default:
 		p, code := certs.Parse(in.Certificate, in.Key, now)
 		if code != "" {
-			errs = append(errs, host.FieldError{Field: certField(code), Code: code})
+			errs = append(errs, host.FieldError{Field: certFields[code], Code: code})
 		}
 		c.CertPEM, c.KeyPEM = p.CertPEM, p.KeyPEM
 	}

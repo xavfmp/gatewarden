@@ -4,17 +4,17 @@
 -->
 <script lang="ts">
   import { untrack } from "svelte";
-  import { ApiError, api, type DnsAccount, type Host, type HostKind } from "../lib/api";
+  import { ApiError, api, type CustomCertificate, type DnsAccount, type Host, type HostKind } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
-  let { kind = "proxy", host, accounts = [], onsaved, oncancel }:
-    { kind?: HostKind; host: Host | null; accounts?: DnsAccount[]; onsaved: () => void; oncancel: () => void } = $props();
+  let { kind = "proxy", host, accounts = [], certificates = [], onsaved, oncancel }:
+    { kind?: HostKind; host: Host | null; accounts?: DnsAccount[]; certificates?: CustomCertificate[]; onsaved: () => void; oncancel: () => void } = $props();
   let t = $derived(translator($locale));
 
   // Copie de travail, prise à l'ouverture de la fiche.
   const start: Host = untrack(() => host) ?? {
     id: 0, kind: untrack(() => kind), redirectUrl: "", redirectCode: 301, keepPath: true, domains: [], scheme: "http", targetHost: "", targetPort: 80, tls: "acme",
-    forceHttps: true, hsts: false, http3: true, skipTargetVerify: false, enabled: true, version: 0, dnsAccountId: null,
+    forceHttps: true, hsts: false, http3: true, skipTargetVerify: false, enabled: true, version: 0, dnsAccountId: null, certificateId: null,
   };
   let form = $state({ ...start });
   let domains = $state(start.domains.join(", "));
@@ -26,7 +26,7 @@
   // Textes propres à la variante.
   let texts = $derived(({ proxy: "host", redirect: "redirect", notfound: "notfoundHost" } as const)[kind]);
   const redirectCodes = [301, 302, 308, 307];
-  const sslFields = ["tls", "dnsAccountId", "forceHttps", "hsts", "http3"];
+  const sslFields = ["tls", "dnsAccountId", "certificateId", "forceHttps", "hsts", "http3"];
 
   /** Envoie la fiche ; les options liées au certificat tombent sans certificat. */
   async function save(event: SubmitEvent) {
@@ -40,6 +40,7 @@
       domains: domains.split(",").map((d) => d.trim()).filter(Boolean),
       targetPort: Number(form.targetPort),
       dnsAccountId: form.tls === "acme" ? form.dnsAccountId : null,
+      certificateId: form.tls === "custom" ? form.certificateId : null,
       forceHttps: tls && form.forceHttps,
       hsts: tls && form.hsts,
       http3: tls && form.http3,
@@ -131,7 +132,7 @@
   <div hidden={tab !== "ssl"}>
     <label for="tls">{t("host.tls")}</label>
     <select id="tls" bind:value={form.tls} {...invalid("tls")}>
-      {#each ["acme", "internal", "none"] as mode}<option value={mode}>{t(`tls.${mode}`)}</option>{/each}
+      {#each ["acme", "custom", "internal", "none"] as mode}<option value={mode}>{t(`tls.${mode}`)}</option>{/each}
     </select>
     {@render problem("tls")}
     {#if form.tls === "acme"}
@@ -142,6 +143,17 @@
       </select>
       <p class="help">{t("host.validationHelp")} <a href="#/dns" target="_blank">{t("nav.dns")}</a></p>
       {@render problem("dnsAccountId")}
+    {/if}
+    {#if form.tls === "custom"}
+      <label for="certificateId">{t("host.certificate")}</label>
+      <select id="certificateId" bind:value={form.certificateId} {...invalid("certificateId")}>
+        <option value={null}>{t("host.certificateChoose")}</option>
+        {#each certificates as c (c.id)}
+          <option value={c.id}>{t("host.certificateOption", { name: c.name, names: c.names.join(", "), date: new Date(c.notAfter * 1000).toLocaleDateString($locale) })}</option>
+        {/each}
+      </select>
+      <p class="help">{t("host.certificateHelp")} <a href="#/certificates" target="_blank">{t("nav.certificates")}</a></p>
+      {@render problem("certificateId")}
     {/if}
     {#if form.tls !== "none"}
       <label class="check"><input type="checkbox" bind:checked={form.forceHttps} />{t("host.forceHttps")}</label>

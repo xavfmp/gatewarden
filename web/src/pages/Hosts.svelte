@@ -2,7 +2,7 @@
 <script lang="ts">
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import HostForm from "../components/HostForm.svelte";
-  import { ApiError, api, type Certificate, type DnsAccount, type Host, type HostKind } from "../lib/api";
+  import { ApiError, api, type Certificate, type CustomCertificate, type DnsAccount, type Host, type HostKind } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
   let { kind = "proxy" }: { kind?: HostKind } = $props();
@@ -12,6 +12,7 @@
   let hosts = $state<Host[] | null>(null);
   let search = $state("");
   let accounts = $state<DnsAccount[]>([]);
+  let certificates = $state<CustomCertificate[]>([]);
   let failed = $state(new Set<number>()); // hôtes dont un certificat a échoué
   let editing = $state<Host | null | undefined>(undefined); // undefined : fiche fermée
   let deleting = $state<Host | null>(null);
@@ -30,7 +31,7 @@
   async function load() {
     try {
       hosts = await api<Host[]>("GET", "/api/hosts");
-      loadAccounts();
+      loadChoices();
       // Indication seulement : la liste reste utilisable sans elle.
       api<Certificate[]>("GET", "/api/certificates")
         .then((list) => (failed = new Set(list.filter((c) => c.state === "failed" || c.state === "expired").map((c) => c.hostId))))
@@ -55,20 +56,24 @@
   }
 
   /**
-   * Relit les comptes DNS proposés dans la fiche d'un hôte. Appelé aussi au
-   * retour sur la fenêtre : la page DNS s'ouvre dans un autre onglet.
+   * Relit les comptes DNS et les certificats importés proposés dans la fiche d'un
+   * hôte. Appelé aussi au retour sur la fenêtre : leurs pages s'ouvrent dans un
+   * autre onglet.
    */
-  function loadAccounts() {
+  function loadChoices() {
     api<DnsAccount[]>("GET", "/api/dns/accounts")
       .then((list) => (accounts = list))
+      .catch(() => {});
+    api<CustomCertificate[]>("GET", "/api/certificates/custom")
+      .then((list) => (certificates = list))
       .catch(() => {});
   }
 </script>
 
-<svelte:window onfocus={loadAccounts} />
+<svelte:window onfocus={loadChoices} />
 
 {#if editing !== undefined}
-  <HostForm {kind} {accounts} host={editing} oncancel={() => { editing = undefined; load(); }} onsaved={() => { editing = undefined; load(); }} />
+  <HostForm {kind} {accounts} {certificates} host={editing} oncancel={() => { editing = undefined; load(); }} onsaved={() => { editing = undefined; load(); }} />
 {:else}
   <div class="heading">
     <h1>{t(`nav.${texts}`)}</h1>
