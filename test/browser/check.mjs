@@ -1,0 +1,116 @@
+/** Parcours d'un membre dans un vrai navigateur. Lancé par run.sh. */
+import { spawn, execFileSync } from "node:child_process";
+import { existsSync, writeFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const ADMIN = "http://gatewarden:81", PORTAL = "https://auth.portal.test", SITE = "https://photos.site.test/headers";
+const ROOT = "/data/caddy/pki/authorities/local/root.crt";
+
+/** Attend que check renvoie une valeur vraie. */
+async function until(what, check, seconds = 15) {
+  for (const end = Date.now() + seconds * 1000; ; await sleep(100)) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`attendu : ${what}`);
+  }
+}
+
+// --- Réglage par l'API d'administration -------------------------------------
+let cookies = "", csrf = "";
+async function api(method, path, body) {
+  const r = await fetch(ADMIN + path, { method, headers: { "Content-Type": "application/json", Cookie: cookies, "X-CSRF-Token": csrf }, body: JSON.stringify(body) });
+  for (const c of r.headers.getSetCookie()) cookies = c.split(";")[0];
+  const out = await r.json();
+  if (!r.ok) throw new Error(`${method} ${path} : ${JSON.stringify(out)}`);
+  return out;
+}
+const account = { email: "essai@exemple.test", password: "mot de passe du banc" };
+await until("interface", () => fetch(`${ADMIN}/api/health`).then((r) => r.ok, () => false));
+await api("POST", "/api/setup", { token: process.env.SETUP_TOKEN, ...account });
+csrf = (await api("POST", "/api/login", account)).csrf;
+const host = { tls: "internal", forceHttps: true, enabled: true };
+await api("POST", "/api/hosts", { ...host, kind: "portal", domains: ["auth.portal.test"] });
+await api("POST", "/api/hosts", { ...host, kind: "proxy", domains: ["photos.site.test"], scheme: "http", targetHost: "app", targetPort: 8080, access: "members", accessPasskey: true });
+await api("POST", "/api/members", { name: "alice", displayName: "Alice" });
+const { url: invitation } = await api("POST", "/api/members/1/invite");
+
+// --- Navigateur, qui reconnaît l'autorité interne ---------------------------
+await until("autorité interne", () => existsSync(ROOT));
+execFileSync("sh", ["-c", `mkdir -p $HOME/.pki/nssdb && certutil -d sql:$HOME/.pki/nssdb -N --empty-password && certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n gw -i ${ROOT}`]);
+const chromium = spawn("chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=9222", "--lang=fr", "--accept-lang=fr", "about:blank"], { stdio: "ignore" });
+const pages = await until("Chromium", () => fetch("http://127.0.0.1:9222/json").then((r) => r.json(), () => null), 30);
+const socket = new WebSocket(pages.find((p) => p.type === "page").webSocketDebuggerUrl);
+await new Promise((ok) => (socket.onopen = ok));
+const waiting = new Map(), problems = [];
+let last = 0;
+socket.onmessage = ({ data }) => {
+  const m = JSON.parse(data);
+  if (m.id) {
+    const { ok, no } = waiting.get(m.id);
+    m.error ? no(new Error(m.error.message)) : ok(m.result);
+  } else if (m.method === "Runtime.exceptionThrown") problems.push(m.params.exceptionDetails.exception?.description);
+  else if (m.method === "Log.entryAdded" && /Content Security Policy/.test(m.params.entry.text)) problems.push(m.params.entry.text);
+};
+const cdp = (method, params = {}) => new Promise((ok, no) => { waiting.set(++last, { ok, no }); socket.send(JSON.stringify({ id: last, method, params })); });
+const run = async (expression) => {
+  const { result, exceptionDetails } = await cdp("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description);
+  return result.value;
+};
+const text = () => run("document.body?.innerText ?? ''").catch(() => "");
+const open = (url) => cdp("Page.navigate", { url });
+const sees = (what) => until(what, async () => (await text()).includes(what));
+const button = (name) => until(`bouton ${name}`, () => run(`(() => { const b = [...document.querySelectorAll("button")].find((b) => b.innerText === ${JSON.stringify(name)} && !b.disabled); b?.click(); return !!b; })()`).catch(() => false));
+/** Capture la page à 1280 et 375 px, et vérifie qu'elle ne déborde pas. */
+async function shot(name) {
+  for (const width of [1280, 375]) {
+    await cdp("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: width < 700 });
+    if (await run("document.documentElement.scrollWidth > innerWidth")) problems.push(`${name} déborde à ${width} px`);
+    writeFileSync(`/shots/${name}-${width}.png`, Buffer.from((await cdp("Page.captureScreenshot")).data, "base64"));
+  }
+}
+try {
+  for (const domain of ["Page", "Runtime", "Log", "WebAuthn", "Network"]) await cdp(`${domain}.enable`);
+  const { authenticatorId } = await cdp("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+
+  await open(invitation);
+  await sees("Bienvenue, Alice");
+  await shot("invitation");
+  await button("Créer une passkey");
+  await sees("Mon compte");
+  await sees("Chrome, Linux");
+  await shot("compte");
+  console.log("invitation et création : ok");
+
+  await button("Se déconnecter");
+  // Le navigateur propose lui-même la passkey dans le champ du nom : l'authentificateur
+  // virtuel accepte aussitôt, et le membre se retrouve connecté sans rien toucher.
+  await sees("Mon compte");
+  console.log("proposition automatique : ok");
+
+  // Personne ne touche l'appareil : la page attend, avec ses deux moyens de connexion.
+  await cdp("WebAuthn.setAutomaticPresenceSimulation", { authenticatorId, enabled: false });
+  await cdp("Network.clearBrowserCookies");
+  await open(SITE);
+  await sees("Pour ouvrir photos.site.test");
+  await shot("connexion");
+  // L'appareil ne reconnaît pas la personne.
+  await cdp("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
+  await cdp("WebAuthn.setAutomaticPresenceSimulation", { authenticatorId, enabled: true });
+  await button("Se connecter avec une passkey");
+  await sees("Aucune passkey n’a été utilisée");
+  console.log("refus de l'appareil expliqué : ok");
+  await cdp("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
+  await open(SITE);
+  await sees("Remote-User: alice");
+  console.log("site ouvert : ok");
+
+  if (problems.length) throw new Error(problems.join("\n"));
+  console.log("aucune erreur de script ni de politique de contenu");
+} catch (e) {
+  console.error(e, "\npage :", await run("location.href"), "\n", await text(), "\n", problems);
+  process.exitCode = 1;
+  await shot("echec").catch(() => {});
+}
+chromium.kill();
+socket.close();

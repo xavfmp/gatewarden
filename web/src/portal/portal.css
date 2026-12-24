@@ -16,3 +16,4 @@ button.wide { width: 100%; padding: 0.7rem; margin-top: 1.25rem; }
 .lines small { display: block; color: var(--muted); }
 .done { color: var(--accent); }
 @media (max-width: 700px) { main { padding-top: 2.5rem; } }
+button.wide + .help { margin-top: 0.6rem; }
