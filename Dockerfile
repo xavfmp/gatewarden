@@ -48,6 +48,8 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH xcaddy build v2.11.9 \
     --with gatewarden.local/wasi=/wasi \
     --with gatewarden.local/dns=/dns \
     --output /out/caddy
+COPY scripts/licences.sh /licences.sh
+RUN sh /licences.sh /out/caddy /out/licences
 
 # Caddy seul : utilisé par le banc de la phase 0.
 FROM caddy:2.11.9 AS caddy
@@ -78,11 +80,35 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY web/embed.go ./web/
 COPY --from=web /web/dist ./web/dist
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags '-s -w' -o /out/gatewarden ./cmd/gatewarden
+COPY scripts/licences.sh /licences.sh
+# Version affichée, et adresse du code de cette version (AGPL, article 13). Qui
+# publie une version modifiée doit y mettre l'adresse de son propre code.
+ARG VERSION=dev
+ARG SOURCE_URL=
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+      -ldflags "-s -w -X gatewarden/internal/version.Version=$VERSION -X gatewarden/internal/version.Source=$SOURCE_URL" \
+      -o /out/gatewarden ./cmd/gatewarden \
+    && sh /licences.sh /out/gatewarden /out/licences
 
 # --- Image finale ----------------------------------------------------------
 FROM caddy AS final
 COPY --from=build /out/gatewarden /usr/bin/gatewarden
+# Licences de tout ce que l'image ajoute à celle de Caddy.
+COPY --from=caddy-build /out/licences /usr/share/licenses/gatewarden/modules
+COPY --from=build /out/licences /usr/share/licenses/gatewarden/modules
+COPY --from=web /web/dist/licences.md /usr/share/licenses/gatewarden/interface.md
+COPY LICENSE /usr/share/licenses/gatewarden/LICENSE
+ARG VERSION=dev
+ARG SOURCE_URL=
+# Remplace aussi les étiquettes héritées de l'image de Caddy.
+LABEL org.opencontainers.image.title="Gatewarden" \
+      org.opencontainers.image.description="Gestionnaire de reverse proxy avec interface web" \
+      org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.source="$SOURCE_URL" \
+      org.opencontainers.image.url="$SOURCE_URL" \
+      org.opencontainers.image.documentation="$SOURCE_URL" \
+      org.opencontainers.image.vendor="Gatewarden" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 VOLUME /data
 ENTRYPOINT ["/usr/bin/gatewarden"]
 CMD []

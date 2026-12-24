@@ -1,7 +1,7 @@
 <!-- Choisit l'écran : initialisation, connexion ou application. -->
 <script lang="ts">
   import Layout from "./components/Layout.svelte";
-  import { ApiError, api, onUnauthorized, setCsrf } from "./lib/api";
+  import { ApiError, api, onUnauthorized, setCsrf, type Session } from "./lib/api";
   import { locale, translator } from "./lib/i18n";
   import Account from "./pages/Account.svelte";
   import Audit from "./pages/Audit.svelte";
@@ -17,7 +17,7 @@
 
   let t = $derived(translator($locale));
   let screen = $state<"loading" | "setup" | "login" | "app">("loading");
-  let email = $state("");
+  let email = $state(""), version = $state(""), source = $state("");
   let route = $state(location.hash || "#/");
 
   $effect(() => {
@@ -25,8 +25,8 @@
   });
 
   /** Ouvre l'application avec la session donnée. */
-  function enter(session: { email: string; csrf: string }) {
-    email = session.email;
+  function enter(session: Session) {
+    ({ email, version, source } = session);
     setCsrf(session.csrf);
     screen = "app";
   }
@@ -78,7 +78,7 @@
 {:else if screen === "login"}
   <Login ondone={enter} />
 {:else if screen === "app"}
-  <Layout {route} {email} onlogout={logout}>
+  <Layout {route} {email} {version} {source} onlogout={logout}>
     {#if logoutError}<div class="alert" role="alert">{t(`error.${logoutError}`)}</div>{/if}
     {#if route === "#/hosts"}<Hosts />{:else if route === "#/redirects"}<Hosts kind="redirect" />{:else if route === "#/notfound"}<Hosts kind="notfound" />{:else if route === "#/streams"}<Streams />{:else if route === "#/audit"}<Audit />{:else if route === "#/certificates"}<Certificates />{:else if route === "#/dns"}<DnsAccounts />{:else if route === "#/backup"}<Backup onrestored={restored} />{:else if route === "#/account"}<Account />{:else if route === "#/users"}<Users {email} />{:else}<Dashboard />{/if}
   </Layout>

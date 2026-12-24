@@ -1,5 +1,13 @@
 /** Client de l'API JSON de Gatewarden. */
 
+/** Session ouverte ; source est l'adresse du code servi, "" si inconnue. */
+export interface Session {
+  email: string;
+  csrf: string;
+  version: string;
+  source: string;
+}
+
 /** Erreur de champ renvoyée par la validation. */
 export interface FieldError {
   field: string;

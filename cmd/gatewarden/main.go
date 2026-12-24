@@ -25,6 +25,7 @@ import (
 	"gatewarden/internal/engine"
 	"gatewarden/internal/settings"
 	"gatewarden/internal/store"
+	"gatewarden/internal/version"
 	"gatewarden/web"
 )
 
@@ -46,10 +47,13 @@ func dispatch(args []string) error {
 	switch args[0] {
 	case "reset-password":
 		return runReset(args[1:], os.Stdin, os.Stdout, os.Getenv)
+	case "version":
+		fmt.Println(version.Version)
+		return nil
 	case "backup":
 		return runBackup(args[1:], os.Stdin, os.Stdout, os.Stderr, os.Getenv)
 	}
-	return fmt.Errorf("commande inconnue %q ; commandes disponibles : reset-password <adresse>, backup", args[0])
+	return fmt.Errorf("commande inconnue %q ; commandes disponibles : reset-password <adresse>, backup, version", args[0])
 }
 
 // serve lance run, et le relance tant qu'il le demande. Rester dans le même
@@ -157,7 +161,7 @@ func run(ctx context.Context) (restart bool, err error) {
 		defer cancel()
 		srv.Shutdown(shutdown)
 	}()
-	log.Printf("interface sur %s", cfg.AdminAddr)
+	log.Printf("Gatewarden %s, interface sur %s", version.Version, cfg.AdminAddr)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return false, err
 	}

@@ -300,5 +300,7 @@
   "restore.waiting": "Fichier vérifié. Gatewarden redémarre.",
   "restore.done": "Sauvegarde restaurée. Connectez-vous avec un compte de cette sauvegarde.",
   "restore.login": "Se connecter",
-  "restore.lost": "Gatewarden n’a pas répondu depuis une minute. Regardez ses journaux : docker compose logs gatewarden"
+  "restore.lost": "Gatewarden n’a pas répondu depuis une minute. Regardez ses journaux : docker compose logs gatewarden",
+  "nav.version": "Version {version}, licence AGPL-3.0.",
+  "nav.source": "Code source"
 }

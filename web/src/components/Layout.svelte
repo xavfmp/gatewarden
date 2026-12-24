@@ -3,7 +3,7 @@
   import type { Snippet } from "svelte";
   import { locale, setLocale, translator } from "../lib/i18n";
 
-  let { route, email, onlogout, children }: { route: string; email: string; onlogout: () => void; children: Snippet } = $props();
+  let { route, email, version, source, onlogout, children }: { route: string; email: string; version: string; source: string; onlogout: () => void; children: Snippet } = $props();
   let t = $derived(translator($locale));
   const pages = [["#/", "nav.dashboard"], ["#/hosts", "nav.hosts"], ["#/redirects", "nav.redirects"], ["#/notfound", "nav.notfound"], ["#/streams", "nav.streams"], ["#/certificates", "nav.certificates"], ["#/dns", "nav.dns"], ["#/users", "nav.users"], ["#/audit", "nav.audit"], ["#/backup", "nav.backup"]] as const;
 </script>
@@ -23,6 +23,7 @@
         <option value="en">English</option>
       </select>
       <button type="button" class="quiet" onclick={onlogout}>{t("nav.logout")}</button>
+      <small>{t("nav.version", { version })} {#if source}<a href={source} target="_blank" rel="noreferrer">{t("nav.source")}</a>{/if}</small>
     </div>
   </nav>
   <main>{@render children()}</main>

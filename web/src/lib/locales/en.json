@@ -300,5 +300,7 @@
   "restore.waiting": "File checked. Gatewarden is restarting.",
   "restore.done": "Backup restored. Sign in with an account from this backup.",
   "restore.login": "Sign in",
-  "restore.lost": "Gatewarden has not answered for a minute. Check its logs: docker compose logs gatewarden"
+  "restore.lost": "Gatewarden has not answered for a minute. Check its logs: docker compose logs gatewarden",
+  "nav.version": "Version {version}, AGPL-3.0 licence.",
+  "nav.source": "Source code"
 }

@@ -13,6 +13,7 @@ import (
 	"gatewarden/internal/auth"
 	"gatewarden/internal/caddycfg"
 	"gatewarden/internal/store"
+	"gatewarden/internal/version"
 )
 
 const (
@@ -34,8 +35,15 @@ func (rt *router) authRoutes() {
 	rt.mux.HandleFunc("POST /api/logout", rt.requireUser(rt.logout))
 	rt.mux.HandleFunc("POST /api/me/password", rt.requireUser(rt.changePassword))
 	rt.mux.HandleFunc("GET /api/me", rt.requireUser(func(w http.ResponseWriter, _ *http.Request, s store.Session) {
-		writeJSON(w, http.StatusOK, map[string]string{"email": s.Email, "csrf": s.CSRF})
+		writeSession(w, s.Email, s.CSRF)
 	}))
+}
+
+// writeSession décrit la session ouverte et la version servie. Un visiteur non
+// connecté ne la voit pas : elle dirait quelles failles essayer.
+func writeSession(w http.ResponseWriter, email, csrf string) {
+	writeJSON(w, http.StatusOK, map[string]string{"email": email, "csrf": csrf,
+		"version": version.Version, "source": version.Source})
 }
 
 // requireUser vérifie la session et, hors GET et HEAD, le jeton CSRF.
@@ -177,7 +185,7 @@ func (rt *router) login(w http.ResponseWriter, r *http.Request) {
 	// Pas de Secure : l'interface est servie en HTTP sur le réseau local.
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTime.Seconds())})
-	writeJSON(w, http.StatusOK, map[string]string{"email": email, "csrf": csrf})
+	writeSession(w, email, csrf)
 }
 
 // logout ferme la session courante.

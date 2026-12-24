@@ -19,7 +19,9 @@ func hostBody(domain string, version int) string {
 func (c *client) list(t *testing.T, path string) string {
 	t.Helper()
 	req := httptest.NewRequest("GET", path, nil)
-	req.AddCookie(c.cookie)
+	if c.cookie != nil {
+		req.AddCookie(c.cookie)
+	}
 	rec := httptest.NewRecorder()
 	c.h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

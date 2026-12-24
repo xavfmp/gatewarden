@@ -1,9 +1,9 @@
 <!-- Connexion. -->
 <script lang="ts">
-  import { ApiError, api } from "../lib/api";
+  import { ApiError, api, type Session } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
-  let { ondone }: { ondone: (session: { email: string; csrf: string }) => void } = $props();
+  let { ondone }: { ondone: (session: Session) => void } = $props();
   let t = $derived(translator($locale));
   let email = $state(""), password = $state(""), error = $state("");
 
