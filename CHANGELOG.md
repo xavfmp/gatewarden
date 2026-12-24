@@ -3,7 +3,7 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
-## 0.2.0 (à venir)
+## 0.2.0 (2026-12-24)
 
 - Pare-feu applicatif (WAF) par site : désactivé, en observation ou bloquant, avec
   les règles OWASP CRS. Page « Sécurité » : requêtes signalées, et exceptions en un
