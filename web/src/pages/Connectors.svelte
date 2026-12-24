@@ -5,6 +5,7 @@
 <script lang="ts">
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import ConnectorState from "../components/ConnectorState.svelte";
+  import OpenPorts from "../components/OpenPorts.svelte";
   import { ApiError, api, type Connector, type ConnectorList } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
   import { onLeave } from "../lib/leave";
@@ -213,13 +214,7 @@
   </form>
 {:else}
   {#if !list.port}
-    <div class="panel">
-      <h2>{t("connectors.closedTitle")}</h2>
-      <p>{t("connectors.closedHelp")}</p>
-      <pre>COMPOSE_FILE=docker-compose.yml:docker-compose.connectors.yml
-GATEWARDEN_WIREGUARD_PORT=51820</pre>
-      <p>{t("connectors.closedApply")}</p>
-    </div>
+    <OpenPorts feature="connectors" />
   {:else if list.connectors.length === 0}
     <p class="empty">{t("connectors.empty")}</p>
   {/if}

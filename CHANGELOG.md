@@ -3,6 +3,16 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
+## 0.6.1 (à venir)
+
+- Installation en **un seul fichier** : `deploy/docker-compose.yml` réunit Gatewarden,
+  CrowdSec et IPv6 ; streams et connecteurs s'y activent en retirant des `#`. Les fichiers
+  séparés restent disponibles.
+- Pages « Streams » et « Connecteurs » : la marche à suivre pour ouvrir les ports couvre
+  les deux façons d'installer.
+
+Rien à faire pour mettre à jour depuis 0.6.0.
+
 ## 0.6.0 (2026-12-24)
 
 - Tableau de bord refait : grand graphique du trafic sur 24 heures, 7 ou 30 jours, comparé à

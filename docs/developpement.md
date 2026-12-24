@@ -10,6 +10,8 @@ sh test/e2e/run.sh        # bout en bout : image complète, ACME de test, restau
 sh test/image/check.sh gatewarden:e2e dev   # contenu de l'image
 sh test/image/connector.sh gatewarden-connector:e2e dev   # image du connecteur
 sh test/crowdsec/check.sh gatewarden:e2e    # CrowdSec réel (Internet requis, absent de la CI)
+sh test/crowdsec/check.sh gatewarden:e2e unique   # le même, avec le fichier de deploy/
+sh test/compose/check.sh                    # fichier unique, options activées ou non
 sh test/browser/run.sh gatewarden:e2e       # portail, passkeys, suivi du trafic et connecteur dans un vrai Chromium
 sh test/upgrade/check.sh gatewarden:e2e     # mise à jour depuis la dernière version publiée
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build

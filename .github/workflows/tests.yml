@@ -41,3 +41,4 @@ jobs:
           GATEWARDEN_STREAM_PORTS=20000-20019 docker compose -f docker-compose.yml -f docker-compose.streams.yml config -q
           docker compose -f docker-compose.yml -f docker-compose.connectors.yml config -q
           GATEWARDEN_CROWDSEC_KEY=cle-de-test-0123456789 docker compose -f docker-compose.yml -f docker-compose.crowdsec.yml config -q
+          sh test/compose/check.sh

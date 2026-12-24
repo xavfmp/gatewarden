@@ -216,6 +216,9 @@ try {
   await open(`${ADMIN}/?8#/connectors`);
   await sees("photos.site.test");
   await shot("admin-connecteurs");
+  await open(`${ADMIN}/?9#/streams`); // aucun port publié ici : le mode d'emploi
+  await sees("Aucun port n’est ouvert");
+  await shot("admin-streams-fermes");
   console.log("connecteur, au clavier aussi : ok");
 
   if (problems.length) throw new Error(problems.join("\n"));

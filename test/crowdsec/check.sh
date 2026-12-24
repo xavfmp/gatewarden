@@ -1,11 +1,13 @@
 #!/bin/sh
-# Vérifie docker-compose.crowdsec.yml tel qu'on l'installe : CrowdSec télécharge ses
+# Vérifie docker-compose.crowdsec.yml, ou le fichier unique de deploy/, tel qu'on l'installe : CrowdSec télécharge ses
 # règles, lit le journal d'accès de Gatewarden et en comprend chaque ligne.
 # Demande Internet, donc absent de l'intégration continue.
-# Usage : sh test/crowdsec/check.sh <image de Gatewarden>
+# Usage : sh test/crowdsec/check.sh <image de Gatewarden> [unique]
 set -eu
 cd "$(dirname "$0")/../.."
 image=${1:?image de Gatewarden attendue}
+files=docker-compose.yml:docker-compose.crowdsec.yml
+[ "${2:-}" != unique ] || files=deploy/docker-compose.yml
 dir=$(mktemp -d)
 # Remplace ce qui dépend de la machine : l'image et les ports publiés.
 cat > "$dir/test.yml" <<EOF
@@ -15,8 +17,8 @@ services:
     ports: !reset []
 EOF
 export GATEWARDEN_CROWDSEC_KEY=cle-de-test-0123456789
-export COMPOSE_FILE="docker-compose.yml:docker-compose.crowdsec.yml:$dir/test.yml"
-export COMPOSE_PROJECT_NAME=gatewarden-crowdsec-check
+export COMPOSE_FILE="$files:$dir/test.yml"
+export COMPOSE_PROJECT_NAME=gatewarden-crowdsec-check${2:+-$2}
 cleanup() {
   status=$?
   [ "$status" -eq 0 ] || docker compose logs --tail 30

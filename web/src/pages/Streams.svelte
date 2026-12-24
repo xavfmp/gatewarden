@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
+  import OpenPorts from "../components/OpenPorts.svelte";
   import TargetPlace from "../components/TargetPlace.svelte";
   import { ApiError, api, type Connector, type Stream } from "../lib/api";
   import { loadConnectors } from "../lib/connectors";
@@ -155,13 +156,7 @@
 {:else}
   <p class="help">{t("streams.help")}</p>
   {#if !ports}
-    <div class="panel add">
-      <h2>{t("streams.closedTitle")}</h2>
-      <p>{t("streams.closedHelp")}</p>
-      <pre>COMPOSE_FILE=docker-compose.yml:docker-compose.streams.yml
-GATEWARDEN_STREAM_PORTS=20000-20019</pre>
-      <p>{t("streams.closedApply")}</p>
-    </div>
+    <OpenPorts feature="streams" />
   {:else if streams.length === 0}
     <p class="empty">{t("streams.empty")}</p>
   {/if}

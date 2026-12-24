@@ -12,13 +12,39 @@ Version 0.6, jeune : à réserver aux essais.
 
 ## Démarrer
 
-Récupérez ce dépôt : `docker-compose.yml` télécharge l'image publiée,
+Deux façons d'installer, au choix. Elles lancent la même image,
 `ghcr.io/xavfmp/gatewarden`.
+
+### Un seul fichier (conseillé)
+
+Avec CrowdSec et IPv6. Demande Docker 27 ou plus récent. Dans un dossier vide :
+
+```sh
+base=https://raw.githubusercontent.com/xavfmp/gatewarden/main/deploy
+curl -fsSo docker-compose.yml "$base/docker-compose.yml"
+curl -fsSo .env "$base/.env.example"
+chmod 600 .env
+sed -i "s/^GATEWARDEN_CROWDSEC_KEY=.*/GATEWARDEN_CROWDSEC_KEY=$(openssl rand -hex 32)/" .env
+```
+
+Lisez `.env` : l'adresse de l'administration s'y règle. Puis passez à
+[« Lancer »](#lancer). Vos applications rejoignent le réseau Docker `gatewarden`, sans
+publier de port ; l'exemple est à la fin de `docker-compose.yml`.
+
+Dans la suite de cette page, `COMPOSE_FILE` ne vous concerne pas : CrowdSec est déjà là, et
+les ports des streams ou des connecteurs s'ouvrent en retirant les `#` des lignes prévues.
+
+### Plusieurs fichiers
+
+Récupérez ce dépôt : `docker-compose.yml` ne lance que Gatewarden, et chaque
+`docker-compose.….yml` ajoute une fonction.
 
 Pour construire l'image vous-même, créez un fichier `.env` à côté de
 `docker-compose.yml` avec
 `COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml`, et ajoutez `--build` à
 la commande suivante. Passer de l'une à l'autre garde vos données.
+
+### Lancer
 
 ```sh
 docker compose up -d
@@ -97,7 +123,8 @@ Avant d'activer :
 ### CrowdSec
 
 CrowdSec lit le journal d'accès des sites protégés, repère les attaques répétées et
-bannit leurs adresses. Il tourne dans un second conteneur. Dans le fichier `.env`, à
+bannit leurs adresses. Il tourne dans un second conteneur, déjà prévu par le fichier
+unique : cochez alors seulement la case dans la fiche des sites. Sinon, dans le fichier `.env`, à
 côté de `docker-compose.yml` :
 
 ```
@@ -297,7 +324,11 @@ Un nom n'appartient qu'à une seule fiche, quelle que soit la page.
 
 Un stream relaie un port tel quel vers un service qui n'est pas un site web : base
 de données, serveur de jeu, DNS… Docker doit publier les ports à l'avance ; aucun
-ne l'est par défaut. Dans un fichier `.env` à côté de `docker-compose.yml` :
+ne l'est par défaut.
+
+Avec le fichier unique, retirez le `#` et l'espace qui le suit devant les deux lignes
+`20000-20019` de `ports` et devant `GATEWARDEN_STREAM_PORTS`. Avec plusieurs fichiers, dans
+un fichier `.env` à côté de `docker-compose.yml` :
 
 ```sh
 COMPOSE_FILE=docker-compose.yml:docker-compose.streams.yml
@@ -335,7 +366,9 @@ aucun port, n'a besoin d'aucun droit et n'a pas accès à Docker.
 
 ### Une fois : ouvrir le port des connecteurs
 
-Sur la machine de Gatewarden, dans `.env` à côté de `docker-compose.yml` (si
+Sur la machine de Gatewarden, avec le fichier unique : retirez le `#` et l'espace qui le suit
+devant `"51820:51820/udp"` et devant `GATEWARDEN_WIREGUARD_PORT`. Avec plusieurs fichiers :
+dans `.env` à côté de `docker-compose.yml` (si
 `COMPOSE_FILE` y est déjà, complétez-la : les fichiers se séparent par « : ») :
 
 ```sh
@@ -351,14 +384,15 @@ Cette commande ne doit rien afficher :
 ss -lun | grep 51820
 ```
 
-Sinon, choisissez un autre port dans `.env`, par exemple 51821. Puis :
+Sinon, choisissez un autre port, par exemple 51821 (dans `.env`, ou aux trois endroits du
+fichier unique). Puis :
 
 ```sh
 docker compose up -d
 ```
 
 Si Docker répond « port is already allocated » ou « address already in use », Gatewarden est
-arrêté : changez de port dans `.env` et relancez la même commande.
+arrêté : changez de port de la même façon et relancez la même commande.
 
 Le port 51820/**UDP** doit être joignable depuis Internet : renvoyez-le vers cette machine
 sur votre routeur, et ouvrez-le chez votre hébergeur s'il a un pare-feu. Il ne répond à

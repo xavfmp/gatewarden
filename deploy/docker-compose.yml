@@ -1,0 +1,106 @@
+# Gatewarden et CrowdSec, en un seul fichier. Les réglages sont dans .env, à côté :
+# partez de .env.example. Ce fichier se suffit : ceux de la racine du dépôt
+# (docker-compose.*.yml) servent à l'autre façon d'installer, en plusieurs fichiers.
+#
+#   docker compose up -d
+#   docker compose logs gatewarden     # jeton pour créer le compte administrateur
+#
+# Ports à ouvrir sur la box ou le pare-feu : 80/TCP, 443/TCP et 443/UDP (HTTP/3).
+# Ne renvoyez jamais le port 81, c'est l'administration.
+# Demande Docker 27 et Compose 2.23.1 ou plus récents.
+name: gatewarden
+
+# Docker garde sinon les journaux des conteneurs sans limite de taille.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  gatewarden:
+    # 0.6 suit les corrections de la version 0.6 ; 0.6.0 ne bouge plus.
+    image: ghcr.io/xavfmp/gatewarden:${GATEWARDEN_VERSION:-0.6}
+    restart: unless-stopped
+    # Laisse finir les requêtes et arrête Caddy proprement avant d'être tué.
+    stop_grace_period: 30s
+    logging: *logging
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+      # Administration : cette machine seulement. Pour une autre adresse, ne changez
+      # pas cette ligne : c'est GATEWARDEN_ADMIN_BIND, dans .env.
+      - "${GATEWARDEN_ADMIN_BIND:-127.0.0.1}:81:81"
+      # Streams TCP/UDP (facultatif) : ôtez le # et l'espace qui le suit, ici et
+      # sous « environment ».
+      # - "20000-20019:20000-20019"
+      # - "20000-20019:20000-20019/udp"
+      # Connecteurs, pour les services d'autres machines (facultatif) : idem. Ce
+      # port UDP doit être libre sur cette machine, et renvoyé vers elle par la box.
+      # - "51820:51820/udp"
+    environment:
+      GATEWARDEN_ACME_EMAIL: ${GATEWARDEN_ACME_EMAIL:-}
+      GATEWARDEN_CROWDSEC_URL: http://crowdsec:8080
+      GATEWARDEN_CROWDSEC_KEY: ${GATEWARDEN_CROWDSEC_KEY:?indiquez dans .env le résultat de openssl rand -hex 32}
+      # À activer avec les ports du dessus : streams, puis connecteurs.
+      # GATEWARDEN_STREAM_PORTS: 20000-20019
+      # GATEWARDEN_WIREGUARD_PORT: 51820
+    volumes:
+      - data:/data
+      - logs:/var/log/gatewarden
+    networks:
+      - proxy
+
+  crowdsec:
+    image: crowdsecurity/crowdsec:v1.8.3
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      # Déclare Gatewarden, avec un droit de lecture seulement.
+      BOUNCER_KEY_gatewarden: ${GATEWARDEN_CROWDSEC_KEY:?indiquez dans .env le résultat de openssl rand -hex 32}
+      # Règles téléchargées au premier démarrage.
+      COLLECTIONS: crowdsecurity/caddy
+      DISABLE_ONLINE_API: ${GATEWARDEN_CROWDSEC_OFFLINE:-true}
+    configs:
+      - source: crowdsec-acquis
+        target: /etc/crowdsec/acquis.d/gatewarden.yaml
+    volumes:
+      - crowdsec-config:/etc/crowdsec
+      - crowdsec-data:/var/lib/crowdsec/data
+      # Les journaux d'accès seulement, en lecture : jamais /data.
+      - logs:/var/log/gatewarden:ro
+    networks:
+      - proxy
+
+configs:
+  crowdsec-acquis:
+    content: |
+      filenames:
+        - /var/log/gatewarden/access.log
+      labels:
+        type: caddy
+
+networks:
+  # Vos applications rejoignent ce réseau pour être publiées sans ouvrir de port.
+  # Dans leur propre fichier Compose :
+  #
+  #   services:
+  #     monappli:
+  #       networks: [gatewarden]
+  #   networks:
+  #     gatewarden:
+  #       external: true
+  #
+  # Dans Gatewarden, la cible est alors « monappli » et son port interne.
+  proxy:
+    name: gatewarden
+    # Sans IPv6 ici, les visiteurs IPv6 auraient tous l'adresse de Docker : CrowdSec
+    # et les statistiques les confondraient.
+    enable_ipv6: ${GATEWARDEN_IPV6:-true}
+
+volumes:
+  data: # réglages, comptes et certificats : à ne pas perdre
+  logs:
+  crowdsec-config:
+  crowdsec-data:
