@@ -65,13 +65,17 @@ func FreeAddress(used []netip.Addr) (free netip.Addr, ok bool) {
 // Normalize retire les espaces autour de la saisie.
 func (c *Connector) Normalize() { c.Name = strings.TrimSpace(c.Name) }
 
+// hidden dit si r ne se voit pas : contrôle, séparateur de lignes, mise en forme.
+func hidden(r rune) bool { return !unicode.IsGraphic(r) }
+
 // Validate renvoie les saisies refusées, au plus une par champ.
 func (c Connector) Validate() []host.FieldError {
 	if c.Name == "" {
 		return []host.FieldError{{Field: "name", Code: "required"}}
 	}
-	// Le nom est écrit dans un commentaire du fichier Compose.
-	if len(c.Name) > maxName || strings.ContainsFunc(c.Name, unicode.IsControl) {
+	// Le nom est écrit dans un commentaire du fichier Compose : ni fin de ligne, sous
+	// aucune de ses formes, ni caractère invisible.
+	if len(c.Name) > maxName || strings.ContainsFunc(c.Name, hidden) {
 		return []host.FieldError{{Field: "name", Code: "invalid"}}
 	}
 	return nil

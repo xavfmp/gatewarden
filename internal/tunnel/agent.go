@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -19,8 +20,13 @@ import (
 	"gatewarden/internal/connector"
 )
 
-// maxAgentConns borne les connexions relayées à la fois, et donc la mémoire.
-const maxAgentConns = 4096
+// Connexions relayées à la fois, qui bornent la mémoire. Les sessions UDP sont comptées à
+// part : un stream très sollicité ne doit pas fermer les sites. Chacune retient deux
+// tampons de la taille du plus grand paquet, soit 128 Mio pour toutes.
+const (
+	maxAgentTCP = 4096
+	maxAgentUDP = 1000
+)
 
 // maxRetry est l'attente la plus longue entre deux appels à un Gatewarden muet.
 const maxRetry = 30 * time.Second
@@ -36,14 +42,19 @@ type Agent struct {
 	Resolver *net.Resolver
 
 	net      *netstack.Net
+	received func() int64 // octets reçus de Gatewarden
 	conns    connSet
-	lastPing atomic.Int64 // date Unix en nanosecondes ; 0 : jamais
+	lastSeen atomic.Int64 // date Unix en nanosecondes ; 0 : jamais
 	instance string
+	next     int // adresse de Gatewarden à essayer, s'il en a plusieurs
+
+	maxTCP, maxUDP int64 // limites ; celles du programme si 0
+	tcp, udp       atomic.Int64
 }
 
 // Connected dit si Gatewarden s'est manifesté récemment.
 func (a *Agent) Connected() bool {
-	return time.Since(time.Unix(0, a.lastPing.Load())) < silence
+	return time.Since(time.Unix(0, a.lastSeen.Load())) < silence
 }
 
 // Run tient le tunnel jusqu'à la fin de ctx.
@@ -51,6 +62,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.Resolver == nil {
 		a.Resolver = net.DefaultResolver
 	}
+	a.maxTCP, a.maxUDP = cmp.Or(a.maxTCP, maxAgentTCP), cmp.Or(a.maxUDP, maxAgentUDP)
 	a.instance = auth.NewToken()[:16]
 	tun, network, err := netstack.CreateNetTUN([]netip.Addr{a.Token.Address}, nil, mtu)
 	if err != nil {
@@ -58,8 +70,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	}
 	a.net = network
 	dev := device.NewDevice(tun, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
+	a.received = func() int64 { return received(dev, a.Token.Server.Hex()) }
 	defer dev.Close()
-	defer a.conns.closeAll()
+	defer a.conns.end()
 	if err := dev.IpcSet("private_key=" + a.Token.Private.Hex() + "\n"); err != nil {
 		return err
 	}
@@ -107,6 +120,7 @@ func (a *Agent) keepCalling(ctx context.Context, dev *device.Device) {
 						complained = true
 					}
 					wait = min(2*wait, maxRetry)
+					a.next++
 				}
 				if err := a.call(ctx, dev); err != nil && !complained {
 					a.Logf("%v", err)
@@ -137,7 +151,7 @@ func (a *Agent) call(ctx context.Context, dev *device.Device) error {
 		return fmt.Errorf("adresse de Gatewarden introuvable : %w", err)
 	}
 	return dev.IpcSet(fmt.Sprintf("replace_peers=true\npublic_key=%s\npreshared_key=%s\nendpoint=%s\nallowed_ip=%s/32\npersistent_keepalive_interval=25\n",
-		a.Token.Server.Hex(), a.Token.Shared.Hex(), netip.AddrPortFrom(addresses[0], uint16(port)), connector.GatewayAddress))
+		a.Token.Server.Hex(), a.Token.Shared.Hex(), netip.AddrPortFrom(addresses[a.next%len(addresses)], uint16(port)), connector.GatewayAddress))
 }
 
 // lookup renvoie au moins une adresse de name, IPv4 d'abord : c'est la plus sûre
@@ -173,10 +187,17 @@ func (a *Agent) serve(ctx context.Context, c halfCloser) {
 		return
 	}
 	answer := response{V: protocolVersion}
-	if req.Network != networkControl && a.conns.size() > maxAgentConns {
-		answer.Error = CodeBusy
-		writeLine(c, answer)
-		return
+	open, limit := &a.tcp, a.maxTCP
+	if req.Network == networkUDP {
+		open, limit = &a.udp, a.maxUDP
+	}
+	if req.Network != networkControl {
+		defer open.Add(-1)
+		if open.Add(1) > limit {
+			answer.Error = CodeBusy
+			writeLine(c, answer)
+			return
+		}
 	}
 	switch req.Network {
 	case networkControl:
@@ -185,9 +206,11 @@ func (a *Agent) serve(ctx context.Context, c halfCloser) {
 			return
 		}
 		// Chaque ligne reçue est renvoyée ; le silence ferme la connexion.
+		alive := func() { a.lastSeen.Store(time.Now().UnixNano()) }
+		alive()
+		c.SetDeadline(time.Time{})
+		r.Reset(lively{Conn: c, received: a.received, alive: alive})
 		for {
-			a.lastPing.Store(time.Now().UnixNano())
-			c.SetDeadline(time.Now().Add(silence))
 			line, err := r.ReadSlice('\n')
 			if err != nil {
 				return

@@ -343,9 +343,22 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.connectors.yml
 GATEWARDEN_WIREGUARD_PORT=51820
 ```
 
+**Vérifiez d'abord que ce port est libre** : si un WireGuard tourne déjà sur cette machine, il
+le prend sans doute, et Docker ne pourrait plus démarrer Gatewarden ni aucun de vos sites.
+Cette commande ne doit rien afficher :
+
+```sh
+ss -lun | grep 51820
+```
+
+Sinon, choisissez un autre port dans `.env`, par exemple 51821. Puis :
+
 ```sh
 docker compose up -d
 ```
+
+Si Docker répond « port is already allocated » ou « address already in use », Gatewarden est
+arrêté : changez de port dans `.env` et relancez la même commande.
 
 Le port 51820/**UDP** doit être joignable depuis Internet : renvoyez-le vers cette machine
 sur votre routeur, et ouvrez-le chez votre hébergeur s'il a un pare-feu. Il ne répond à
@@ -405,6 +418,8 @@ publier son port.
 - Quand un connecteur se tait, ses sites patientent quelques secondes, puis répondent 502 ;
   le tableau de bord prévient. Tout repart seul à son retour. Un service coupé pendant un
   téléchargement ne le reprend pas.
+- Si la ligne de la machine distante est saturée, par de gros téléchargements par exemple,
+  de nouvelles visites peuvent recevoir une erreur 502 en attendant.
 - Mettre à jour un connecteur : quand la page le demande, écrivez l'image indiquée dans son
   fichier, puis `docker compose up -d`. Pour une simple correction :
   `docker compose pull && docker compose up -d`.
@@ -420,8 +435,9 @@ souvent :
 - Rien ne va plus après un changement d'heure de la machine distante : si son horloge a
   reculé, Gatewarden l'ignore, par sécurité, jusqu'à ce qu'elle ait rattrapé l'ancienne
   heure. Remettez-la à l'heure, ou redémarrez Gatewarden.
-- Le port est déjà pris sur la machine de Gatewarden, par un autre WireGuard : la page le
-  dit. Changez `GATEWARDEN_WIREGUARD_PORT`, puis l'adresse publique (`vpn.exemple.fr:51821`).
+- Vous avez changé `GATEWARDEN_WIREGUARD_PORT` : changez aussi le port dans l'adresse
+  publique (`vpn.exemple.fr:51821`), puis donnez un nouveau jeton à chaque connecteur. Le
+  port est écrit dans le jeton.
 
 ## Certificats
 

@@ -38,7 +38,14 @@ func Compose(c Connector, t Token, image, lang string) string {
 		text = composeTexts["en"]
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, text.head, c.Name, t.Endpoint)
+	// Un nom restauré d'une sauvegarde n'a pas été vérifié.
+	name := strings.Map(func(r rune) rune {
+		if hidden(r) {
+			return ' '
+		}
+		return r
+	}, c.Name)
+	fmt.Fprintf(&b, text.head, name, t.Endpoint)
 	fmt.Fprintf(&b, `
 services:
   connector:

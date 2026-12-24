@@ -698,7 +698,7 @@
   "connectors.deleteConfirm": "Supprimer le connecteur « {name} » ? Son jeton ne marchera plus.",
   "connectors.trouble": "Un connecteur ne se connecte pas ? Vérifiez que son conteneur tourne et que le port UDP {port} mène à Gatewarden. Après un redémarrage de Gatewarden, comptez quelques secondes. Ce qu’il en dit, sur sa machine :",
   "connectors.closedTitle": "Le port des connecteurs n’est pas ouvert",
-  "connectors.closedHelp": "Dans le fichier .env placé à côté de docker-compose.yml, ajoutez ces lignes. Si COMPOSE_FILE y est déjà, complétez-la : les fichiers se séparent par « : ».",
+  "connectors.closedHelp": "Dans le fichier .env placé à côté de docker-compose.yml, ajoutez ces lignes. Si COMPOSE_FILE y est déjà, complétez-la : les fichiers se séparent par « : ». Vérifiez d’abord qu’aucun WireGuard n’occupe déjà ce port sur cette machine : Docker ne pourrait plus démarrer Gatewarden.",
   "connectors.closedApply": "Appliquez avec : docker compose up -d. Renvoyez aussi ce port UDP vers cette machine sur votre routeur.",
   "target.place": "Où est la cible ?",
   "target.direct": "Joignable directement",

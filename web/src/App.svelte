@@ -3,6 +3,7 @@
   import Layout from "./components/Layout.svelte";
   import { ApiError, api, onUnauthorized, setCsrf, type Session } from "./lib/api";
   import { locale, translator } from "./lib/i18n";
+  import { retained } from "./lib/leave";
   import Account from "./pages/Account.svelte";
   import Audit from "./pages/Audit.svelte";
   import Backup from "./pages/Backup.svelte";
@@ -51,6 +52,13 @@
   }
   boot();
 
+  /** Change de page, sauf si celle qui est ouverte le retient. */
+  function navigate() {
+    const target = location.hash || "#/";
+    if (target !== hash && retained(target)) history.pushState(null, "", hash);
+    else hash = target;
+  }
+
   /** Après une restauration, les comptes et les sessions sont ceux de la sauvegarde. */
   function restored() {
     setCsrf("");
@@ -78,7 +86,7 @@
   }
 </script>
 
-<svelte:window onhashchange={() => (hash = location.hash || "#/")} />
+<svelte:window onhashchange={navigate} />
 
 {#if screen === "setup"}
   <Setup ondone={() => (screen = "login")} />

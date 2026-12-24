@@ -154,7 +154,8 @@ func (g *Gateway) Apply(s State) error {
 			c.Public.Hex(), c.Shared.Hex(), c.Address)); err != nil {
 			return err
 		}
-		g.links[id] = newLink(g.net, c)
+		dev, key := g.dev, c.Public.Hex()
+		g.links[id] = newLink(g.net, c, func() int64 { return received(dev, key) })
 	}
 	return nil
 }
@@ -275,6 +276,7 @@ func (g *Gateway) Status() map[int64]Status {
 type link struct {
 	connector connector.Connector
 	net       *netstack.Net
+	received  func() int64 // octets reçus de lui
 	cancel    context.CancelFunc
 	conns     connSet
 
@@ -284,14 +286,15 @@ type link struct {
 	downSince time.Time
 	lastSeen  time.Time
 	version   string
+	instance  string               // la dernière qui a répondu
 	instances map[string]time.Time // vues récemment, pour repérer un jeton employé deux fois
 	duplicate time.Time            // dernière preuve d'un double emploi
 }
 
 // newLink surveille le connecteur c.
-func newLink(network *netstack.Net, c connector.Connector) *link {
+func newLink(network *netstack.Net, c connector.Connector, received func() int64) *link {
 	ctx, cancel := context.WithCancel(context.Background())
-	l := &link{connector: c, net: network, cancel: cancel, changed: make(chan struct{}), downSince: time.Now(), instances: map[string]time.Time{}}
+	l := &link{connector: c, net: network, received: received, cancel: cancel, changed: make(chan struct{}), downSince: time.Now(), instances: map[string]time.Time{}}
 	go l.watch(ctx)
 	return l
 }
@@ -299,7 +302,7 @@ func newLink(network *netstack.Net, c connector.Connector) *link {
 // stop arrête la surveillance et ferme les connexions.
 func (l *link) stop() {
 	l.cancel()
-	l.conns.closeAll()
+	l.conns.end()
 }
 
 // setUp note l'état du tunnel.
@@ -348,16 +351,15 @@ func (l *link) control(ctx context.Context) {
 	defer c.Close()
 	defer context.AfterFunc(ctx, func() { c.Close() })()
 	l.greet(word(c.answer.Version), word(c.answer.Instance))
+	l.seen()
+	c.reader.Reset(lively{Conn: c.halfCloser, received: l.received, alive: l.seen})
 	for {
-		l.seen()
-		c.SetDeadline(time.Now().Add(silence))
 		if _, err := c.Write([]byte("ping\n")); err != nil {
 			return
 		}
 		if line, err := c.reader.ReadSlice('\n'); err != nil || string(line) != "ping\n" {
 			return
 		}
-		l.seen()
 		select {
 		case <-ctx.Done():
 			return
@@ -376,13 +378,16 @@ func (l *link) greet(version, instance string) {
 			delete(l.instances, other)
 		}
 	}
-	// Un connecteur relancé change d'instance une fois ; deux connecteurs alternent.
-	if _, known := l.instances[instance]; known && len(l.instances) > 1 {
+	// Un connecteur relancé change d'instance, sans jamais revenir à l'ancienne ; deux
+	// connecteurs alternent.
+	_, known := l.instances[instance]
+	if known && instance != l.instance {
 		l.duplicate = now
 	}
-	if len(l.instances) < 16 {
+	if known || len(l.instances) < 16 {
 		l.instances[instance] = now
 	}
+	l.instance = instance
 	l.mu.Unlock()
 	l.setUp(true)
 }

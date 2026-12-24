@@ -32,9 +32,10 @@ type wire struct {
 	cut     atomic.Bool
 	front   net.PacketConn
 
-	mu   sync.Mutex
-	back net.Conn // vers Gatewarden
-	from net.Addr
+	mu    sync.Mutex
+	back  net.Conn // vers Gatewarden
+	from  net.Addr
+	queue chan []byte // vers Gatewarden, quand la ligne est lente
 }
 
 // newWire tend une ligne vers le port de Gatewarden.
@@ -56,7 +57,11 @@ func newWire(t *testing.T, port int) *wire {
 			w.mu.Lock()
 			w.from = from
 			if !w.cut.Load() && err == nil {
-				w.back.Write(b[:n])
+				if w.queue != nil {
+					w.queue <- bytes.Clone(b[:n])
+				} else {
+					w.back.Write(b[:n])
+				}
 			}
 			w.mu.Unlock()
 		}

@@ -7,6 +7,7 @@
   import ConnectorState from "../components/ConnectorState.svelte";
   import { ApiError, api, type Connector, type ConnectorList } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
+  import { onLeave } from "../lib/leave";
 
   let t = $derived(translator($locale));
   let list = $state<ConnectorList | null>(null);
@@ -132,6 +133,13 @@
     event.preventDefault();
     leaving = href;
   }
+
+  // De même pour le bouton Précédent et une adresse saisie.
+  $effect(() => onLeave((target) => {
+    if (!issued || taken) return false;
+    leaving = target;
+    return true;
+  }));
 
   /** Quitte sans le fichier. */
   function leave() {

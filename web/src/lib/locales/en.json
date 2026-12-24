@@ -698,7 +698,7 @@
   "connectors.deleteConfirm": "Delete the connector “{name}”? Its token will no longer work.",
   "connectors.trouble": "A connector does not connect? Check that its container is running and that UDP port {port} leads to Gatewarden. After Gatewarden restarts, allow a few seconds. What it says, on its machine:",
   "connectors.closedTitle": "The connector port is not open",
-  "connectors.closedHelp": "In the .env file next to docker-compose.yml, add these lines. If COMPOSE_FILE is already there, extend it: files are separated by “:”.",
+  "connectors.closedHelp": "In the .env file next to docker-compose.yml, add these lines. If COMPOSE_FILE is already there, extend it: files are separated by “:”. First check that no WireGuard already uses this port on this machine: Docker could no longer start Gatewarden.",
   "connectors.closedApply": "Apply with: docker compose up -d. Also forward this UDP port to this machine on your router.",
   "target.place": "Where is the target?",
   "target.direct": "Reachable directly",

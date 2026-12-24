@@ -11,7 +11,7 @@ import (
 
 // TestValidation : le nom, et l'adresse publique sous toutes ses formes.
 func TestValidation(t *testing.T) {
-	for name, code := range map[string]string{" maison ": "", " ": "required", strings.Repeat("x", 101): "invalid", "a\nservices:": "invalid"} {
+	for name, code := range map[string]string{" maison ": "", " ": "required", strings.Repeat("x", 101): "invalid", "a\nservices:": "invalid", "a\u2028services:": "invalid", "a\u200bb": "invalid"} {
 		c := Connector{Name: name}
 		c.Normalize()
 		errs := c.Validate()

@@ -26,11 +26,10 @@ const (
 	maxLine         = 4096 // d'une demande ou d'une réponse
 )
 
-// Délais. Une adresse muette plus longtemps que silence est tenue pour perdue.
+// Délais. Voir aussi silence, dans lively.go.
 const (
 	answerDelay  = 5 * time.Second
 	pingInterval = 5 * time.Second
-	silence      = 12 * time.Second
 )
 
 // Réseaux d'une demande.

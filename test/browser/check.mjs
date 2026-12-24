@@ -185,6 +185,10 @@ try {
   await sees("Quitter quand même");
   await shot("admin-connecteur-quitter");
   await button("Annuler");
+  await run("location.hash = '#/hosts'"); // comme le bouton Précédent
+  await sees("Quitter quand même");
+  await button("Annuler");
+  await sees("Lancez le connecteur");
   const token = /GATEWARDEN_TOKEN: (\S+)/.exec(await run("document.querySelector('#compose').value"))[1];
   writeFileSync("/handed/token", token);
   await until("connecteur connecté", async () => !(await text()).includes("Pas encore connecté") && (await text()).includes("Connecté"), 40);

@@ -9,12 +9,18 @@ import (
 type connSet struct {
 	mu    sync.Mutex
 	conns map[io.Closer]struct{}
+	ended bool
 }
 
-// add retient c. Renvoie ce qu'il faut appeler quand c est finie.
+// add retient c. Renvoie ce qu'il faut appeler quand c est finie. Après end, c est
+// fermée aussitôt.
 func (s *connSet) add(c io.Closer) (remove func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.ended {
+		go c.Close() // sans retenir le verrou
+		return func() {}
+	}
 	if s.conns == nil {
 		s.conns = map[io.Closer]struct{}{}
 	}
@@ -26,13 +32,6 @@ func (s *connSet) add(c io.Closer) (remove func()) {
 	}
 }
 
-// size compte les connexions retenues.
-func (s *connSet) size() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return len(s.conns)
-}
-
 // closeAll ferme toutes les connexions retenues.
 func (s *connSet) closeAll() {
 	s.mu.Lock()
@@ -42,4 +41,12 @@ func (s *connSet) closeAll() {
 	for c := range conns {
 		c.Close()
 	}
+}
+
+// end ferme toutes les connexions, et celles qui viendraient encore.
+func (s *connSet) end() {
+	s.mu.Lock()
+	s.ended = true
+	s.mu.Unlock()
+	s.closeAll()
 }
