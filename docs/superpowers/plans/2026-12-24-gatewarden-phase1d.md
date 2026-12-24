@@ -1,7 +1,5 @@
 # Gatewarden phase 1D : sauvegarde, restauration, images publiées et versions — plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** sauvegarder et restaurer Gatewarden depuis l'interface, y compris sur une machine neuve, et l'installer à partir d'une image versionnée au lieu de le compiler.
 
 **Architecture:** une sauvegarde est un seul fichier chiffré par phrase secrète : une copie cohérente de la base et le dossier de Caddy. Une restauration est entièrement vérifiée dans un dossier à part, puis mise en place au redémarrage du processus, base fermée. La publication est un workflow GitHub Actions déclenché par une étiquette `vX.Y.Z`.

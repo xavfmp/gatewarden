@@ -44,10 +44,9 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 ## Règles
 
-- Aucun secret (mot de passe, phrase secrète, identifiant DNS, clé privée) dans une réponse de l'API, le
-  journal ou les traces : les messages de Caddy passent par
+- Aucun secret (mot de passe, phrase secrète, identifiant DNS, clé privée) dans une
+  réponse de l'API, le journal ou les traces : les messages de Caddy passent par
   `dnsprovider.Redactor`.
-
 - La base fait foi : si Caddy refuse une configuration, rien n'est enregistré.
 - Caddy accepte sans erreur deux streams sur un même port, ou une variable
   `{env.X}` dans une cible : c'est à Gatewarden de les refuser.

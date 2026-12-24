@@ -1,7 +1,5 @@
 # Gatewarden phase 1B : solidité, comptes et certificats — plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** corriger les défauts reportés de la phase 1A, gérer les comptes d'administration, montrer l'état des certificats et obtenir des certificats `*.` par DNS-01 chez les principaux fournisseurs (dont OVH et Gandi).
 
 **Architecture:** mêmes paquets qu'en 1A. L'état des certificats vient des fichiers que Caddy écrit sous `/data/caddy/certificates` et de ses journaux d'erreur ; les identifiants DNS sont en base et ne ressortent jamais par l'API. Un catalogue décrit les réglages de chaque fournisseur : l'interface construit ses formulaires à partir de lui.

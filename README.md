@@ -2,18 +2,27 @@
 
 Gestionnaire de reverse proxy avec interface web, sur une base Caddy.
 
-**Statut : en développement (phase 1D).** Hôtes proxy, redirections, domaines en
-404 et streams TCP/UDP ; certificats Let’s Encrypt (validation par HTTP ou par DNS
-chez 22 fournisseurs, dont OVH et Gandi), internes ou importés, avec leur état ;
-HTTP/1.1, 2 et 3 ; sauvegarde chiffrée et restauration ; plusieurs administrateurs ; journal des changements ; interface
-en français et en anglais. À réserver aux essais.
+**Statut : version 0.1, jeune.** À réserver aux essais pour l'instant.
+
+Ce qui marche aujourd'hui :
+
+- hôtes proxy, redirections, domaines en 404, streams TCP et UDP ;
+- HTTP/1.1, HTTP/2 et HTTP/3 ;
+- certificats Let’s Encrypt, validés par HTTP ou par DNS chez 22 fournisseurs (OVH,
+  Gandi, Cloudflare…), certificats internes ou importés ;
+- sauvegarde chiffrée et restauration ;
+- plusieurs administrateurs et journal des changements ;
+- interface en français et en anglais.
+
+Prévu ensuite : pare-feu applicatif (WAF) et CrowdSec par site, authentification
+avec LDAP, recherche dans les logs et statistiques, puis tunnels WireGuard.
 
 - [Installer](docs/installation.md) (Docker requis)
 - [Développer](docs/developpement.md)
 - [Versions](CHANGELOG.md)
 - [Signaler une faille](SECURITY.md)
-- Design : `docs/superpowers/specs/2026-12-23-gatewarden-design.md`
-- Résultats du prototype : `phase0/RESULTS.md`
+- [Design](docs/superpowers/specs/2026-12-23-gatewarden-design.md)
+- [Résultats du prototype](phase0/RESULTS.md)
 
 ## Licence
 

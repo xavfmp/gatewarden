@@ -1,7 +1,5 @@
 # Gatewarden phase 1C : redirections, hôtes 404, streams et certificats importés — plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** compléter ce que NPM sait faire : rediriger un domaine, fermer un domaine avec un 404, relayer un port TCP ou UDP, et utiliser son propre certificat.
 
 **Architecture:** redirections et hôtes 404 sont des variantes (`kind`) de l'hôte existant : même table, mêmes noms uniques, mêmes certificats, même versionnage. Les streams ont leur table et l'application `layer4` de Caddy. Un certificat importé est en base et chargé par `load_pem` ; une politique de connexion par hôte le désigne.

@@ -1,7 +1,5 @@
 # Gatewarden phase 0 (prototype de validation) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** prouver, ou infirmer, qu'une build unique de Caddy tient les promesses du design : HTTP/3, ML-KEM, ACME, OCSP stapling, WAF, CrowdSec, streams, chargement à chaud.
 
 **Architecture:** une image Docker de Caddy avec ses modules, et un banc de test Docker Compose (service d'exemple, Pebble, répondeur OCSP, CrowdSec). Des tests Go envoient la configuration JSON à l'API d'administration de Caddy et vérifient le comportement. Aucun code produit : le résultat est `phase0/RESULTS.md`.

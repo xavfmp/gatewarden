@@ -1,7 +1,5 @@
 # Gatewarden phase 1A (socle : hôtes proxy de bout en bout) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** `docker compose up`, créer son compte, ajouter un domaine dans l'interface web, et le site est servi en HTTPS (HTTP/2 et HTTP/3) avec son certificat.
 
 **Architecture:** un conteneur unique. Le binaire Go `gatewarden` détient la base SQLite (source de vérité), lance Caddy, lui envoie une configuration JSON régénérée en entier par une socket Unix, et sert l'API et l'interface web.
