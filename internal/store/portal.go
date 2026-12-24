@@ -169,3 +169,90 @@ func CloseSessionToken(tx *sql.Tx, tokenHash string) error {
 	_, err := tx.Exec("DELETE FROM member_sessions WHERE token_hash=?", tokenHash)
 	return err
 }
+
+// SavePortalSettings remplace les réglages si p.Version est la version enregistrée.
+func SavePortalSettings(tx *sql.Tx, p PortalSettings) error {
+	res, err := tx.Exec("UPDATE portal_settings SET idle=?, lifetime=?, remember=?, version=version+1 WHERE version=?",
+		p.Idle, p.Lifetime, p.Remember, p.Version)
+	if err != nil {
+		return err
+	}
+	return versioned(tx, res, "portal_settings", 1)
+}
+
+// SetInvite donne au membre une nouvelle invitation ; la précédente ne vaut plus.
+func SetInvite(tx *sql.Tx, memberID int64, tokenHash string, expires time.Time) error {
+	_, err := tx.Exec("INSERT OR REPLACE INTO member_invites (member_id, token_hash, expires_at) VALUES (?,?,?)",
+		memberID, tokenHash, expires.Unix())
+	return err
+}
+
+// invited choisit le membre actif dont l'invitation ?1 vaut encore à ?2.
+const invited = "WHERE m.enabled AND m.id = (SELECT member_id FROM member_invites WHERE token_hash = ?1 AND expires_at > ?2)"
+
+// InvitedMember renvoie le membre à qui l'invitation est destinée, ou ErrNotFound.
+func (s *Store) InvitedMember(ctx context.Context, tokenHash string, now time.Time) (Member, error) {
+	return oneMember(queryMembers(ctx, s.db, invited, tokenHash, now.Unix()))
+}
+
+// UseInvite consomme l'invitation et renvoie son membre, ou ErrNotFound.
+func UseInvite(ctx context.Context, tx *sql.Tx, tokenHash string, now time.Time) (Member, error) {
+	m, err := oneMember(queryMembers(ctx, tx, invited, tokenHash, now.Unix()))
+	if err != nil {
+		return m, err
+	}
+	_, err = tx.Exec("DELETE FROM member_invites WHERE token_hash=?", tokenHash)
+	return m, err
+}
+
+// Passkey est une clé d'accès enregistrée par un membre.
+type Passkey struct {
+	ID           int64  `json:"id"`
+	MemberID     int64  `json:"-"`
+	CredentialID string `json:"-"` // en base64url
+	RPID         string `json:"-"` // nom du portail pour lequel elle vaut
+	Name         string `json:"name"`
+	Data         string `json:"-"` // clé publique et état, en JSON
+	CreatedAt    int64  `json:"createdAt"`
+	LastUsed     int64  `json:"lastUsed"` // 0 : jamais
+}
+
+// AddPasskey enregistre k.
+func AddPasskey(tx *sql.Tx, k Passkey) error {
+	_, err := tx.Exec("INSERT INTO member_passkeys (member_id, credential_id, rp_id, name, data, created_at) VALUES (?,?,?,?,?,?)",
+		k.MemberID, k.CredentialID, k.RPID, k.Name, k.Data, k.CreatedAt)
+	return err
+}
+
+// Passkeys renvoie les passkeys du membre valables pour le portail rpID, par
+// ancienneté.
+func (s *Store) Passkeys(ctx context.Context, memberID int64, rpID string) ([]Passkey, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, member_id, credential_id, rp_id, name, data, created_at, last_used
+		FROM member_passkeys WHERE member_id=? AND rp_id=? ORDER BY id`, memberID, rpID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Passkey{}
+	for rows.Next() {
+		var k Passkey
+		if err := rows.Scan(&k.ID, &k.MemberID, &k.CredentialID, &k.RPID, &k.Name, &k.Data, &k.CreatedAt, &k.LastUsed); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+// DeletePasskey retire la passkey id du membre, et ferme ses sessions sauf keep
+// (0 : toutes) : l'une d'elles a pu être ouverte avec elle.
+func DeletePasskey(tx *sql.Tx, memberID, id, keep int64) error {
+	res, err := tx.Exec("DELETE FROM member_passkeys WHERE id=? AND member_id=?", id, memberID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return cmpErr(err, ErrNotFound)
+	}
+	return CloseMemberSessions(tx, memberID, keep)
+}

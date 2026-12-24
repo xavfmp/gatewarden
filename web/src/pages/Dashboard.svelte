@@ -18,7 +18,7 @@
 
   /** Nombre d'hôtes actifs de chaque variante. */
   function count(hosts: Host[]): Record<HostKind, number> {
-    const active = { proxy: 0, redirect: 0, notfound: 0 };
+    const active = { proxy: 0, redirect: 0, notfound: 0, portal: 0 };
     for (const h of hosts) if (h.enabled) active[h.kind]++;
     return active;
   }

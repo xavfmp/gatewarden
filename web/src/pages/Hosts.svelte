@@ -2,23 +2,25 @@
 <script lang="ts">
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import HostForm from "../components/HostForm.svelte";
-  import { ApiError, api, type Certificate, type CustomCertificate, type DnsAccount, type Host, type HostKind, type SecurityStatus } from "../lib/api";
+  import { ApiError, api, type Certificate, type CustomCertificate, type DnsAccount, type Host, type HostKind, type Member, type SecurityStatus } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
   let { kind = "proxy" }: { kind?: HostKind } = $props();
   let t = $derived(translator($locale));
   // Préfixe des textes propres à la variante.
-  let texts = $derived(({ proxy: "hosts", redirect: "redirects", notfound: "notfound" } as const)[kind]);
+  let texts = $derived(({ proxy: "hosts", redirect: "redirects", notfound: "notfound", portal: "members" } as const)[kind]);
   let hosts = $state<Host[] | null>(null);
   let search = $state("");
   let accounts = $state<DnsAccount[]>([]);
   let certificates = $state<CustomCertificate[]>([]);
+  let members = $state<Member[] | null>(null); // null : inconnus
   let crowdsec = $state<boolean | null>(null); // CrowdSec est-il réglé ?
   let failed = $state(new Set<number>()); // hôtes dont un certificat a échoué
   let editing = $state<Host | null | undefined>(undefined); // undefined : fiche fermée
   let deleting = $state<Host | null>(null);
   let error = $state<ApiError | null>(null);
 
+  let portal = $derived(hosts === null ? null : hosts.some((h) => h.kind === "portal" && h.enabled));
   let mine = $derived((hosts ?? []).filter((h) => h.kind === kind));
   let shown = $derived(mine.filter((h) => `${h.domains.join(" ")} ${destination(h)}`.toLowerCase().includes(search.toLowerCase())));
 
@@ -68,6 +70,9 @@
     api<CustomCertificate[]>("GET", "/api/certificates/custom")
       .then((list) => (certificates = list))
       .catch(() => {});
+    api<Member[]>("GET", "/api/members")
+      .then((list) => (members = list))
+      .catch(() => {});
     api<SecurityStatus>("GET", "/api/security/status")
       .then((status) => (crowdsec = status.crowdsec.state !== "disabled"))
       .catch(() => {});
@@ -77,7 +82,7 @@
 <svelte:window onfocus={loadChoices} />
 
 {#if editing !== undefined}
-  <HostForm {kind} {accounts} {certificates} {crowdsec} host={editing} oncancel={() => { editing = undefined; load(); }} onsaved={() => { editing = undefined; load(); }} />
+  <HostForm {kind} {accounts} {certificates} {crowdsec} {members} {portal} host={editing} oncancel={() => { editing = undefined; load(); }} onsaved={() => { editing = undefined; load(); }} />
 {:else}
   <div class="heading">
     <h1>{t(`nav.${texts}`)}</h1>
@@ -103,6 +108,7 @@
           {#if h.kind === "redirect"}<span class="meta">{h.redirectCode}{h.keepPath ? `, ${t("redirects.pathKept")}` : ""}</span>{/if}
           <span class="meta">{t("hosts.certificate")} : {t(`tls.${h.tls}`)}</span>
           {#if failed.has(h.id)}<a class="bad" href="#/certificates">{t("hosts.certificateProblem")}</a>{/if}
+          {#if h.access === "members" || h.access === "selected"}<span class="meta">{t(`hosts.access.${h.access}`)}</span>{/if}
           {#if h.waf === "observe" || h.waf === "block"}<span class="meta">{t(`hosts.waf.${h.waf}`)}</span>{/if}
           {#if h.crowdsec}<span class="meta">CrowdSec</span>{/if}
           <span class="meta">{t(h.enabled ? "hosts.enabled" : "hosts.disabled")}</span>

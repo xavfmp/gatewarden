@@ -60,7 +60,7 @@ func newService(t *testing.T) (*Service, *fakeEngine) {
 	}
 	t.Cleanup(func() { db.Close() })
 	f := &fakeEngine{}
-	return NewService(db, f, caddycfg.Options{AdminSocket: "/x.sock", DataDir: "/data"}), f
+	return NewService(db, f, caddycfg.Options{AdminSocket: "/x.sock", DataDir: "/data", PortalSocket: "/p.sock"}), f
 }
 
 // TestReapplyFromStore : au démarrage, la configuration vient de la base.

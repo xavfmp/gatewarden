@@ -14,8 +14,8 @@ export interface FieldError {
   code: string;
 }
 
-/** Ce que fait un hôte : relayer, rediriger ou répondre 404. */
-export type HostKind = "proxy" | "redirect" | "notfound";
+/** Ce que fait un hôte : relayer, rediriger, répondre 404 ou connecter les membres. */
+export type HostKind = "proxy" | "redirect" | "notfound" | "portal";
 
 /** Hôte, tel que l'API le donne et l'attend. Le serveur vide les champs
  *  étrangers à la variante. */
@@ -45,6 +45,45 @@ export interface Host {
   wafBinary: boolean;
   wafExclusions: number[];
   crowdsec: boolean;
+  access: AccessMode;
+  accessGroups: string[];
+  accessMembers: number[];
+  accessPasskey: boolean;
+  accessPaths: string[];
+}
+
+/** Qui peut ouvrir un site : tout le monde, tous les membres, ou certains. */
+export type AccessMode = "public" | "members" | "selected";
+
+/** Personne qui peut ouvrir les sites réservés ; lastLogin vaut 0 avant sa première connexion. */
+export interface Member {
+  id: number;
+  name: string;
+  displayName: string;
+  email: string;
+  groups: string[];
+  source: "local" | "ldap";
+  enabled: boolean;
+  hasPassword: boolean;
+  passkeys: number;
+  lastLogin: number;
+  version: number;
+}
+
+/** Passkey d'un membre. */
+export interface Passkey {
+  id: number;
+  name: string;
+  createdAt: number;
+  lastUsed: number;
+}
+
+/** Durées des sessions des membres, en secondes. */
+export interface PortalSettings {
+  idle: number;
+  lifetime: number;
+  remember: number;
+  version: number;
 }
 
 /** Ce que le pare-feu fait d'une requête suspecte : rien, la signaler, la refuser. */

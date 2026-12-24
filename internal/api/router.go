@@ -64,6 +64,7 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt.authRoutes()
 	rt.hostRoutes()
 	rt.userRoutes()
+	rt.memberRoutes()
 	rt.dnsRoutes()
 	rt.streamRoutes()
 	rt.customCertRoutes()

@@ -14,10 +14,11 @@ function goFiles(dir: string): string[] {
   });
 }
 
-/** Codes d'erreur que le serveur peut renvoyer, relevés dans son code. */
+/** Codes d'erreur que l'API d'administration peut renvoyer, relevés dans son code.
+ *  Le portail des membres a ses propres textes. */
 function serverCodes(): string[] {
-  const source = goFiles("../internal").map((f) => readFileSync(f, "utf8")).join("\n");
-  const patterns = [/fail\(w, [^,]+, "(\w+)"\)/g, /"error":\s*"(\w+)"/g, /add\("\w+", "(\w+)"\)/g, /add\(o\.field, "(\w+)"\)/g, /return "(\w+)"$/gm];
+  const source = goFiles("../internal").filter((f) => !f.includes("/portal/")).map((f) => readFileSync(f, "utf8")).join("\n");
+  const patterns = [/fail\(w, [^,]+, "(\w+)"\)/g, /"error":\s*"(\w+)"/g, /add\("\w+", "(\w+)"\)/g, /add\(o\.field, "(\w+)"\)/g, /return "(\w+)"$/gm, /FieldError\{\{"\w+", "(\w+)"\}/g, /Code: "(\w+)"/g];
   return [...new Set(patterns.flatMap((p) => [...source.matchAll(p)].map((m) => m[1])))];
 }
 
@@ -36,7 +37,7 @@ describe("traductions", () => {
 
   it("chaque action du journal est traduite", () => {
     const source = [...goFiles("../internal"), ...goFiles("../cmd")].map((f) => readFileSync(f, "utf8")).join("\n");
-    const actions = new Set([...source.matchAll(/"((?:host|dns|user|stream|certificate|backup)\.[a-z_]+)"/g)].map((m) => m[1]));
+    const actions = new Set([...source.matchAll(/"((?:host|dns|user|stream|certificate|backup|member|portal)\.(?!sock")[a-z_]+)"/g)].map((m) => m[1]));
     expect(actions).toContain("stream.create");
     for (const action of actions) expect(Object.keys(fr), action).toContain(`action.${action}`);
   });

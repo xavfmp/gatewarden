@@ -97,17 +97,17 @@ func (h Host) validateAccess(add func(field, code string)) {
 		add("access", "nobody")
 	}
 	if len(h.AccessGroups) > maxAccess {
-		add("accessGroups", "too_many")
+		add("accessGroups", "too_many_choices")
 	} else if slices.ContainsFunc(h.AccessGroups, func(g string) bool { return !ValidGroup(g) }) {
 		add("accessGroups", "invalid")
 	}
 	if len(h.AccessMembers) > maxAccess {
-		add("accessMembers", "too_many")
+		add("accessMembers", "too_many_choices")
 	} else if slices.ContainsFunc(h.AccessMembers, func(id int64) bool { return id <= 0 }) {
 		add("accessMembers", "invalid")
 	}
 	if len(h.AccessPaths) > maxAccessPaths {
-		add("accessPaths", "too_many")
+		add("accessPaths", "too_many_choices")
 	} else if slices.ContainsFunc(h.AccessPaths, func(p string) bool { return !validPath(p) }) {
 		add("accessPaths", "invalid_path")
 	}

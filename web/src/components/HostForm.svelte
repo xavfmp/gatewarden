@@ -4,12 +4,14 @@
 -->
 <script lang="ts">
   import { untrack } from "svelte";
-  import { ApiError, api, type CustomCertificate, type DnsAccount, type Host, type HostKind } from "../lib/api";
+  import { ApiError, api, type CustomCertificate, type DnsAccount, type Host, type HostKind, type Member } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
+  import AccessTab from "./AccessTab.svelte";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
   import SecurityTab from "./SecurityTab.svelte";
 
-  let { kind = "proxy", host, accounts = [], certificates = [], crowdsec = null, onsaved, oncancel }:
-    { kind?: HostKind; host: Host | null; accounts?: DnsAccount[]; certificates?: CustomCertificate[]; crowdsec?: boolean | null; onsaved: () => void; oncancel: () => void } = $props();
+  let { kind = "proxy", host, accounts = [], certificates = [], crowdsec = null, members = null, portal = null, passkeys = 0, onsaved, oncancel }:
+    { kind?: HostKind; host: Host | null; accounts?: DnsAccount[]; certificates?: CustomCertificate[]; crowdsec?: boolean | null; members?: Member[] | null; portal?: boolean | null; passkeys?: number; onsaved: () => void; oncancel: () => void } = $props();
   let t = $derived(translator($locale));
 
   // Copie de travail, prise à l'ouverture de la fiche.
@@ -17,33 +19,50 @@
     id: 0, kind: untrack(() => kind), redirectUrl: "", redirectCode: 301, keepPath: true, domains: [], scheme: "http", targetHost: "", targetPort: 80, tls: "acme",
     forceHttps: true, hsts: false, http3: true, skipTargetVerify: false, enabled: true, version: 0, dnsAccountId: null, certificateId: null,
     waf: "off", wafBodyMib: 1, wafFileMib: 100, wafMethods: false, wafBinary: false, wafExclusions: [], crowdsec: false,
+    access: "public", accessGroups: [], accessMembers: [], accessPasskey: false, accessPaths: [],
   };
   let form = $state({ ...start });
   let domains = $state(start.domains.join(", "));
   let exclusions = $state((start.wafExclusions ?? []).join(", "));
-  let tab = $state<"details" | "ssl" | "security">("details");
+  let otherGroups = $state("");
+  let paths = $state((start.accessPaths ?? []).join("\n"));
+  let confirming = $state(false); // changement de nom du portail
+  let tab = $state<"details" | "ssl" | "security" | "access">("details");
   let errors = $state<Record<string, string>>({});
   let failure = $state<ApiError | null>(null);
   let busy = $state(false);
 
   // Textes propres à la variante.
-  let texts = $derived(({ proxy: "host", redirect: "redirect", notfound: "notfoundHost" } as const)[kind]);
+  let texts = $derived(({ proxy: "host", redirect: "redirect", notfound: "notfoundHost", portal: "portal" } as const)[kind]);
   const redirectCodes = [301, 302, 308, 307];
   // Une redirection ou un 404 n'a rien à protéger.
-  let tabs = $derived(kind === "proxy" ? (["details", "ssl", "security"] as const) : (["details", "ssl"] as const));
+  let tabs = $derived(kind === "proxy" ? (["details", "ssl", "access", "security"] as const) : (["details", "ssl"] as const));
   const securityFields = ["waf", "wafBodyMib", "wafFileMib", "wafExclusions", "crowdsec"];
+  const accessFields = ["access", "accessGroups", "accessMembers", "accessPaths"];
   const sslFields = ["tls", "dnsAccountId", "certificateId", "forceHttps", "hsts", "http3"];
 
-  /** Envoie la fiche ; les options liées au certificat tombent sans certificat. */
-  async function save(event: SubmitEvent) {
+  /** Domaines saisis. */
+  function names() {
+    return domains.split(",").map((d) => d.trim()).filter(Boolean);
+  }
+
+  /** Enregistre, après confirmation si des passkeys doivent y rester : elles ne
+   *  valent que pour le nom actuel du portail. */
+  function submit(event: SubmitEvent) {
     event.preventDefault();
+    if (kind === "portal" && host && passkeys > 0 && names().join().toLowerCase() !== start.domains.join()) confirming = true;
+    else save();
+  }
+
+  /** Envoie la fiche ; les options liées au certificat tombent sans certificat. */
+  async function save() {
     busy = true;
     errors = {};
     failure = null;
     const tls = form.tls !== "none";
     const body = {
       ...form,
-      domains: domains.split(",").map((d) => d.trim()).filter(Boolean),
+      domains: names(),
       targetPort: Number(form.targetPort),
       dnsAccountId: form.tls === "acme" ? form.dnsAccountId : null,
       certificateId: form.tls === "custom" ? form.certificateId : null,
@@ -53,6 +72,8 @@
       skipTargetVerify: form.scheme === "https" && form.skipTargetVerify,
       wafBodyMib: Number(form.wafBodyMib),
       wafFileMib: Number(form.wafFileMib),
+      accessGroups: [...(form.accessGroups ?? []), ...otherGroups.split(",").map((g) => g.trim()).filter(Boolean)],
+      accessPaths: paths.split("\n").map((p) => p.trim()).filter(Boolean),
       // Une saisie qui n'est pas un nombre devient 0, que le serveur refuse.
       wafExclusions: exclusions.split(/[\s,;]+/).filter(Boolean).map((id) => (/^\d{1,9}$/.test(id) ? Number(id) : 0)),
     };
@@ -63,7 +84,7 @@
       failure = e as ApiError;
       errors = Object.fromEntries(failure.fields.map((f) => [f.field, f.code]));
       const first = failure.fields[0];
-      if (first) tab = sslFields.includes(first.field) ? "ssl" : securityFields.includes(first.field) ? "security" : "details";
+      if (first) tab = sslFields.includes(first.field) ? "ssl" : securityFields.includes(first.field) ? "security" : accessFields.includes(first.field) ? "access" : "details";
     } finally {
       busy = false;
     }
@@ -79,7 +100,7 @@
   {#if errors[field]}<p class="error" id="error-{field}">{t(`error.${errors[field]}`)}</p>{/if}
 {/snippet}
 
-<form class="panel" onsubmit={save} novalidate>
+<form class="panel" onsubmit={submit} novalidate>
   <h2>{t(`${texts}.${host ? "editTitle" : "new"}`)}</h2>
   <div class="tabs" role="tablist">
     {#each tabs as name}
@@ -132,10 +153,16 @@
       {@render problem("redirectCode")}
       <label class="check"><input type="checkbox" bind:checked={form.keepPath} />{t("redirect.keepPath")}</label>
       <p class="help">{t("redirect.keepPathHelp")}</p>
+    {:else if kind === "portal"}
+      <p class="help">{t("portal.help")}</p>
+      <label class="check"><input type="checkbox" bind:checked={form.crowdsec} disabled={crowdsec === false && !form.crowdsec} />{t("security.crowdsecOn")}</label>
+      {#if crowdsec === false}<p class="help">{t("security.crowdsecMissing")}</p>{/if}
     {:else}
       <p class="help">{t("notfoundHost.help")}</p>
     {/if}
     <label class="check"><input type="checkbox" bind:checked={form.enabled} />{t("host.enabled")}</label>
+    {@render problem("enabled")}
+    {@render problem("kind")}
     {#if kind === "proxy"}<p class="help">{t("host.websocket")}</p>{/if}
   </div>
 
@@ -167,12 +194,14 @@
     {/if}
     {#if form.tls !== "none"}
       <label class="check"><input type="checkbox" bind:checked={form.forceHttps} />{t("host.forceHttps")}</label>
+      {@render problem("forceHttps")}
       <label class="check"><input type="checkbox" bind:checked={form.http3} />{t("host.http3")}</label>
       <label class="check"><input type="checkbox" bind:checked={form.hsts} />{t("host.hsts")}</label>
     {/if}
   </div>
 
   {#if kind === "proxy"}
+    <div hidden={tab !== "access"}><AccessTab bind:form bind:otherGroups bind:paths {members} {portal} {errors} /></div>
     <div hidden={tab !== "security"}><SecurityTab bind:form bind:exclusions {crowdsec} {errors} /></div>
   {/if}
 
@@ -181,3 +210,7 @@
     <button type="submit" disabled={busy}>{t("common.save")}</button>
   </div>
 </form>
+
+{#if confirming}
+  <ConfirmDialog message={t("portal.changeConfirm", { n: passkeys })} action={t("portal.changeAction")} onconfirm={() => { confirming = false; save(); }} oncancel={() => (confirming = false)} />
+{/if}

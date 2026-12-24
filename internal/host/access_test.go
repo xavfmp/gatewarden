@@ -62,8 +62,8 @@ func TestValidateAccess(t *testing.T) {
 		"groupe refusé": {func(h *Host) { h.Access, h.AccessGroups = AccessSelected, []string{"a,b"} }, []string{"accessGroups:invalid"}},
 		"membre refusé": {func(h *Host) { h.Access, h.AccessMembers = AccessSelected, []int64{0} }, []string{"accessMembers:invalid"}},
 		"chemin":        {func(h *Host) { h.AccessPaths = []string{"/api/", "/hooks/github/"} }, nil},
-		"trop":          {func(h *Host) { h.AccessPaths = manyPaths(21) }, []string{"accessPaths:too_many"}},
-		"trop de choix": {func(h *Host) { h.Access, h.AccessMembers = AccessSelected, manyIDs(101) }, []string{"accessMembers:too_many"}},
+		"trop":          {func(h *Host) { h.AccessPaths = manyPaths(21) }, []string{"accessPaths:too_many_choices"}},
+		"trop de choix": {func(h *Host) { h.Access, h.AccessMembers = AccessSelected, manyIDs(101) }, []string{"accessMembers:too_many_choices"}},
 	} {
 		h := protected()
 		c.change(&h)

@@ -173,4 +173,40 @@ describe("HostForm", () => {
     await vi.waitFor(() => expect((screen.getByLabelText("Taille maximale des données (Mio)") as HTMLInputElement).getAttribute("aria-invalid")).toBe("true"));
     vi.unstubAllGlobals();
   });
+
+  it("réserve un site à un groupe et à un membre, et prévient de qui n'a pas de passkey", async () => {
+    setLocale("fr");
+    const spy = vi.fn().mockImplementation(async () => new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", spy);
+    const person = { displayName: "", email: "", source: "local" as const, enabled: true, hasPassword: true, lastLogin: 0, version: 1 };
+    const members = [
+      { ...person, id: 1, name: "alice", displayName: "alice", groups: ["famille"], passkeys: 1 },
+      { ...person, id: 2, name: "bob", displayName: "bob", groups: ["famille"], passkeys: 0 },
+      { ...person, id: 3, name: "carl", displayName: "carl", groups: ["amis"], passkeys: 0 },
+    ];
+    render(HostForm, { props: { host: null, members, portal: true, onsaved: () => {}, oncancel: () => {} } });
+    await fireEvent.click(screen.getByRole("tab", { name: "SSL" }));
+    await fireEvent.click(screen.getByLabelText("Rediriger HTTP vers HTTPS")); // retirée, puis rétablie
+    await fireEvent.click(screen.getByRole("tab", { name: "Accès" }));
+    expect(screen.queryByLabelText("famille")).toBeNull();
+    await fireEvent.change(screen.getByLabelText("Qui peut ouvrir ce site"), { target: { value: "selected" } });
+    await fireEvent.click(screen.getByLabelText("famille"));
+    await fireEvent.click(screen.getByLabelText("carl"));
+    await fireEvent.input(screen.getByLabelText("Autres groupes"), { target: { value: "bureau" } });
+    await fireEvent.click(screen.getByLabelText("Exiger une passkey"));
+    expect(screen.getByText(/Sans passkey/).textContent).toContain("bob, carl");
+    await fireEvent.input(screen.getByLabelText("Chemins ouverts sans connexion"), { target: { value: "/api/\n\n /hook/ " } });
+    await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(JSON.parse(spy.mock.calls[0][1].body)).toMatchObject({
+      access: "selected", accessGroups: ["famille", "bureau"], accessMembers: [3], accessPasskey: true, accessPaths: ["/api/", "/hook/"], forceHttps: true,
+    });
+  });
+
+  it("dit qu'il manque la page de connexion, et ouvre l'onglet de l'erreur", async () => {
+    await submit(422, { error: "validation", fields: [{ field: "access", code: "needs_portal" }] });
+    const tab = screen.getByRole("tab", { name: "Accès" });
+    await waitFor(() => expect(tab.getAttribute("aria-selected")).toBe("true"));
+    expect(document.getElementById("error-access")!.textContent).toContain("page de connexion");
+  });
 });
