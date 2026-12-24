@@ -219,6 +219,67 @@ base, puis essayez avec un nom avant d'enregistrer.
 > Seul LLDAP est essayé de bout en bout. Les réglages d'OpenLDAP et d'Active Directory
 > suivent leur documentation, sans avoir été essayés.
 
+## Suivre le trafic
+
+Chaque requête reçue par vos sites est enregistrée, sauf réglage contraire. Deux pages
+s'en servent.
+
+**« Requêtes »** les liste, la plus récente d'abord. Une ligne s'ouvre d'un clic ; un
+clic sur une adresse, un code ou un site ne garde que ses requêtes. L'adresse de la page
+contient la recherche : vous pouvez l'enregistrer ou la donner à un autre administrateur.
+
+- **Un site répond mal :** cherchez le code `5xx`. 502 ou 504 : la cible n'a pas répondu,
+  vérifiez qu'elle tourne. 500 vient presque toujours de la cible : lisez ses propres
+  journaux à l'heure indiquée.
+- **Un visiteur est refusé :** demandez-lui son adresse ou la référence affichée, et
+  cherchez-la. « Adresse bannie » vient de CrowdSec, « Pare-feu » du WAF (la règle est dans
+  le détail) et « Connexion demandée » d'un site réservé.
+- **Vous essayez un réglage :** « Suivre en direct », puis ouvrez le site.
+
+**« Statistiques »** compte les requêtes, les erreurs, les refus et les données envoyées
+par heure, jour ou mois, pour un site ou pour tous, et classe adresses, chemins et
+navigateurs.
+
+### Ce qui est gardé
+
+| Niveau, dans la fiche du site | Requêtes | Statistiques |
+|---|---|---|
+| Toutes, en détail (par défaut) | oui | oui |
+| Statistiques seulement | non | oui |
+| Aucune | non | non |
+
+- **D'une requête :** date, site, adresse du visiteur, méthode, chemin, code, durée,
+  tailles, navigateur, page d'origine et membre connecté. Des paramètres, seuls les
+  **noms** sont gardés ; ni cookie, ni contenu, ni mot de passe. Un jeton placé dans le
+  chemin même (`/lien/abc123`) est en revanche visible.
+- **Combien de temps :** 30 jours et 500 Mio au plus, soit environ trois millions de
+  requêtes. Les plus anciennes partent d'abord. Les statistiques, sans donnée sur les
+  visiteurs, restent 13 mois. Tout se règle dans « Requêtes », « Réglages ».
+- **Disque presque plein :** sous 512 Mio libres, le détail n'est plus enregistré ; les
+  statistiques continuent et le tableau de bord prévient.
+- **Sauvegardes :** les requêtes et les statistiques n'y sont **pas**. Une restauration
+  laisse en place celles de la machine.
+- **Débit :** sur la machine d'essai, le proxy passe de 50 000 à 38 000 requêtes par
+  seconde avec le détail, et à 41 000 avec les statistiques seules. S'il en arrive trop à
+  la fois, des détails sont sautés, jamais les sites ralentis ; le nombre est affiché.
+
+### Données des visiteurs
+
+Une adresse IP est une donnée personnelle : en Europe, le RGPD vous demande d'informer vos
+visiteurs de ce que vous gardez, pourquoi et combien de temps. Par exemple : « Pour la
+sécurité et le dépannage, ce site enregistre pendant 30 jours les adresses IP, les pages
+demandées et le navigateur. » Ce n'est pas un avis juridique.
+
+Pour en garder moins :
+
+- « Effacer la fin des adresses des visiteurs » : `203.0.113.7` devient `203.0.113.0`. Les
+  requêtes déjà enregistrées gardent leur adresse entière jusqu'à leur échéance.
+- « Tout effacer » supprime aussitôt les requêtes et les statistiques de tous les sites.
+- Les erreurs que Caddy écrit dans les journaux du conteneur (`docker compose logs`) et le
+  journal lu par CrowdSec contiennent toujours l'adresse entière. Docker garde les premiers
+  tant que le conteneur existe, sauf si vous
+  [limitez leur taille](https://docs.docker.com/engine/logging/drivers/json-file/).
+
 ## Rediriger ou fermer un domaine
 
 - « Redirections » : le domaine renvoie vers une autre adresse. « Conserver le
@@ -381,7 +442,8 @@ La page « Sauvegarde » télécharge un seul fichier chiffré : base, comptes,
 identifiants DNS, certificats et leurs clés, comptes ACME et autorité interne.
 Votre mot de passe est redemandé, ainsi qu'une **phrase secrète** d'au moins 12
 caractères. Gardez-la ailleurs que sur ce serveur : sans elle, le fichier est
-irrécupérable. Votre fichier `.env` n'est pas dans la sauvegarde.
+irrécupérable. Votre fichier `.env` n'est pas dans la sauvegarde, ni les
+[requêtes et statistiques](#ce-qui-est-gardé).
 
 Restaurer remplace **tout**, comptes compris, et redémarre Gatewarden : les sites
 sont coupés quelques secondes et tout le monde doit se reconnecter. Le fichier est
@@ -452,6 +514,10 @@ version plus ancienne refuse de démarrer sur une base plus récente. Pour reven
 une ancienne version, il faut donc repartir d'un volume `data` vide et y restaurer
 la sauvegarde faite avant la mise à jour.
 
+Depuis la version 0.3 : les requêtes de tous vos sites sont désormais
+[enregistrées](#ce-qui-est-gardé), adresse des visiteurs comprise. Réglez-le site par site
+si vous ne le voulez pas.
+
 Depuis la version 0.1 : rien à faire. La base est migrée ; le pare-feu et CrowdSec
 sont désactivés sur vos sites.
 
@@ -468,11 +534,12 @@ sont conservés. La première construction de l'image est plus longue.
 
 ## Limites connues
 
-- Pas encore dans l'interface : authentification des sites, statistiques.
+- Requêtes : le trafic des streams n'est pas enregistré. Un WebSocket n'apparaît qu'à sa
+  fermeture. Dans un fuseau décalé d'une demi-heure, les jours des statistiques commencent à
+  une demi-heure près.
 - Pare-feu : les réponses des sites ne sont pas analysées, ni les messages
   WebSocket. Les 500 derniers événements sont gardés en mémoire et disparaissent au
-  redémarrage ; les journaux du conteneur gardent la référence, le site et les
-  règles.
+  redémarrage ; la page « Requêtes » garde les blocages et leurs règles.
 - Le chemin demandé est affiché dans la page « Sécurité », sans ses paramètres : un
   jeton placé dans le chemin même (`/lien/abc123`) y est donc visible.
 - Derrière un autre proxy ou un CDN, Gatewarden ne voit que l'adresse de celui-ci.

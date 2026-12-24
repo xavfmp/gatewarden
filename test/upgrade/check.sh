@@ -1,14 +1,15 @@
 #!/bin/sh
 # Mise à jour réelle depuis une version publiée : ses sites, ses protections et ses
-# comptes restent intacts, tout reste public, et sa sauvegarde se restaure.
+# comptes restent intacts, tout reste public, et sa sauvegarde se restaure sans toucher
+# aux requêtes enregistrées depuis.
 # Usage : sh test/upgrade/check.sh <image> [version publiée]
 set -eu
 new=$1
-old=ghcr.io/xavfmp/gatewarden:${2:-0.2.0}
+old=ghcr.io/xavfmp/gatewarden:${2:-0.3.0}
 name=gatewarden-upgrade-$$
 dir=$(mktemp -d)
 trap 'docker rm -fv $name $name-restored >/dev/null 2>&1 || true; docker volume rm $name >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
-fail() { echo "mise à jour : $1" >&2; docker logs "$name" 2>&1 | tail -20 >&2; exit 1; }
+fail() { echo "mise à jour : $1" >&2; docker logs "${container:-$name}" 2>&1 | tail -20 >&2; exit 1; }
 
 # start lance l'image $2 sous le nom $1, avec les options $3…, et attend l'interface.
 start() {
@@ -37,7 +38,8 @@ settings() {
     const hosts = JSON.parse(require("fs").readFileSync(0));
     for (const h of hosts) {
       if (h.access !== undefined && h.access !== "public") { console.log("site fermé", h.domains); }
-      for (const k of Object.keys(h)) if (k.startsWith("access")) delete h[k];
+      if (h.log !== undefined && h.log !== "full") { console.log("requêtes non gardées", h.domains); }
+      for (const k of Object.keys(h)) if (k.startsWith("access") || k === "log") delete h[k];
       console.log(JSON.stringify(h));
     }'
 }
@@ -62,8 +64,20 @@ settings "$name" >"$dir/after" # la session ouverte en ancienne version vaut enc
 cmp "$dir/before" "$dir/after" || { diff "$dir/before" "$dir/after"; fail "sites modifiés"; }
 login "$name"
 [ "$(call "$name" GET /api/members)" = "[]" ] || fail "membres inattendus"
-status=$(docker run --rm --network "container:$name" curlimages/curl -sSk -o /dev/null -w '%{http_code}' --resolve c.test:443:127.0.0.1 https://c.test/)
+# visit demande c.test à $1, et seen attend que la requête y soit enregistrée.
+visit() {
+  docker run --rm --network "container:$1" curlimages/curl -sSk -o /dev/null -w '%{http_code}' --resolve c.test:443:127.0.0.1 https://c.test/avant
+}
+seen() {
+  for _ in $(seq 20); do
+    call "$1" GET '/api/requests?site=c.test&text=/avant' | grep -q '"status":404' && return
+    sleep 0.5
+  done
+  fail "requête absente de $1"
+}
+status=$(visit "$name")
 [ "$status" = 404 ] || fail "c.test répond $status"
+seen "$name"
 echo "mise à jour depuis $old : sites, pare-feu et comptes intacts"
 
 start "$name-restored" "$new"
@@ -77,3 +91,18 @@ done
 settings "$name-restored" >"$dir/after"
 cmp "$dir/before" "$dir/after" || { cat "$dir/restore"; fail "sauvegarde mal restaurée"; }
 echo "sauvegarde de $old restaurée : identique"
+
+# Sur l'installation mise à jour, la même sauvegarde laisse les requêtes en place.
+instance() { docker exec "$name" wget -qSO- http://127.0.0.1:81/api/health 2>&1 | sed -n 's/.*X-Gatewarden-Instance: //p'; }
+before=$(instance)
+docker run --rm --network "container:$name" -v "$dir":/s curlimages/curl -sS -b "/s/$name" -H "X-CSRF-Token: $(cat "$dir/csrf-$name")" \
+  -F 'password=mot de passe du banc' -F 'passphrase=phrase secrète du banc' -F 'file=@/s/old.age' http://127.0.0.1:81/api/restore >"$dir/restore"
+for _ in $(seq 40); do
+  now=$(instance)
+  if [ -n "$now" ] && [ "$now" != "$before" ]; then break; fi
+  sleep 0.5
+done
+[ -n "$now" ] && [ "$now" != "$before" ] || { cat "$dir/restore"; fail "pas de redémarrage après la restauration"; }
+login "$name"
+seen "$name"
+echo "requêtes gardées après la restauration"

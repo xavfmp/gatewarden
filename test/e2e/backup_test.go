@@ -140,7 +140,7 @@ func TestBackupRestore(t *testing.T) {
 	if code, _ := s.call(t, "GET", "/api/me", nil); code != 401 {
 		t.Fatalf("ancienne session : %d", code)
 	}
-	login(t)
+	login(t).tracked(t) // logs.db, hors de la sauvegarde, reste en place
 	serves(t, pebbleRoots, "acme.test", false, 200, "HTTP/2.0")
 	if got, err := serial("gatewarden", "acme.test"); err != nil || got != original {
 		t.Fatalf("autre certificat : %s, %v ; attendu %s", got, err, original)

@@ -13,11 +13,12 @@ Ce qui marche aujourd'hui :
 - pare-feu applicatif (WAF, règles OWASP CRS) et CrowdSec, au choix pour chaque site ;
 - sites réservés à vos membres : passkeys ou mots de passe, groupes, une seule connexion
   pour tous les domaines ; annuaire LDAP facultatif ;
+- recherche dans les requêtes reçues, suivi en direct et statistiques par site ;
 - sauvegarde chiffrée et restauration ;
 - plusieurs administrateurs et journal des changements ;
 - interface en français et en anglais.
 
-Prévu ensuite : recherche dans les logs et statistiques, puis tunnels WireGuard.
+Prévu ensuite : tunnels WireGuard.
 
 - [Installer](docs/installation.md) (Docker requis)
 - [Développer](docs/developpement.md)

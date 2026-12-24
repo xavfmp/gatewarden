@@ -49,10 +49,19 @@ docker compose up -d fresh
 SETUP_TOKEN=$(setup_token fresh)
 E2E_PHASE=fresh docker compose run --rm tests go test -v -count=1 -run TestRestoreOnFreshInstall ./...
 
+# Ni paramètre, ni cookie, ni en-tête d'accès, ni mot de passe dans les requêtes
+# enregistrées ; le chemin, lui, y est : la recherche porte bien sur le bon fichier.
+docker compose exec -T gatewarden sh -c 'cat /data/logs.db*' >certs/logs.db
+grep -aq chemin-de-test certs/logs.db || { echo "logs.db ne contient pas les requêtes" >&2; exit 1; }
+if grep -aqE "ne-pas-garder|mot de passe des tests" certs/logs.db; then
+  echo "secret présent dans logs.db" >&2; exit 1
+fi
+rm certs/logs.db
+
 # La clé TSIG du compte DNS ne doit apparaître dans aucun journal.
 if docker compose --profile test logs gatewarden fresh 2>&1 | grep -q "Z2F0ZXdhcmRlbi1lMmUtdHNpZy1rZXktMDEyMzQ1Njc="; then
   echo "secret DNS présent dans les journaux" >&2; exit 1
 fi
-if docker compose --profile test logs gatewarden fresh 2>&1 | grep -qE "PRIVATE KEY|MIGHAgEAMBMGByqG|ucWaaJDfXSbqiNx7|I8NnipJz|phrase secrète des tests|cle-crowdsec-e2e|mot-de-passe-lldap-e2e|#invite="; then
+if docker compose --profile test logs gatewarden fresh 2>&1 | grep -qE "PRIVATE KEY|MIGHAgEAMBMGByqG|ucWaaJDfXSbqiNx7|I8NnipJz|phrase secrète des tests|cle-crowdsec-e2e|mot-de-passe-lldap-e2e|#invite=|ne-pas-garder"; then
   echo "clé ou phrase secrète présente dans les journaux" >&2; exit 1
 fi

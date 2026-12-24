@@ -9,7 +9,7 @@ sh scripts/test.sh web    # interface : tests et vérification des types
 sh test/e2e/run.sh        # bout en bout : image complète, ACME de test, restauration
 sh test/image/check.sh gatewarden:e2e dev   # contenu de l'image
 sh test/crowdsec/check.sh gatewarden:e2e    # CrowdSec réel (Internet requis, absent de la CI)
-sh test/browser/run.sh gatewarden:e2e       # portail et passkeys dans un vrai Chromium
+sh test/browser/run.sh gatewarden:e2e       # portail, passkeys et suivi du trafic dans un vrai Chromium
 sh test/upgrade/check.sh gatewarden:e2e     # mise à jour depuis la dernière version publiée
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
@@ -33,6 +33,7 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 | `internal/api` | API JSON ; `changes.go` applique un changement en tout ou rien |
 | `internal/waf` | Événements du pare-feu, lus dans les journaux de Caddy |
 | `internal/caddylog` | Découpe des journaux de Caddy en lignes |
+| `internal/logs` | Requêtes et statistiques : lecture, écriture par lots et recherche dans `logs.db` |
 | `internal/crowdsec` | État de CrowdSec et bannissements ; Caddy applique les refus |
 | `internal/dnsprovider` | Catalogue des fournisseurs DNS |
 | `web` | Interface Svelte, embarquée dans le binaire ; `src/portal` est le portail, construit à part |
@@ -63,6 +64,21 @@ site compromis n'apprend rien qui ouvre les autres.
   texte de l'administration.
 - Toute écriture qui change un accès passe par `store.Tx` ou incrémente la génération de la
   base : c'est ce qui efface les sessions gardées en mémoire (`view.go`).
+
+## Requêtes et statistiques
+
+Caddy écrit une ligne JSON par requête sur sa sortie standard (`caddycfg/accesslog.go`).
+`internal/logs` la nettoie (`line.go`), la compte par heure, puis l'écrit par lots dans
+`logs.db`, une base à part : la perdre ne coûte que l'historique, et elle ne va pas dans les
+sauvegardes.
+
+- Lire ne doit jamais bloquer Caddy : si la file est pleine, le détail est abandonné et
+  compté, pas les statistiques.
+- Ce qui vient d'un visiteur est hostile : longueurs bornées, paramètres vidés de leur
+  valeur avant tout enregistrement.
+- Pas d'index plein texte : une recherche lit les lignes du plus récent au plus ancien, par
+  tranches de temps bornées. `TestSearchSpeed` et `TestLogThroughput` mesurent les débits
+  (`BENCH=1`, voir `phase0/RESULTS.md`).
 
 ## Règles
 

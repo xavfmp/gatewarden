@@ -3,6 +3,21 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
+## 0.4.0 (à venir)
+
+- **Les requêtes de tous les sites sont maintenant enregistrées**, adresse du visiteur
+  comprise : 30 jours et 500 Mio au plus. Pour l'éviter, choisissez « Statistiques
+  seulement » ou « Aucune » dans la fiche de chaque site ; durée, place et adresses
+  abrégées se règlent dans la page « Requêtes ». Voir
+  [ce que vous devez à vos visiteurs](docs/installation.md#données-des-visiteurs).
+- Page « Requêtes » : recherche par site, code, adresse, membre, date ou texte, suivi en
+  direct, et raison de chaque refus.
+- Page « Statistiques » : requêtes, erreurs, refus, données envoyées et classements, sur
+  24 heures à 12 mois. Requêtes et erreurs du jour au tableau de bord.
+
+Rien d'autre à faire pour mettre à jour depuis 0.3. Revenir en 0.3 ensuite demande de
+restaurer une sauvegarde faite avant la mise à jour.
+
 ## 0.3.0 (2026-12-24)
 
 - Sites réservés à des membres : page de connexion unique pour tous les domaines, groupes,

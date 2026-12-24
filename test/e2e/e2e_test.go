@@ -488,13 +488,14 @@ func TestStreamToAdminRefused(t *testing.T) {
 }
 
 // TestRestartRestoresHosts : après un redémarrage, les sites sont servis sans
-// aucune action (second passage de run.sh).
+// aucune action, et les requêtes déjà enregistrées sont là (second passage de run.sh).
 func TestRestartRestoresHosts(t *testing.T) {
 	if os.Getenv("E2E_PHASE") != "restart" {
 		t.Skip("lancé par run.sh après le redémarrage")
 	}
 	serves(t, internalRoots, "internal.test", false, 200, "HTTP/2.0")
 	serves(t, pebbleRoots, "acme.test", false, 200, "HTTP/2.0")
+	login(t).tracked(t)
 }
 
 // TestAdminNotOnProxyPorts : les ports du proxy ne donnent jamais l'interface.
@@ -733,6 +734,9 @@ func TestCrowdSecBanned(t *testing.T) {
 	var bans []struct{ Address, Reason string }
 	if code := s.security(t, "/api/security/bans", &bans); code != 200 || len(bans) != 1 || bans[0].Address != os.Getenv("BANNED") || bans[0].Reason != "essai-e2e" {
 		t.Errorf("%d %+v", code, bans)
+	}
+	if r := s.refused(t, "crowdsec.test", "crowdsec"); r.Status != 403 {
+		t.Errorf("requête refusée : %+v", r)
 	}
 }
 
