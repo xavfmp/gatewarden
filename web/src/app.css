@@ -146,3 +146,41 @@ summary { cursor: pointer; font-weight: 600; }
 .actions .first { margin-right: auto; }
 .plain { list-style: none; margin: 0; padding: 0; }
 .plain li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.4rem 0; }
+
+/* Requêtes : une ligne chacune, deux sur téléphone. */
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: 0 0.75rem; }
+.filters > div { flex: 1 1 10rem; min-width: 0; }
+.filters > .wide { flex-grow: 2; }
+.filters > details { flex: 1 0 100%; margin-top: 0.75rem; }
+.filters > .buttons { flex: 1 0 100%; align-items: center; margin-top: 0.75rem; }
+.panel.settings { margin-bottom: 1.5rem; }
+.requests { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font-size: 0.875rem; }
+.requests > li + li { border-top: 1px solid var(--line); }
+.request { display: grid; grid-template-columns: 10rem 2.5rem minmax(0, 1fr) minmax(0, 11rem) minmax(0, 9rem) 4.5rem; gap: 0 0.75rem; align-items: baseline; padding: 0.4rem 0.75rem; }
+.request > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.request > a { color: inherit; text-decoration-color: var(--line); text-underline-offset: 0.2em; }
+.request time, .request .time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.request .time { text-align: right; }
+.request .code { font-weight: 700; font-variant-numeric: tabular-nums; }
+.request .code.warn { color: var(--warn); }
+.request .code.bad { color: var(--danger); }
+.request .line { padding: 0; border: 0; background: none; color: inherit; font-weight: 500; text-align: left; }
+.request .line span { color: var(--muted); }
+.request .refused { grid-column: 3; color: var(--danger); }
+.request .member { grid-column: 4 / -1; }
+.request :focus-visible { outline-offset: -2px; }
+.detail { padding: 0.25rem 0.75rem 1rem; }
+.detail dl { margin: 0; }
+.detail dl > div { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: 0.75rem; padding: 0.15rem 0; }
+.detail dt { color: var(--muted); }
+.detail dd { margin: 0; overflow-wrap: anywhere; }
+.detail dd p { margin: 0; }
+.after { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+@media (max-width: 1000px) {
+  .request { display: flex; flex-wrap: wrap; }
+  .request > * { flex: 0 1 auto; max-width: 45%; }
+  /* Première ligne : code et chemin ; le reste dessous. */
+  .request .code { order: -2; flex: none; }
+  .request .line { order: -1; flex: 1 0 70%; max-width: none; width: 0; }
+  .detail dl > div { grid-template-columns: 1fr; gap: 0; padding: 0.3rem 0; }
+}

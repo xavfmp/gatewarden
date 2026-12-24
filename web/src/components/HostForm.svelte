@@ -19,7 +19,7 @@
     id: 0, kind: untrack(() => kind), redirectUrl: "", redirectCode: 301, keepPath: true, domains: [], scheme: "http", targetHost: "", targetPort: 80, tls: "acme",
     forceHttps: true, hsts: false, http3: true, skipTargetVerify: false, enabled: true, version: 0, dnsAccountId: null, certificateId: null,
     waf: "off", wafBodyMib: 1, wafFileMib: 100, wafMethods: false, wafBinary: false, wafExclusions: [], crowdsec: false,
-    access: "public", accessGroups: [], accessMembers: [], accessPasskey: false, accessPaths: [],
+    access: "public", accessGroups: [], accessMembers: [], accessPasskey: false, accessPaths: [], log: "full",
   };
   let form = $state({ ...start });
   let domains = $state(start.domains.join(", "));
@@ -160,6 +160,12 @@
     {:else}
       <p class="help">{t("notfoundHost.help")}</p>
     {/if}
+    <label for="log">{t("host.log")}</label>
+    <select id="log" bind:value={form.log} aria-describedby="log-help" {...invalid("log")}>
+      {#each ["full", "stats", "off"] as level}<option value={level}>{t(`host.log.${level}`)}</option>{/each}
+    </select>
+    <p class="help" id="log-help">{t(`host.logHelp.${form.log}`)}{#if host && start.log === "full" && form.log !== "full"}{" "}{t("host.logKept")}{/if}</p>
+    {@render problem("log")}
     <label class="check"><input type="checkbox" bind:checked={form.enabled} />{t("host.enabled")}</label>
     {@render problem("enabled")}
     {@render problem("kind")}

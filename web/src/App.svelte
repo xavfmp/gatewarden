@@ -13,6 +13,7 @@
   import Directory from "./pages/Directory.svelte";
   import Members from "./pages/Members.svelte";
   import Login from "./pages/Login.svelte";
+  import Requests from "./pages/Requests.svelte";
   import Security from "./pages/Security.svelte";
   import Setup from "./pages/Setup.svelte";
   import Streams from "./pages/Streams.svelte";
@@ -21,7 +22,8 @@
   let t = $derived(translator($locale));
   let screen = $state<"loading" | "setup" | "login" | "app">("loading");
   let email = $state(""), version = $state(""), source = $state("");
-  let route = $state(location.hash || "#/");
+  let hash = $state(location.hash || "#/");
+  let route = $derived(hash.split("?")[0]); // le reste : les filtres de la page
 
   $effect(() => {
     document.documentElement.lang = $locale;
@@ -74,7 +76,7 @@
   }
 </script>
 
-<svelte:window onhashchange={() => (route = location.hash || "#/")} />
+<svelte:window onhashchange={() => (hash = location.hash || "#/")} />
 
 {#if screen === "setup"}
   <Setup ondone={() => (screen = "login")} />
@@ -83,7 +85,7 @@
 {:else if screen === "app"}
   <Layout {route} {email} {version} {source} onlogout={logout}>
     {#if logoutError}<div class="alert" role="alert">{t(`error.${logoutError}`)}</div>{/if}
-    {#if route === "#/hosts"}<Hosts />{:else if route === "#/redirects"}<Hosts kind="redirect" />{:else if route === "#/notfound"}<Hosts kind="notfound" />{:else if route === "#/streams"}<Streams />{:else if route === "#/security"}<Security />{:else if route === "#/audit"}<Audit />{:else if route === "#/certificates"}<Certificates />{:else if route === "#/dns"}<DnsAccounts />{:else if route === "#/backup"}<Backup onrestored={restored} />{:else if route === "#/account"}<Account />{:else if route === "#/members"}<Members />{:else if route === "#/directory"}<Directory />{:else if route === "#/users"}<Users {email} />{:else}<Dashboard />{/if}
+    {#if route === "#/hosts"}<Hosts />{:else if route === "#/redirects"}<Hosts kind="redirect" />{:else if route === "#/notfound"}<Hosts kind="notfound" />{:else if route === "#/streams"}<Streams />{:else if route === "#/requests"}<Requests {hash} />{:else if route === "#/security"}<Security {hash} />{:else if route === "#/audit"}<Audit />{:else if route === "#/certificates"}<Certificates />{:else if route === "#/dns"}<DnsAccounts />{:else if route === "#/backup"}<Backup onrestored={restored} />{:else if route === "#/account"}<Account />{:else if route === "#/members"}<Members />{:else if route === "#/directory"}<Directory />{:else if route === "#/users"}<Users {email} />{:else}<Dashboard />{/if}
   </Layout>
 {:else}
   <p class="gate">{t("common.loading")}</p>

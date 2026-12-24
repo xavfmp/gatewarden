@@ -45,7 +45,7 @@ type Filter struct {
 	Class    int // 4 : tous les codes 4xx
 	Method   string
 	Refused  string // crowdsec, access, waf, ou any
-	Text     string // cherché tel quel dans le chemin, le nom, le navigateur et la provenance
+	Text     string // cherché tel quel dans le chemin, le nom, le navigateur et la provenance, ou référence du WAF
 	From, To int64  // millisecondes Unix, To exclu
 	Before   int64  // seulement les numéros plus petits : page suivante
 	Live     bool   // seulement les numéros plus grands qu'After, les plus récents
@@ -123,8 +123,8 @@ func (f Filter) where() (string, []any) {
 		text := like(f.Text)
 		// Un chemin accentué est enregistré tel que le navigateur l'encode.
 		encoded := like((&url.URL{Path: f.Text}).EscapedPath())
-		add(`(path LIKE ? ESCAPE '\' OR path LIKE ? ESCAPE '\' OR host LIKE ? ESCAPE '\' OR agent LIKE ? ESCAPE '\' OR referer LIKE ? ESCAPE '\')`,
-			text, encoded, text, text, text)
+		add(`(path LIKE ? ESCAPE '\' OR path LIKE ? ESCAPE '\' OR host LIKE ? ESCAPE '\' OR agent LIKE ? ESCAPE '\' OR referer LIKE ? ESCAPE '\' OR ref = ?)`,
+			text, encoded, text, text, text, f.Text)
 	}
 	// Le signe + écarte l'index des dates : la recherche suit les numéros.
 	if f.From != 0 {

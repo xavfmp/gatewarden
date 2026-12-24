@@ -1,15 +1,19 @@
 <!-- Requêtes que le pare-feu a refusées, ou qu'il aurait refusées, et de quoi écarter une règle qui gêne un site. -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import { ApiError, api, type Ban, type SecurityEvent, type SecurityStatus, type WafRule } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
+  import { requestsLink } from "../lib/requests";
   import { warnings } from "../lib/security";
 
+  // « #/security?ref=… » ouvre la page sur une requête.
+  let { hash = "" }: { hash?: string } = $props();
   let t = $derived(translator($locale));
   let events = $state<SecurityEvent[] | null>(null);
   let status = $state<SecurityStatus | null>(null);
   let bans = $state<Ban[] | null>(null); // null : liste indisponible
-  let search = $state("");
+  let search = $state(new URLSearchParams(untrack(() => hash).split("?")[1]).get("ref") ?? "");
   let error = $state<ApiError | null>(null);
   let excluding = $state<{ event: SecurityEvent; rule: WafRule } | null>(null);
 
@@ -97,6 +101,7 @@
         <span class="meta">{new Date(e.at * 1000).toLocaleString($locale)}</span>
         <span class="meta">{e.ip}</span>
         <span class="meta">{t("security.reference")} <code>{e.ref}</code></span>
+        <a href={requestsLink({ text: e.ref })}>{t("security.request")}</a>
         {#each e.rules as r (r.id)}
           <div class="rule">
             <div>
@@ -130,6 +135,7 @@
           <li>
             <div class="route"><strong>{b.address}</strong><span class="target">{b.reason}</span></div>
             <span class="meta">{t("crowdsec.until", { date: new Date(b.until * 1000).toLocaleString($locale) })}</span>
+            <a href={requestsLink({ ip: b.address })}>{t("nav.requests")}</a>
             <small class="command">{t("crowdsec.unban")} <code>{unban(b.address)}</code></small>
           </li>
         {/each}

@@ -50,6 +50,98 @@ export interface Host {
   accessMembers: number[];
   accessPasskey: boolean;
   accessPaths: string[];
+  log: LogLevel;
+}
+
+/** Ce qui est gardé des requêtes d'un site : tout, les statistiques seules, ou rien. */
+export type LogLevel = "full" | "stats" | "off";
+
+/** Requête reçue par un site ; site est vide pour un nom inconnu. */
+export interface SiteRequest {
+  id: number;
+  at: number; // millisecondes
+  site: string;
+  host: string;
+  ip: string;
+  method: string;
+  path: string;
+  query: string; // noms des paramètres seulement
+  status: number; // 0 : visiteur parti avant la réponse
+  duration: number; // millisecondes
+  received: number;
+  sent: number;
+  proto: string;
+  agent: string;
+  referer: string;
+  member: string;
+  ref: string;
+  refused: "" | "crowdsec" | "access" | "waf";
+}
+
+/** Page de résultats ; next vaut 0 à la fin, last sert au direct. */
+export interface RequestPage {
+  requests: SiteRequest[];
+  next: number;
+  last: number;
+  skipped: boolean;
+}
+
+/** Détail d'une requête, avec les règles du pare-feu qui l'ont reconnue. */
+export interface RequestDetail extends SiteRequest {
+  rules: { id: number; message: string; target: string }[];
+}
+
+/** Réglages et état du journal des requêtes ; unavailable est un code d'erreur. */
+export interface LogSettings {
+  days: number;
+  sizeMib: number;
+  maskIp: boolean;
+  version: number;
+  unavailable: string;
+  keepsAddresses: boolean;
+  status: { lost: number; paused: boolean; failing: boolean; damaged: number; oldest: number; size: number };
+}
+
+/** Requêtes comptées sur une durée. */
+export interface Totals {
+  requests: number;
+  gone: number;
+  informational: number;
+  ok: number;
+  redirects: number;
+  clientErrors: number;
+  serverErrors: number;
+  crowdsec: number;
+  access: number;
+  waf: number;
+  received: number;
+  sent: number;
+  slow: number;
+  timed: number;
+  lost: number;
+}
+
+/** Statistiques d'une période ; at est en secondes. */
+export interface Stats {
+  bars: (Totals & { at: number })[];
+  total: Totals;
+  sites: (Totals & { site: string })[];
+  others: number;
+}
+
+/** Ligne d'un classement. */
+export interface Count {
+  name: string;
+  requests: number;
+}
+
+/** Classements tirés des requêtes détaillées. */
+export interface Top {
+  ips: Count[];
+  paths: Count[];
+  notFound: Count[];
+  agents: Count[];
+  since: number; // millisecondes
 }
 
 /** Qui peut ouvrir un site : tout le monde, tous les membres, ou certains. */

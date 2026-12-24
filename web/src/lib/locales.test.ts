@@ -37,7 +37,7 @@ describe("traductions", () => {
 
   it("chaque action du journal est traduite", () => {
     const source = [...goFiles("../internal"), ...goFiles("../cmd")].map((f) => readFileSync(f, "utf8")).join("\n");
-    const actions = new Set([...source.matchAll(/"((?:host|dns|user|stream|certificate|backup|member|portal|directory)\.(?!(?:sock|html)")[a-z_]+)"/g)].map((m) => m[1]));
+    const actions = new Set([...source.matchAll(/"((?:host|dns|user|stream|certificate|backup|member|portal|directory|logs)\.(?!(?:sock|html|db)")[a-z_]+)"/g)].map((m) => m[1]));
     expect(actions).toContain("stream.create");
     for (const action of actions) expect(Object.keys(fr), action).toContain(`action.${action}`);
   });

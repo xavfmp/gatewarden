@@ -4,6 +4,7 @@
   import HostForm from "../components/HostForm.svelte";
   import { ApiError, api, type Certificate, type CustomCertificate, type DnsAccount, type Host, type HostKind, type Member, type SecurityStatus } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
+  import { requestsLink } from "../lib/requests";
 
   let { kind = "proxy" }: { kind?: HostKind } = $props();
   let t = $derived(translator($locale));
@@ -111,6 +112,7 @@
           {#if h.access === "members" || h.access === "selected"}<span class="meta">{t(`hosts.access.${h.access}`)}</span>{/if}
           {#if h.waf === "observe" || h.waf === "block"}<span class="meta">{t(`hosts.waf.${h.waf}`)}</span>{/if}
           {#if h.crowdsec}<span class="meta">CrowdSec</span>{/if}
+          {#if h.log === "stats" || h.log === "off"}<span class="meta">{t(`hosts.log.${h.log}`)}</span>{:else}<a href={requestsLink({ site: h.domains[0] })}>{t("nav.requests")}</a>{/if}
           <span class="meta">{t(h.enabled ? "hosts.enabled" : "hosts.disabled")}</span>
           <span class="buttons">
             <button type="button" class="quiet" onclick={() => (editing = h)}>{t("hosts.edit")}</button>

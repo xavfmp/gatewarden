@@ -37,12 +37,12 @@ func TestSearch(t *testing.T) {
 	l := start(t, temp(t), Options{})
 	at := now.UnixMilli()
 	fill(t, l,
-		Request{At: at - 9000, Site: "a.fr", Host: "a.fr", IP: "203.0.113.7", Method: "GET", Path: "/Soldes/100%_sur", Status: 200, Agent: "Firefox"}, // 1
-		Request{At: at - 8000, Site: "b.fr", Host: "b.fr", IP: "203.0.113.99", Method: "POST", Path: "/x", Status: 404, Member: "alice"},              // 2
-		Request{At: at - 7000, Site: "", Host: "robot.fr", IP: "2001:db8::1", Method: "GET", Path: "/wp-login.php", Status: 404},                      // 3
-		Request{At: at - 6000, Site: "a.fr", Host: "a.fr", IP: "198.51.100.1", Method: "GET", Path: "/y", Status: 502, Referer: "https://Soldes.fr/"}, // 4
-		Request{At: at - 5000, Site: "a.fr", Host: "a.fr", IP: "203.0.113.7", Method: "GET", Path: "/%C3%A9t%C3%A9", Status: 403, Refused: "waf"},     // 5
-		Request{At: at - 4000, Site: "a.fr", Host: "a.fr", IP: "203.0.113.7", Method: "GET", Path: `/"quote'`, Status: 503},                           // 6
+		Request{At: at - 9000, Site: "a.fr", Host: "a.fr", IP: "203.0.113.7", Method: "GET", Path: "/Soldes/100%_sur", Status: 200, Agent: "Firefox"},         // 1
+		Request{At: at - 8000, Site: "b.fr", Host: "b.fr", IP: "203.0.113.99", Method: "POST", Path: "/x", Status: 404, Member: "alice"},                      // 2
+		Request{At: at - 7000, Site: "", Host: "robot.fr", IP: "2001:db8::1", Method: "GET", Path: "/wp-login.php", Status: 404},                              // 3
+		Request{At: at - 6000, Site: "a.fr", Host: "a.fr", IP: "198.51.100.1", Method: "GET", Path: "/y", Status: 502, Referer: "https://Soldes.fr/"},         // 4
+		Request{At: at - 5000, Site: "a.fr", Host: "a.fr", IP: "203.0.113.7", Method: "GET", Path: "/%C3%A9t%C3%A9", Status: 403, Refused: "waf", Ref: "aBc"}, // 5
+		Request{At: at - 4000, Site: "a.fr", Host: "a.fr", IP: "203.0.113.7", Method: "GET", Path: `/"quote'`, Status: 503},                                   // 6
 	)
 	site := func(s string) *string { return &s }
 	net := netip.MustParsePrefix
@@ -67,6 +67,7 @@ func TestSearch(t *testing.T) {
 		"pourcent seul":     {Filter{Text: "00%x"}, []int64{}},
 		"navigateur":        {Filter{Text: "firefox"}, []int64{1}},
 		"texte accentué":    {Filter{Text: "été"}, []int64{5}},
+		"référence":         {Filter{Text: "aBc"}, []int64{5}},
 		"guillemets":        {Filter{Text: `"quote'`}, []int64{6}},
 		"nom demandé":       {Filter{Text: "robot.fr"}, []int64{3}},
 		"depuis":            {Filter{From: at - 5000}, []int64{6, 5}},
