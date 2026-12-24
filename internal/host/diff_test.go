@@ -18,6 +18,12 @@ func TestDiff(t *testing.T) {
 	if got := Diff(old, redirect); got != "kind: proxy → redirect; redirectUrl:  → https://b.fr; redirectCode: 0 → 301; keepPath: false → true" {
 		t.Fatalf("%q", got)
 	}
+	id := int64(7)
+	custom := old
+	custom.CertificateID = &id
+	if got := Diff(old, custom); got != "certificateId: - → 7" {
+		t.Fatalf("%q", got)
+	}
 	if got := Diff(old, old); got != "" {
 		t.Fatalf("%q", got)
 	}

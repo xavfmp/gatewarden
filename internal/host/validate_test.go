@@ -183,3 +183,24 @@ func TestKindsIgnoreTarget(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// TestCustomCertificate : le mode importé exige un certificat ; les autres modes
+// n'en gardent pas. Les jokers sont permis.
+func TestCustomCertificate(t *testing.T) {
+	id := int64(3)
+	h := valid()
+	h.TLS, h.Domains = TLSCustom, []string{"*.a.fr"}
+	h.Normalize()
+	if got := h.Validate(); !reflect.DeepEqual(got, []FieldError{{"certificateId", "certificate_required"}}) {
+		t.Fatal(got)
+	}
+	h.CertificateID, h.HSTS, h.HTTP3, h.ForceHTTPS = &id, true, true, true
+	h.Normalize()
+	if got := h.Validate(); got != nil || h.CertificateID == nil {
+		t.Fatal(got)
+	}
+	h.TLS = TLSInternal
+	if h.Normalize(); h.CertificateID != nil {
+		t.Fatal("certificat gardé")
+	}
+}

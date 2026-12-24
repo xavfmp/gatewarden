@@ -4,11 +4,17 @@ package e2e
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -350,6 +356,59 @@ func TestRedirectHost(t *testing.T) {
 func TestNotFoundHost(t *testing.T) {
 	login(t).create(t, map[string]any{"kind": "notfound", "domains": []string{"closed.test"}, "tls": "internal", "enabled": true})
 	serves(t, internalRoots, "closed.test", false, 404, "HTTP/2.0")
+}
+
+// selfSigned crée un certificat autosigné pour names, sa clé et ses racines.
+func selfSigned(t *testing.T, names ...string) (cert, key string, roots func() (*x509.CertPool, error)) {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: "Import e2e"}, DNSNames: names,
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(90 * 24 * time.Hour), IsCA: true, BasicConstraintsValid: true}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	return string(certPEM), string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})),
+		func() (*x509.CertPool, error) { return pool(certPEM, nil) }
+}
+
+// TestImportedCertificate : un certificat importé est servi en HTTP/2 et HTTP/3,
+// puis remplacé sans redémarrage ; un nom sous son joker garde le sien.
+func TestImportedCertificate(t *testing.T) {
+	s := login(t)
+	cert, key, roots := selfSigned(t, "*.import.test")
+	code, out := s.call(t, "POST", "/api/certificates/custom", map[string]string{"name": "e2e", "certificate": cert, "key": key})
+	if code != 201 {
+		t.Fatalf("%d %v", code, out)
+	}
+	h := hostFor("*.import.test", "custom", 8080)
+	h["certificateId"] = out["id"]
+	s.create(t, h)
+	s.create(t, hostFor("own.import.test", "acme", 8080))
+	serves(t, roots, "app.import.test", false, 200, "HTTP/2.0")
+	serves(t, roots, "app.import.test", true, 200, "HTTP/3.0")
+	serves(t, pebbleRoots, "own.import.test", false, 200, "HTTP/2.0")
+
+	cert, key, next := selfSigned(t, "*.import.test")
+	if code, out := s.call(t, "PUT", fmt.Sprintf("/api/certificates/custom/%v", out["id"]), map[string]string{"name": "e2e", "certificate": cert, "key": key}); code != 200 {
+		t.Fatalf("%d %v", code, out)
+	}
+	serves(t, next, "app.import.test", false, 200, "HTTP/2.0")
+	serves(t, next, "app.import.test", true, 200, "HTTP/3.0")
+	// L'ancien n'est plus jamais servi.
+	for range 5 {
+		if _, _, _, err := fetch(roots, "app.import.test", false); err == nil {
+			t.Fatal("l'ancien certificat est encore servi")
+		}
+	}
 }
 
 // openStream crée un stream vers l'écho du service d'exemple.

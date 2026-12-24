@@ -10,9 +10,10 @@ import (
 
 // Snapshot est tout ce dont dépend la configuration de Caddy.
 type Snapshot struct {
-	Hosts    []host.Host
-	Streams  []stream.Stream
-	Accounts []DNSAccount
+	Hosts        []host.Host
+	Streams      []stream.Stream
+	Accounts     []DNSAccount
+	Certificates []Certificate
 }
 
 // Snapshot lit l'état enregistré.
@@ -34,6 +35,9 @@ func querySnapshot(ctx context.Context, q querier) (out Snapshot, err error) {
 	if out.Streams, err = queryStreams(ctx, q); err != nil {
 		return out, err
 	}
-	out.Accounts, err = queryAccounts(ctx, q)
+	if out.Accounts, err = queryAccounts(ctx, q); err != nil {
+		return out, err
+	}
+	out.Certificates, err = queryCertificates(ctx, q)
 	return out, err
 }

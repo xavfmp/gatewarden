@@ -25,7 +25,13 @@ func (rt *router) hostRoutes() {
 // hostError traduit une erreur de changement en réponse.
 func hostError(w http.ResponseWriter, err error) {
 	var rejected *engine.RejectedError
+	var invalid errInvalid
 	switch {
+	case errors.As(err, &invalid):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation", "fields": []host.FieldError(invalid)})
+	case errors.Is(err, store.ErrNoCertificate):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation",
+			"fields": []host.FieldError{{Field: "certificateId", Code: "invalid"}}})
 	case errors.Is(err, store.ErrNoAccount):
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation",
 			"fields": []host.FieldError{{Field: "dnsAccountId", Code: "invalid"}}})
@@ -99,8 +105,10 @@ func (rt *router) createHost(w http.ResponseWriter, r *http.Request, s store.Ses
 		return
 	}
 	err := rt.service.change(r.Context(), rt.config.Now(), s.Email, "host.create", func(tx *sql.Tx) (auditInfo, error) {
-		err := store.CreateHost(tx, &h)
-		return hostInfo(h, ""), err
+		if err := store.CreateHost(tx, &h); err != nil {
+			return auditInfo{}, err
+		}
+		return hostInfo(h, ""), checkHostCertificate(r.Context(), tx, h)
 	})
 	if err != nil {
 		hostError(w, err)
@@ -128,7 +136,7 @@ func (rt *router) updateHost(w http.ResponseWriter, r *http.Request, s store.Ses
 		if err := store.UpdateHost(tx, &h); err != nil {
 			return auditInfo{}, err
 		}
-		return hostInfo(h, host.Diff(old, h)), nil
+		return hostInfo(h, host.Diff(old, h)), checkHostCertificate(r.Context(), tx, h)
 	})
 	if err != nil {
 		hostError(w, err)

@@ -45,6 +45,7 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt.userRoutes()
 	rt.dnsRoutes()
 	rt.streamRoutes()
+	rt.customCertRoutes()
 	rt.mux.HandleFunc("GET /api/certificates", rt.requireUser(rt.certificates))
 	rt.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusNotFound, "not_found") })
 	if cfg.Static != nil {

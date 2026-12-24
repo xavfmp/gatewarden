@@ -30,12 +30,13 @@ func Diff(old, new Host) string {
 	add("http3", old.HTTP3, new.HTTP3)
 	add("skipTargetVerify", old.SkipTargetVerify, new.SkipTargetVerify)
 	add("enabled", old.Enabled, new.Enabled)
-	account := func(id *int64) string {
+	ref := func(id *int64) string {
 		if id == nil {
 			return "-"
 		}
 		return fmt.Sprint(*id)
 	}
-	add("dnsAccountId", account(old.DNSAccountID), account(new.DNSAccountID))
+	add("dnsAccountId", ref(old.DNSAccountID), ref(new.DNSAccountID))
+	add("certificateId", ref(old.CertificateID), ref(new.CertificateID))
 	return strings.Join(out, "; ")
 }

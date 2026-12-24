@@ -9,7 +9,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"gatewarden/internal/certs/certstest"
 	"gatewarden/internal/host"
 	"gatewarden/internal/stream"
 )
@@ -160,13 +162,20 @@ func TestCaddyAcceptsConfig(t *testing.T) {
 		t.Fatal("le binaire caddy est requis : lancer sh scripts/test.sh")
 	}
 	dir := t.TempDir()
-	o := Options{AdminSocket: filepath.Join(dir, "admin.sock"), DataDir: dir, ACMEEmail: "a@b.fr"}
+	o := Options{AdminSocket: filepath.Join(dir, "admin.sock"), DataDir: dir, ACMEEmail: "a@b.fr", Certificates: map[int64]Certificate{}}
+	for id, end := range map[int64]time.Time{1: time.Now().Add(time.Hour), 2: time.Now().Add(-time.Hour)} { // 2 : expiré depuis l'import
+		cert, key := certstest.Simple(t, end, "*.f.fr")
+		o.Certificates[id] = Certificate{CertPEM: cert, KeyPEM: key, Names: []string{"*.f.fr"}}
+	}
 	data, err := Build([]host.Host{
 		h(1, "a.fr", func(p *host.Host) { p.TLS = host.TLSACME; p.HSTS = true; p.ForceHTTPS = true }),
 		h(2, "*.b.fr", func(p *host.Host) { p.Scheme = "https"; p.SkipTargetVerify = true; p.HTTP3 = false }),
 		h(3, "c.fr", func(p *host.Host) { p.TLS = host.TLSNone; p.HTTP3 = false }),
 		h(4, "d.fr", redirectTo("https://a.fr/x/", true)),
 		h(5, "e.fr", func(p *host.Host) { p.Kind = host.KindNotFound }),
+		h(6, "*.f.fr", custom(1)),
+		h(7, "x.f.fr", custom(2)),
+		h(8, "y.f.fr", func(p *host.Host) { p.TLS = host.TLSACME }),
 	}, []stream.Stream{
 		{ID: 1, Protocol: "tcp", ListenPort: 20001, TargetHost: "db", TargetPort: 5432, Enabled: true},
 		{ID: 2, Protocol: "udp", ListenPort: 20001, TargetHost: "fd00::1", TargetPort: 53, Enabled: true},
@@ -310,4 +319,40 @@ func TestStreamsConfig(t *testing.T) {
 	lacks(t, string(data), "5003", `"off:`)
 	data, _ = Build(nil, []stream.Stream{{ID: 3, Protocol: "tcp", ListenPort: 5003, TargetHost: "off", TargetPort: 7003}}, opts)
 	lacks(t, string(data), "layer4")
+}
+
+// custom fait utiliser à un hôte le certificat importé id.
+func custom(id int64) func(*host.Host) {
+	return func(p *host.Host) { p.TLS, p.CertificateID = host.TLSCustom, &id }
+}
+
+// TestCustomCertificateConfig : seuls les certificats utilisés sont chargés ;
+// chaque hôte a le sien, et les autres noms gardent le leur.
+func TestCustomCertificateConfig(t *testing.T) {
+	o := opts
+	o.Certificates = map[int64]Certificate{
+		1: {CertPEM: "C1", KeyPEM: "K1", Names: []string{"*.a.fr", "b.fr"}},
+		2: {CertPEM: "C2", KeyPEM: "K2", Names: []string{"x.a.fr"}},
+		3: {CertPEM: "C3", KeyPEM: "K3", Names: []string{"z.fr"}},
+	}
+	hosts := []host.Host{
+		h(1, "*.a.fr", custom(1)), h(2, "x.a.fr", custom(2)),
+		h(3, "y.a.fr", func(p *host.Host) { p.TLS = host.TLSACME }),
+		h(4, "b.fr"), h(5, "c.fr"),
+		h(6, "z.fr", custom(3), func(p *host.Host) { p.Enabled = false }),
+	}
+	tls := built(t, o, hosts, "apps", "tls")
+	has(t, tls, `"load_pem":[{"certificate":"C1","key":"K1","tags":["cert-1"]},{"certificate":"C2","key":"K2","tags":["cert-2"]}]`,
+		`"automate":["y.a.fr","b.fr"]`)
+	lacks(t, tls, "C3", `"*.a.fr"`, `"x.a.fr"`)
+	// « y.a.fr » précède le joker importé, qui prendrait ses connexions.
+	const min = `"protocol_min":"tls1.2"`
+	has(t, built(t, o, hosts, https...), `"tls_connection_policies":[`+
+		`{"certificate_selection":{"any_tag":["cert-2"]},"match":{"sni":["x.a.fr"]},`+min+`},`+
+		`{"match":{"sni":["y.a.fr"]},`+min+`},`+
+		`{"certificate_selection":{"any_tag":["cert-1"]},"match":{"sni":["*.a.fr"]},`+min+`},`+
+		`{`+min+`}]`)
+	if _, err := Build([]host.Host{h(1, "a.fr", custom(9))}, nil, o); err == nil {
+		t.Fatal("certificat absent accepté")
+	}
 }

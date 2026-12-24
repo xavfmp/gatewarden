@@ -9,6 +9,7 @@ const (
 	TLSNone     TLSMode = "none"     // HTTP seulement
 	TLSACME     TLSMode = "acme"     // certificat public (Let's Encrypt par défaut)
 	TLSInternal TLSMode = "internal" // autorité interne de Caddy
+	TLSCustom   TLSMode = "custom"   // certificat importé
 )
 
 // Kind dit ce que fait un hôte des requêtes qu'il reçoit.
@@ -44,6 +45,8 @@ type Host struct {
 	// DNSAccountID désigne le compte DNS utilisé pour le certificat (DNS-01) ;
 	// nil : validation par HTTP.
 	DNSAccountID *int64 `json:"dnsAccountId"`
+	// CertificateID désigne le certificat importé, avec TLSCustom seulement.
+	CertificateID *int64 `json:"certificateId"`
 }
 
 // FieldError signale une saisie refusée. Code est une clé de traduction.

@@ -8,19 +8,22 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gatewarden/internal/caddycfg"
+	"gatewarden/internal/certs"
 	"gatewarden/internal/dnsprovider"
 	"gatewarden/internal/store"
 )
 
-// optionsWith complète les options de génération avec les comptes DNS : les
+// optionsWith complète les options de génération avec les comptes DNS et les
+// certificats importés : les
 // réglages saisis comme fichiers sont écrits sur disque et remplacés par leur
 // chemin, et les secrets sont confiés au masque avant que Caddy les voie.
-func (s *Service) optionsWith(accounts []store.DNSAccount) (caddycfg.Options, error) {
+func (s *Service) optionsWith(state store.Snapshot) (caddycfg.Options, error) {
 	o := s.options
 	o.DNSAccounts = map[int64]caddycfg.DNSAccount{}
-	for _, a := range accounts {
+	for _, a := range state.Accounts {
 		provider, _ := dnsprovider.Find(a.Provider)
 		settings := maps.Clone(a.Settings)
 		for _, f := range provider.Fields {
@@ -44,6 +47,21 @@ func (s *Service) optionsWith(accounts []store.DNSAccount) (caddycfg.Options, er
 			}
 		}
 		o.DNSAccounts[a.ID] = caddycfg.DNSAccount{Provider: a.Provider, Settings: settings}
+	}
+	o.Certificates = map[int64]caddycfg.Certificate{}
+	for _, c := range state.Certificates {
+		s.Secrets.Add(c.KeyPEM)
+		// Un journal est masqué ligne par ligne : chaque ligne de la clé compte.
+		for _, line := range strings.Split(c.KeyPEM, "\n") {
+			if len(line) >= 16 && !strings.HasPrefix(line, "-----") {
+				s.Secrets.Add(line)
+			}
+		}
+		p, err := certs.Describe(c.CertPEM)
+		if err != nil {
+			return o, fmt.Errorf("certificat importé %q : %w", c.Name, err)
+		}
+		o.Certificates[c.ID] = caddycfg.Certificate{CertPEM: c.CertPEM, KeyPEM: c.KeyPEM, Names: p.Names}
 	}
 	return o, nil
 }

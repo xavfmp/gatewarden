@@ -35,6 +35,9 @@ func (h *Host) Normalize() {
 	}
 	h.TargetHost = strings.TrimSpace(h.TargetHost)
 	h.RedirectURL = normalizeURL(h.RedirectURL)
+	if h.TLS != TLSCustom {
+		h.CertificateID = nil
+	}
 	if h.Kind == "" {
 		h.Kind = KindProxy
 	}
@@ -83,6 +86,10 @@ func (h Host) Validate() []FieldError {
 	}
 	switch h.TLS {
 	case TLSACME, TLSInternal:
+	case TLSCustom:
+		if h.CertificateID == nil {
+			add("certificateId", "certificate_required")
+		}
 	case TLSNone:
 		for _, o := range []struct {
 			field string

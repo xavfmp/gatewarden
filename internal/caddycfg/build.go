@@ -26,8 +26,9 @@ type Options struct {
 	// KeepSessionCookie transmet le cookie de l'interface aux cibles : seulement
 	// quand on a choisi de la placer derrière un proxy.
 	KeepSessionCookie bool
-	DNSAccounts       map[int64]DNSAccount // comptes désignés par les hôtes
-	DNSResolvers      []string             // vérification de propagation ; vide : ceux du système
+	DNSAccounts       map[int64]DNSAccount  // comptes désignés par les hôtes
+	Certificates      map[int64]Certificate // certificats importés désignés par les hôtes
+	DNSResolvers      []string              // vérification de propagation ; vide : ceux du système
 }
 
 // DNSAccount est le fournisseur DNS à configurer pour un compte.
@@ -35,6 +36,16 @@ type DNSAccount struct {
 	Provider string
 	Settings map[string]string // réglages du module ; un fichier y est un chemin
 }
+
+// Certificate est un certificat importé.
+type Certificate struct {
+	CertPEM, KeyPEM string
+	Names           []string // noms qu'il couvre
+}
+
+// tag nomme un certificat importé, pour le désigner dans les politiques de
+// connexion.
+func tag(id int64) string { return fmt.Sprintf("cert-%d", id) }
 
 // SessionCookie est le nom du cookie de session de l'interface.
 const SessionCookie = "gw_session"
@@ -63,6 +74,7 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 	var wildcards []string // jokers ayant un certificat
 	var acme, internal []string
 	byAccount := map[int64][]string{} // noms validés par DNS-01
+	var custom []host.Host            // hôtes au certificat importé
 	http3 := false
 	for _, h := range sorted {
 		if !h.Enabled {
@@ -77,6 +89,8 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 			}
 		case host.TLSInternal:
 			internal = append(internal, h.Domains...)
+		case host.TLSCustom:
+			custom = append(custom, h)
 		}
 		if h.TLS != host.TLSNone && h.HTTP3 {
 			http3 = true
@@ -174,10 +188,23 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 	if len(internal) > 0 {
 		policy(internal, object{"module": "internal"})
 	}
-	// Caddy ne demande pas de certificat pour un nom couvert par un joker : on
-	// l'exige, pour que ce nom ait celui que son hôte a choisi.
-	if automate := covered(slices.Concat(acme, named, internal), wildcards); len(automate) > 0 {
-		tlsApp["certificates"] = object{"automate": automate}
+	managed := slices.Concat(acme, named, internal)
+	loaded, imported, err := importedCertificates(custom, o)
+	if err != nil {
+		return nil, err
+	}
+	certificates := object{}
+	if len(loaded) > 0 {
+		certificates["load_pem"] = loaded
+	}
+	// Caddy ne demande pas de certificat pour un nom couvert par un joker ou par
+	// un certificat importé : on l'exige, pour que ce nom ait celui que son hôte a
+	// choisi.
+	if automate := covered(managed, wildcards, imported); len(automate) > 0 {
+		certificates["automate"] = automate
+	}
+	if len(certificates) > 0 {
+		tlsApp["certificates"] = certificates
 	}
 	if policies = append(policies, wildPolicies...); policies != nil {
 		tlsApp["automation"] = object{"policies": policies}
@@ -191,7 +218,7 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 				"listen":                  []string{":443"},
 				"protocols":               protocols,
 				"automatic_https":         object{"disable_redirects": true},
-				"tls_connection_policies": []any{object{"protocol_min": "tls1.2"}},
+				"tls_connection_policies": connectionPolicies(custom, managed),
 				"routes":                  append(secure, notFound),
 			},
 			"http": object{
@@ -243,17 +270,70 @@ func splitWildcards(domains []string) (exact, wild []string) {
 	return exact, wild
 }
 
-// covered renvoie les noms exacts de domains qu'un des jokers couvre. Un joker
-// ne vaut que pour une seule étiquette.
-func covered(domains, wildcards []string) []string {
+// covered renvoie les noms de domains auxquels Caddy ne donnerait pas leur propre
+// certificat : les noms exacts couverts par un des jokers servis, et tout nom
+// couvert par un des noms imported.
+func covered(domains, wildcards, imported []string) []string {
 	var out []string
-	exact, _ := splitWildcards(domains)
-	for _, d := range exact {
-		if _, parent, ok := strings.Cut(d, "."); ok && slices.Contains(wildcards, "*."+parent) {
+	for _, d := range domains {
+		covers := func(name string) bool { return host.Covers(name, d) }
+		if (!strings.HasPrefix(d, "*.") && slices.ContainsFunc(wildcards, covers)) || slices.ContainsFunc(imported, covers) {
 			out = append(out, d)
 		}
 	}
 	return out
+}
+
+// importedCertificates renvoie les certificats qu'utilisent les hôtes custom, à
+// charger dans Caddy, et tous les noms qu'ils couvrent.
+func importedCertificates(custom []host.Host, o Options) (loaded []any, names []string, err error) {
+	used := map[int64]bool{}
+	for _, h := range custom {
+		used[*h.CertificateID] = true
+	}
+	for _, id := range slices.Sorted(maps.Keys(used)) {
+		c, ok := o.Certificates[id]
+		if !ok {
+			return nil, nil, fmt.Errorf("certificat importé %d inconnu", id)
+		}
+		loaded = append(loaded, object{"certificate": c.CertPEM, "key": c.KeyPEM, "tags": []string{tag(id)}})
+		names = append(names, c.Names...)
+	}
+	return loaded, names, nil
+}
+
+// connectionPolicies désigne le certificat de chaque hôte custom : deux
+// certificats importés peuvent couvrir le même nom. La première politique qui
+// correspond l'emporte ; les noms exacts passent donc avant les jokers, y compris
+// les noms de managed, qui gardent leur certificat sous un joker importé.
+func connectionPolicies(custom []host.Host, managed []string) []any {
+	policy := func(names []string) object {
+		p := object{"protocol_min": "tls1.2"}
+		if names != nil {
+			p["match"] = object{"sni": names}
+		}
+		return p
+	}
+	var exact, wild []any
+	var customWild []string
+	for _, h := range custom {
+		exactNames, wildNames := splitWildcards(h.Domains)
+		customWild = append(customWild, wildNames...)
+		for _, x := range []struct {
+			names []string
+			list  *[]any
+		}{{exactNames, &exact}, {wildNames, &wild}} {
+			if x.names != nil {
+				p := policy(x.names)
+				p["certificate_selection"] = object{"any_tag": []string{tag(*h.CertificateID)}}
+				*x.list = append(*x.list, p)
+			}
+		}
+	}
+	if own := covered(managed, customWild, nil); own != nil {
+		exact = append(exact, policy(own))
+	}
+	return append(append(exact, wild...), policy(nil))
 }
 
 // route applique chain aux requêtes destinées à l'un des domaines.

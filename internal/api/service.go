@@ -21,7 +21,7 @@ type Service struct {
 	store   *store.Store
 	engine  Engine
 	options caddycfg.Options
-	// Secrets masque les identifiants DNS dans les messages et les journaux.
+	// Secrets masque les identifiants DNS et les clés privées importées dans les messages et les journaux.
 	Secrets *dnsprovider.Redactor
 
 	write sync.Mutex // un seul changement de configuration à la fois
@@ -62,7 +62,7 @@ func (s *Service) Reapply(ctx context.Context) {
 
 // configuration génère la configuration de state, et les options dont elle dépend.
 func (s *Service) configuration(state store.Snapshot) ([]byte, caddycfg.Options, error) {
-	options, err := s.optionsWith(state.Accounts)
+	options, err := s.optionsWith(state)
 	if err != nil {
 		return nil, options, err
 	}

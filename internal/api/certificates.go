@@ -60,19 +60,32 @@ func certState(cert *certs.Info, failedAt, now time.Time) string {
 
 // certificates liste les certificats des noms servis en HTTPS.
 func (rt *router) certificates(w http.ResponseWriter, r *http.Request, _ store.Session) {
-	hosts, err := rt.service.store.ListHosts(r.Context())
+	state, err := rt.service.store.Snapshot(r.Context())
 	if err != nil {
 		internalError(w, err)
 		return
 	}
+	imported := map[int64]certs.Parsed{}
+	for _, c := range state.Certificates {
+		if imported[c.ID], err = certs.Describe(c.CertPEM); err != nil {
+			internalError(w, err)
+			return
+		}
+	}
 	dir := rt.config.CertDir
 	out := []certificate{}
-	for _, h := range hosts {
+	for _, h := range state.Hosts {
 		if !h.Enabled || h.TLS == host.TLSNone {
 			continue
 		}
 		for _, domain := range h.Domains {
 			c := certificate{Domain: domain, HostID: h.ID, Mode: h.TLS}
+			if h.CertificateID != nil {
+				p := imported[*h.CertificateID]
+				c.State, c.NotAfter, c.Issuer = customState(p, rt.config.Now()), p.NotAfter.Unix(), p.Issuer
+				out = append(out, c)
+				continue
+			}
 			var info *certs.Info
 			if i, ok := certs.Read(dir, domain, h.TLS == host.TLSInternal); ok {
 				info, c.NotAfter, c.Issuer = &i, i.NotAfter.Unix(), i.Issuer

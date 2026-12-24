@@ -55,7 +55,7 @@ func queryHosts(ctx context.Context, q querier, id int64) ([]host.Host, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT h.id, h.scheme, h.target_host, h.target_port, h.tls, h.force_https, h.hsts,
 		       h.http3, h.skip_target_verify, h.enabled, h.version, h.dns_account_id,
-		       h.kind, h.redirect_url, h.redirect_code, h.keep_path, d.domain
+		       h.kind, h.redirect_url, h.redirect_code, h.keep_path, h.certificate_id, d.domain
 		FROM hosts h JOIN host_domains d ON d.host_id = h.id
 		WHERE ?1 = 0 OR h.id = ?1
 		ORDER BY h.id, d.position`, id)
@@ -69,7 +69,7 @@ func queryHosts(ctx context.Context, q querier, id int64) ([]host.Host, error) {
 		var domain string
 		if err := rows.Scan(&h.ID, &h.Scheme, &h.TargetHost, &h.TargetPort, &h.TLS, &h.ForceHTTPS, &h.HSTS,
 			&h.HTTP3, &h.SkipTargetVerify, &h.Enabled, &h.Version, &h.DNSAccountID,
-			&h.Kind, &h.RedirectURL, &h.RedirectCode, &h.KeepPath, &domain); err != nil {
+			&h.Kind, &h.RedirectURL, &h.RedirectCode, &h.KeepPath, &h.CertificateID, &domain); err != nil {
 			return nil, err
 		}
 		if n := len(hosts); n == 0 || hosts[n-1].ID != h.ID {
@@ -85,12 +85,15 @@ func CreateHost(tx *sql.Tx, h *host.Host) error {
 	if err := checkAccount(tx, h.DNSAccountID); err != nil {
 		return err
 	}
+	if err := checkCertificate(tx, h.CertificateID); err != nil {
+		return err
+	}
 	res, err := tx.Exec(`
 		INSERT INTO hosts (scheme, target_host, target_port, tls, force_https, hsts, http3, skip_target_verify, enabled, dns_account_id,
-		                   kind, redirect_url, redirect_code, keep_path)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		                   kind, redirect_url, redirect_code, keep_path, certificate_id)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled, h.DNSAccountID,
-		h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath)
+		h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath, h.CertificateID)
 	if err != nil {
 		return err
 	}
@@ -107,13 +110,16 @@ func UpdateHost(tx *sql.Tx, h *host.Host) error {
 	if err := checkAccount(tx, h.DNSAccountID); err != nil {
 		return err
 	}
+	if err := checkCertificate(tx, h.CertificateID); err != nil {
+		return err
+	}
 	res, err := tx.Exec(`
 		UPDATE hosts SET scheme=?, target_host=?, target_port=?, tls=?, force_https=?, hsts=?,
 		       http3=?, skip_target_verify=?, enabled=?, dns_account_id=?,
-		       kind=?, redirect_url=?, redirect_code=?, keep_path=?, version=version+1
+		       kind=?, redirect_url=?, redirect_code=?, keep_path=?, certificate_id=?, version=version+1
 		WHERE id=? AND version=?`,
 		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled, h.DNSAccountID,
-		h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath, h.ID, h.Version)
+		h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath, h.CertificateID, h.ID, h.Version)
 	if err != nil {
 		return err
 	}

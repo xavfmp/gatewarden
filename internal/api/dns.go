@@ -126,11 +126,11 @@ func (rt *router) createAccount(w http.ResponseWriter, r *http.Request, s store.
 	writeJSON(w, http.StatusCreated, view(a))
 }
 
-// errInvalidAccount transporte les erreurs de saisie hors de la transaction.
-type errInvalidAccount []host.FieldError
+// errInvalid transporte des erreurs de saisie hors de la transaction.
+type errInvalid []host.FieldError
 
 // Error nomme l'échec.
-func (errInvalidAccount) Error() string { return "compte DNS non valide" }
+func (errInvalid) Error() string { return "saisie non valide" }
 
 // updateAccount modifie un compte ; Caddy est rechargé avec les nouveaux
 // réglages, ou rien n'est enregistré.
@@ -155,7 +155,7 @@ func (rt *router) updateAccount(w http.ResponseWriter, r *http.Request, s store.
 		}
 		var errs []host.FieldError
 		if a, errs = in.account(&accounts[i]); len(errs) > 0 {
-			return auditInfo{}, errInvalidAccount(errs)
+			return auditInfo{}, errInvalid(errs)
 		}
 		return auditInfo{Object: a.Name, Detail: a.Provider}, store.SaveDNSAccount(tx, &a)
 	})
@@ -192,10 +192,7 @@ func (rt *router) deleteAccount(w http.ResponseWriter, r *http.Request, s store.
 
 // accountError traduit une erreur de changement d'un compte.
 func accountError(w http.ResponseWriter, err error) {
-	var invalid errInvalidAccount
 	switch {
-	case errors.As(err, &invalid):
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation", "fields": []host.FieldError(invalid)})
 	case errors.Is(err, store.ErrNameTaken):
 		fail(w, http.StatusConflict, "name_taken")
 	case errors.Is(err, store.ErrDNSInUse):
