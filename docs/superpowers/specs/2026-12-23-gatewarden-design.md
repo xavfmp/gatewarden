@@ -87,7 +87,7 @@ L'esprit : un tableau de bord simple, des listes avec un bouton « Ajouter », d
 - **Utilisateurs d'administration et journal d'audit :** qui a changé quoi, et quand.
 - **Réglages :** sauvegarde et restauration, certificat de l'interface, thème clair / sombre.
 
-Principes : mode sombre disponible ; interface utilisable sur mobile pour la consultation ; chaque erreur de configuration est expliquée en clair.
+Principes : mode sombre disponible ; interface d'administration pensée pour un écran d'ordinateur, pas pour un téléphone (demande de l'auteur, 2026-12-24 ; le portail des membres, lui, reste adapté aux deux) ; chaque erreur de configuration est expliquée en clair.
 
 ## Projet publié
 

@@ -3,6 +3,20 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
+## 0.6.0 (à venir)
+
+- Tableau de bord refait : grand graphique du trafic sur 24 heures, 7 ou 30 jours, comparé à
+  la période d'avant ; erreurs, refus, lenteurs et données envoyées, avec leur tendance ;
+  sites les plus demandés ; liste « À traiter » qui réunit certificats, connecteurs muets et
+  sites en échec.
+- Hôtes, streams, connecteurs, membres et autres listes en tableaux. Celle des hôtes
+  proxy montre protection, trafic, erreurs et certificat de chaque site.
+- Statistiques sur deux colonnes, menu rangé par usage, logo et icône d'onglet.
+- L'administration vise maintenant un ordinateur (fenêtre d'au moins 1024 pixels). Sur
+  téléphone, elle s'affiche en réduction. Les pages de vos membres ne changent pas.
+
+Rien à faire pour mettre à jour depuis 0.5.
+
 ## 0.5.0 (2026-12-24)
 
 - Services d'autres machines : un **connecteur**, petit conteneur lancé là-bas, appelle

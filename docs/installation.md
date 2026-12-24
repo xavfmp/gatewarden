@@ -1,6 +1,6 @@
 # Installer Gatewarden
 
-Version 0.5, jeune : à réserver aux essais.
+Version 0.6, jeune : à réserver aux essais.
 
 ## Prérequis
 
@@ -530,7 +530,7 @@ printf 'net.core.rmem_max=7500000\nnet.core.wmem_max=7500000\n' | sudo tee /etc/
 | `GATEWARDEN_STREAM_PORTS` | Port ou plage pour les streams, avec `docker-compose.streams.yml` |
 | `GATEWARDEN_WIREGUARD_PORT` | Port UDP des connecteurs, avec `docker-compose.connectors.yml` (défaut 51820) |
 | `GATEWARDEN_CONNECTOR_IMAGE` | Image écrite dans le fichier des connecteurs, si vous construisez la vôtre (`docker build --target connector`) |
-| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.5`) |
+| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.6`) |
 | `GATEWARDEN_ACME_CA_ROOT` | Certificat racine de ce serveur, s'il est privé : chemin dans le conteneur, où il faut monter le fichier |
 
 ## Exposer l'interface au réseau local
@@ -618,8 +618,8 @@ Faites une sauvegarde, puis :
 docker compose pull && docker compose up -d
 ```
 
-`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.5`, par défaut, suit les
-corrections de la version 0.5 ; `0.5.0` ne suit rien. Lisez `CHANGELOG.md` avant de
+`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.6`, par défaut, suit les
+corrections de la version 0.6 ; `0.6.0` ne suit rien. Lisez `CHANGELOG.md` avant de
 changer le deuxième nombre. Si vous construisez l'image :
 
 ```sh

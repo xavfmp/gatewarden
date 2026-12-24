@@ -1,8 +1,10 @@
+<img src="web/public/favicon.svg" alt="" width="72">
+
 # Gatewarden
 
 Gestionnaire de reverse proxy avec interface web, sur une base Caddy.
 
-**Statut : version 0.5, jeune.** À réserver aux essais pour l'instant.
+**Statut : version 0.6, jeune.** À réserver aux essais pour l'instant.
 
 Ce qui marche aujourd'hui :
 
@@ -18,7 +20,10 @@ Ce qui marche aujourd'hui :
 - recherche dans les requêtes reçues, suivi en direct et statistiques par site ;
 - sauvegarde chiffrée et restauration ;
 - plusieurs administrateurs et journal des changements ;
-- interface en français et en anglais.
+- tableau de bord : trafic comparé à la veille, sites les plus demandés, et ce qui demande
+  une action ;
+- interface en français et en anglais, pensée pour un ordinateur ; les pages de connexion
+  de vos membres vont aussi sur téléphone.
 
 - [Installer](docs/installation.md) (Docker requis)
 - [Développer](docs/developpement.md)
