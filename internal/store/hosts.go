@@ -27,11 +27,6 @@ func (s *Store) ListHosts(ctx context.Context) ([]host.Host, error) {
 	return queryHosts(ctx, s.db, 0)
 }
 
-// HostsIn est ListHosts à l'intérieur d'une transaction : il voit ses écritures.
-func HostsIn(ctx context.Context, tx *sql.Tx) ([]host.Host, error) {
-	return queryHosts(ctx, tx, 0)
-}
-
 // HostIn est GetHost à l'intérieur d'une transaction.
 func HostIn(ctx context.Context, tx *sql.Tx, id int64) (host.Host, error) {
 	return queryHost(ctx, tx, id)
@@ -122,17 +117,8 @@ func UpdateHost(tx *sql.Tx, h *host.Host) error {
 	if err != nil {
 		return err
 	}
-	if n, err := res.RowsAffected(); err != nil {
+	if err := versioned(tx, res, "hosts", h.ID); err != nil {
 		return err
-	} else if n == 0 {
-		var exists int
-		if err := tx.QueryRow("SELECT count(*) FROM hosts WHERE id=?", h.ID).Scan(&exists); err != nil {
-			return err
-		}
-		if exists == 0 {
-			return ErrNotFound
-		}
-		return ErrStale
 	}
 	if _, err := tx.Exec("DELETE FROM host_domains WHERE host_id=?", h.ID); err != nil {
 		return err
@@ -163,17 +149,5 @@ func DeleteHost(tx *sql.Tx, id int64, version int) error {
 	if err != nil {
 		return err
 	}
-	if n, err := res.RowsAffected(); err != nil {
-		return err
-	} else if n > 0 {
-		return nil
-	}
-	var exists int
-	if err := tx.QueryRow("SELECT count(*) FROM hosts WHERE id=?", id).Scan(&exists); err != nil {
-		return err
-	}
-	if exists > 0 {
-		return ErrStale
-	}
-	return ErrNotFound
+	return versioned(tx, res, "hosts", id)
 }

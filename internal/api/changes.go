@@ -21,7 +21,7 @@ func hostInfo(h host.Host, detail string) auditInfo {
 	return auditInfo{Object: strings.Join(h.Domains, ", "), Detail: detail}
 }
 
-// change exécute un changement d'hôte en tout ou rien : mutate écrit dans la
+// change exécute un changement en tout ou rien : mutate écrit dans la
 // base, la configuration qui en résulte est chargée dans Caddy, puis le tout est
 // journalisé et validé. Si Caddy refuse, la base n'est pas modifiée. mutate
 // renvoie ce qu'il faut écrire dans le journal.
@@ -40,19 +40,12 @@ func (s *Service) change(ctx context.Context, at time.Time, user, action string,
 		if err != nil {
 			return err
 		}
-		hosts, err := store.HostsIn(ctx, tx)
+		state, err := store.SnapshotIn(ctx, tx)
 		if err != nil {
 			return err
 		}
-		accounts, err := store.DNSAccountsIn(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if options, err = s.optionsWith(accounts); err != nil {
-			return err
-		}
-		cfg, err := caddycfg.Build(hosts, options)
-		if err != nil {
+		var cfg []byte
+		if cfg, options, err = s.configuration(state); err != nil {
 			return err
 		}
 		sent = true

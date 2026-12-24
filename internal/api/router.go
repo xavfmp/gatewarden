@@ -10,16 +10,19 @@ import (
 	"time"
 
 	"gatewarden/internal/auth"
+	"gatewarden/internal/settings"
 )
 
 // RouterConfig règle le routeur.
 type RouterConfig struct {
-	SetupToken   string           // exigé pour créer le premier compte
-	Now          func() time.Time // horloge ; time.Now si nil
-	Static       fs.FS            // interface web ; aucune si nil
-	AllowProxied bool             // accepter les requêtes relayées par un proxy
-	CertDir      string           // dossier « certificates » de Caddy
-	CertErrors   CertErrors       // échecs d'obtention ; aucun si nil
+	SetupToken   string             // exigé pour créer le premier compte
+	Now          func() time.Time   // horloge ; time.Now si nil
+	Static       fs.FS              // interface web ; aucune si nil
+	AllowProxied bool               // accepter les requêtes relayées par un proxy
+	CertDir      string             // dossier « certificates » de Caddy
+	CertErrors   CertErrors         // échecs d'obtention ; aucun si nil
+	StreamPorts  settings.PortRange // ports ouverts aux streams ; aucun si vide
+	AdminPort    int                // port de l'interface, qu'un stream ne doit pas viser
 }
 
 // router porte l'état partagé des handlers.
@@ -41,6 +44,7 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt.hostRoutes()
 	rt.userRoutes()
 	rt.dnsRoutes()
+	rt.streamRoutes()
 	rt.mux.HandleFunc("GET /api/certificates", rt.requireUser(rt.certificates))
 	rt.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusNotFound, "not_found") })
 	if cfg.Static != nil {

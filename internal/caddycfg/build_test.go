@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"gatewarden/internal/host"
+	"gatewarden/internal/stream"
 )
 
 // opts sont les options communes des tests.
@@ -28,7 +29,7 @@ func h(id int64, domain string, change ...func(*host.Host)) host.Host {
 // built génère la configuration et renvoie, en texte, la partie désignée par path.
 func built(t *testing.T, o Options, hosts []host.Host, path ...string) string {
 	t.Helper()
-	data, err := Build(hosts, o)
+	data, err := Build(hosts, nil, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,8 +146,8 @@ func TestDisabledHostAbsent(t *testing.T) {
 
 // TestDeterministic : l'ordre d'entrée ne change pas le résultat.
 func TestDeterministic(t *testing.T) {
-	a, _ := Build([]host.Host{h(1, "a.fr"), h(2, "b.fr")}, opts)
-	b, _ := Build([]host.Host{h(2, "b.fr"), h(1, "a.fr")}, opts)
+	a, _ := Build([]host.Host{h(1, "a.fr"), h(2, "b.fr")}, nil, opts)
+	b, _ := Build([]host.Host{h(2, "b.fr"), h(1, "a.fr")}, nil, opts)
 	if !bytes.Equal(a, b) {
 		t.Fatal("sorties différentes")
 	}
@@ -166,6 +167,9 @@ func TestCaddyAcceptsConfig(t *testing.T) {
 		h(3, "c.fr", func(p *host.Host) { p.TLS = host.TLSNone; p.HTTP3 = false }),
 		h(4, "d.fr", redirectTo("https://a.fr/x/", true)),
 		h(5, "e.fr", func(p *host.Host) { p.Kind = host.KindNotFound }),
+	}, []stream.Stream{
+		{ID: 1, Protocol: "tcp", ListenPort: 20001, TargetHost: "db", TargetPort: 5432, Enabled: true},
+		{ID: 2, Protocol: "udp", ListenPort: 20001, TargetHost: "fd00::1", TargetPort: 53, Enabled: true},
 	}, o)
 	if err != nil {
 		t.Fatal(err)
@@ -253,7 +257,7 @@ func TestDNSPolicies(t *testing.T) {
 		`"provider":{"endpoint":"ovh-eu","name":"ovh"}`, `"subjects":["*.a.fr"]`, `"subjects":["b.fr"]`, `"subjects":["c.fr"]`)
 	lacks(t, s, "inutilisé")
 	has(t, built(t, o, hosts), `"config":{"persist":false}`)
-	if _, err := Build([]host.Host{h(1, "a.fr", use(9))}, o); err == nil {
+	if _, err := Build([]host.Host{h(1, "a.fr", use(9))}, nil, o); err == nil {
 		t.Fatal("compte absent accepté")
 	}
 }
@@ -288,4 +292,22 @@ func TestNotFoundRoutes(t *testing.T) {
 		lacks(t, s, `"dial"`)
 	}
 	has(t, built(t, opts, hosts, "apps", "tls"), `"subjects":["a.fr"]`)
+}
+
+// TestStreamsConfig : un serveur layer4 par stream actif, rien sans stream.
+func TestStreamsConfig(t *testing.T) {
+	data, err := Build(nil, []stream.Stream{
+		{ID: 1, Protocol: "tcp", ListenPort: 5001, TargetHost: "db", TargetPort: 7001, Enabled: true},
+		{ID: 2, Protocol: "udp", ListenPort: 5001, TargetHost: "fd00::1", TargetPort: 7002, Enabled: true},
+		{ID: 3, Protocol: "tcp", ListenPort: 5003, TargetHost: "off", TargetPort: 7003},
+	}, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	has(t, string(data), `"layer4":{"servers":{`,
+		`"tcp-5001":{"listen":["tcp/:5001"],"routes":[{"handle":[{"handler":"proxy","upstreams":[{"dial":["tcp/db:7001"]}]}]}]}`,
+		`"udp-5001":{"listen":["udp/:5001"],"routes":[{"handle":[{"handler":"proxy","upstreams":[{"dial":["udp/[fd00::1]:7002"]}]}]}]}`)
+	lacks(t, string(data), "5003", `"off:`)
+	data, _ = Build(nil, []stream.Stream{{ID: 3, Protocol: "tcp", ListenPort: 5003, TargetHost: "off", TargetPort: 7003}}, opts)
+	lacks(t, string(data), "layer4")
 }

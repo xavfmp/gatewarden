@@ -35,6 +35,8 @@ func hostError(w http.ResponseWriter, err error) {
 		fail(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, store.ErrDomainTaken):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "domain_taken", "detail": err.Error()})
+	case errors.Is(err, store.ErrPortTaken):
+		fail(w, http.StatusConflict, "port_taken")
 	case errors.Is(err, store.ErrStale):
 		fail(w, http.StatusConflict, "stale")
 	default:

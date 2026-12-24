@@ -21,6 +21,9 @@ type Settings struct {
 	// résolveurs DNS de la vérification de propagation (DNS-01), séparés par des
 	// virgules (GATEWARDEN_ACME_DNS_RESOLVERS) ; vide : ceux du système
 	ACMEDNSResolvers []string
+	// ports publiés pour les streams, un seul ou une plage (GATEWARDEN_STREAM_PORTS) ;
+	// vide : streams désactivés
+	StreamPorts PortRange
 }
 
 // Load lit les réglages avec getenv (os.Getenv en production) et applique les
@@ -53,6 +56,10 @@ func Load(getenv func(string) string) (Settings, error) {
 		if err != nil || u.Scheme != "https" || u.Host == "" {
 			return Settings{}, fmt.Errorf("GATEWARDEN_ACME_CA : URL https attendue, reçu %q", s.ACMECA)
 		}
+	}
+	var err error
+	if s.StreamPorts, err = parsePortRange(strings.TrimSpace(getenv("GATEWARDEN_STREAM_PORTS")), 80, 443, s.AdminPort()); err != nil {
+		return Settings{}, fmt.Errorf("GATEWARDEN_STREAM_PORTS : %w", err)
 	}
 	return s, nil
 }

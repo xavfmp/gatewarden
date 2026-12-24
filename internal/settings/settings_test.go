@@ -30,3 +30,28 @@ func TestLoadRejectsBadACMEURL(t *testing.T) {
 		}
 	}
 }
+
+// TestStreamPorts : une plage courte, hors des ports de Gatewarden ; vide :
+// streams désactivés.
+func TestStreamPorts(t *testing.T) {
+	for in, want := range map[string]PortRange{
+		"": {}, "20000-20019": {20000, 20019}, " 5432 ": {5432, 5432}, "20000-20099": {20000, 20099},
+	} {
+		got, err := Load(env(map[string]string{"GATEWARDEN_STREAM_PORTS": in}))
+		if err != nil || got.StreamPorts != want {
+			t.Errorf("%q : %+v %v", in, got.StreamPorts, err)
+		}
+	}
+	for _, in := range []string{"x", "1-", "-5", "0-5", "20-10", "65530-65536", "20000-20100", "70-80", "82-442", "443", "81", "5000,5001", "+5000"} {
+		if _, err := Load(env(map[string]string{"GATEWARDEN_STREAM_PORTS": in})); err == nil {
+			t.Errorf("%q accepté", in)
+		}
+	}
+	if _, err := Load(env(map[string]string{"GATEWARDEN_STREAM_PORTS": "9000", "GATEWARDEN_ADMIN_ADDR": "127.0.0.1:9000"})); err == nil {
+		t.Error("port de l'interface accepté")
+	}
+	r := PortRange{10, 12}
+	if !r.Open() || !r.Contains(10) || !r.Contains(12) || r.Contains(13) || (PortRange{}).Open() || (PortRange{}).Contains(0) {
+		t.Error("Contains ou Open")
+	}
+}

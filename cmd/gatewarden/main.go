@@ -71,7 +71,7 @@ func run() error {
 	}
 	// Caddy démarre vide, puis reçoit la configuration de la base : si elle est
 	// refusée, l'interface reste disponible pour la corriger.
-	empty, err := caddycfg.Build(nil, options)
+	empty, err := caddycfg.Build(nil, nil, options)
 	if err != nil {
 		return err
 	}
@@ -107,7 +107,8 @@ func run() error {
 	}
 	handler := api.NewRouter(service, api.RouterConfig{SetupToken: setupToken, Static: ui,
 		AllowProxied: cfg.AdminAllowProxy,
-		CertDir:      filepath.Join(cfg.DataDir, "caddy", "certificates"), CertErrors: failures})
+		CertDir:      filepath.Join(cfg.DataDir, "caddy", "certificates"), CertErrors: failures,
+		StreamPorts: cfg.StreamPorts, AdminPort: cfg.AdminPort()})
 	srv := &http.Server{Addr: cfg.AdminAddr, Handler: handler,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}
 

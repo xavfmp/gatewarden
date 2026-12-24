@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gatewarden/internal/settings"
 )
 
 // client joue le navigateur : il garde le cookie et le jeton CSRF.
@@ -23,7 +25,8 @@ func server(t *testing.T) (*client, *fakeEngine, *Service, *time.Time) {
 	t.Helper()
 	s, f := newService(t)
 	now := time.Unix(1_800_000_000, 0)
-	h := NewRouter(s, RouterConfig{SetupToken: "jeton", Now: func() time.Time { return now }})
+	h := NewRouter(s, RouterConfig{SetupToken: "jeton", Now: func() time.Time { return now },
+		StreamPorts: settings.PortRange{First: 20000, Last: 20009}, AdminPort: 81})
 	return &client{h: h, remote: "192.168.1.2:4000"}, f, s, &now
 }
 

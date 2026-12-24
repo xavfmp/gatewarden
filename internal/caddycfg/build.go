@@ -1,4 +1,4 @@
-// Package caddycfg traduit les hôtes en configuration JSON de Caddy. La
+// Package caddycfg traduit les hôtes et les streams en configuration JSON de Caddy. La
 // génération est complète à chaque fois et n'a pas d'effet de bord.
 package caddycfg
 
@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"gatewarden/internal/host"
+	"gatewarden/internal/stream"
 )
 
 // Options sont les réglages qui ne viennent pas des hôtes.
@@ -50,9 +51,9 @@ const leftoverRE = `^;\s*`
 // object est un objet JSON de la configuration.
 type object = map[string]any
 
-// Build renvoie la configuration servant les hôtes activés. Même entrée, même
-// sortie, quel que soit l'ordre des hôtes.
-func Build(hosts []host.Host, o Options) ([]byte, error) {
+// Build renvoie la configuration servant les hôtes et les streams activés.
+// Même entrée, même sortie, quel que soit l'ordre.
+func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error) {
 	sorted := slices.Clone(hosts)
 	slices.SortFunc(sorted, func(a, b host.Host) int { return cmp.Compare(a.ID, b.ID) })
 
@@ -182,29 +183,52 @@ func Build(hosts []host.Host, o Options) ([]byte, error) {
 		tlsApp["automation"] = object{"policies": policies}
 	}
 
+	apps := object{
+		"pki": object{"certificate_authorities": object{"local": object{"install_trust": false}}},
+		"tls": tlsApp,
+		"http": object{"servers": object{
+			"https": object{
+				"listen":                  []string{":443"},
+				"protocols":               protocols,
+				"automatic_https":         object{"disable_redirects": true},
+				"tls_connection_policies": []any{object{"protocol_min": "tls1.2"}},
+				"routes":                  append(secure, notFound),
+			},
+			"http": object{
+				"listen": []string{":80"},
+				"routes": append(plain, notFound),
+			},
+		}},
+	}
+	if servers := streamServers(streams); len(servers) > 0 {
+		apps["layer4"] = object{"servers": servers}
+	}
 	return json.Marshal(object{
 		// persist false : la configuration contient les secrets DNS, Caddy ne
 		// doit pas la recopier sur disque.
 		"admin":   object{"listen": "unix/" + o.AdminSocket, "config": object{"persist": false}},
 		"storage": object{"module": "file_system", "root": o.DataDir + "/caddy"},
-		"apps": object{
-			"pki": object{"certificate_authorities": object{"local": object{"install_trust": false}}},
-			"tls": tlsApp,
-			"http": object{"servers": object{
-				"https": object{
-					"listen":                  []string{":443"},
-					"protocols":               protocols,
-					"automatic_https":         object{"disable_redirects": true},
-					"tls_connection_policies": []any{object{"protocol_min": "tls1.2"}},
-					"routes":                  append(secure, notFound),
-				},
-				"http": object{
-					"listen": []string{":80"},
-					"routes": append(plain, notFound),
-				},
-			}},
-		},
+		"apps":    apps,
 	})
+}
+
+// streamServers renvoie un serveur layer4 par stream activé. La base garantit
+// qu'un port n'a qu'un stream par protocole : Caddy, lui, ne le vérifie pas.
+func streamServers(streams []stream.Stream) object {
+	servers := object{}
+	for _, s := range streams {
+		if !s.Enabled {
+			continue
+		}
+		target := s.Protocol + "/" + net.JoinHostPort(s.TargetHost, strconv.Itoa(s.TargetPort))
+		servers[fmt.Sprintf("%s-%d", s.Protocol, s.ListenPort)] = object{
+			"listen": []string{fmt.Sprintf("%s/:%d", s.Protocol, s.ListenPort)},
+			"routes": []any{object{"handle": []any{object{
+				"handler": "proxy", "upstreams": []any{object{"dial": []string{target}}},
+			}}}},
+		}
+	}
+	return servers
 }
 
 // splitWildcards sépare les noms exacts des jokers « *. ».

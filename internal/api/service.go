@@ -7,7 +7,6 @@ import (
 
 	"gatewarden/internal/caddycfg"
 	"gatewarden/internal/dnsprovider"
-	"gatewarden/internal/host"
 	"gatewarden/internal/store"
 )
 
@@ -61,17 +60,23 @@ func (s *Service) Reapply(ctx context.Context) {
 	s.reapplyLocked(ctx)
 }
 
-// apply génère la configuration de hosts et la charge dans Caddy.
-func (s *Service) apply(ctx context.Context, hosts []host.Host) error {
-	accounts, err := s.store.ListDNSAccounts(ctx)
+// configuration génère la configuration de state, et les options dont elle dépend.
+func (s *Service) configuration(state store.Snapshot) ([]byte, caddycfg.Options, error) {
+	options, err := s.optionsWith(state.Accounts)
+	if err != nil {
+		return nil, options, err
+	}
+	cfg, err := caddycfg.Build(state.Hosts, state.Streams, options)
+	return cfg, options, err
+}
+
+// apply charge dans Caddy ce que la base contient.
+func (s *Service) apply(ctx context.Context) error {
+	state, err := s.store.Snapshot(ctx)
 	if err != nil {
 		return err
 	}
-	options, err := s.optionsWith(accounts)
-	if err != nil {
-		return err
-	}
-	cfg, err := caddycfg.Build(hosts, options)
+	cfg, options, err := s.configuration(state)
 	if err != nil {
 		return err
 	}
@@ -84,10 +89,7 @@ func (s *Service) apply(ctx context.Context, hosts []host.Host) error {
 
 // reapplyLocked est Reapply quand le verrou d'écriture est déjà tenu.
 func (s *Service) reapplyLocked(ctx context.Context) {
-	hosts, err := s.store.ListHosts(ctx)
-	if err == nil {
-		err = s.apply(ctx, hosts)
-	}
+	err := s.apply(ctx)
 	s.setLastError(err)
 	if err != nil {
 		log.Printf("configuration non appliquée : %s", s.Secrets.Redact(err.Error()))
