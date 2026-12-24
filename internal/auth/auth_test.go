@@ -53,3 +53,16 @@ func TestIsLocal(t *testing.T) {
 		}
 	}
 }
+
+// TestLimiter : nombre d'essais et durée se choisissent.
+func TestLimiter(t *testing.T) {
+	now := time.Unix(1000, 0)
+	l := NewLimiter(func() time.Time { return now }, 2, time.Minute)
+	if !l.Allow("a") || !l.Allow("a") || l.Allow("a") {
+		t.Fatal("limite mal appliquée")
+	}
+	now = now.Add(time.Minute)
+	if !l.Allow("a") {
+		t.Fatal("la limite n'expire pas")
+	}
+}

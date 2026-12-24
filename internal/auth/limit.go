@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Limite des essais de connexion.
+// Limite des essais de connexion à l'administration.
 const (
 	maxAttempts = 5
 	window      = 15 * time.Minute
@@ -16,6 +16,8 @@ const (
 // la vérification du mot de passe : des essais simultanés ne la contournent pas.
 type Throttle struct {
 	now      func() time.Time
+	max      int
+	window   time.Duration
 	mu       sync.Mutex
 	attempts map[string]*count
 }
@@ -26,9 +28,13 @@ type count struct {
 	since time.Time
 }
 
-// NewThrottle crée un compteur utilisant l'horloge now.
-func NewThrottle(now func() time.Time) *Throttle {
-	return &Throttle{now: now, attempts: map[string]*count{}}
+// NewThrottle crée un compteur utilisant l'horloge now, avec la limite de
+// l'administration.
+func NewThrottle(now func() time.Time) *Throttle { return NewLimiter(now, maxAttempts, window) }
+
+// NewLimiter crée un compteur qui permet max essais par clé et par window.
+func NewLimiter(now func() time.Time, max int, window time.Duration) *Throttle {
+	return &Throttle{now: now, max: max, window: window, attempts: map[string]*count{}}
 }
 
 // Allow compte un essai de key et dit s'il est permis.
@@ -37,7 +43,7 @@ func (t *Throttle) Allow(key string) bool {
 	defer t.mu.Unlock()
 	now := t.now()
 	for k, c := range t.attempts { // oublier les fenêtres closes borne la mémoire
-		if now.Sub(c.since) >= window {
+		if now.Sub(c.since) >= t.window {
 			delete(t.attempts, k)
 		}
 	}
@@ -47,7 +53,7 @@ func (t *Throttle) Allow(key string) bool {
 		t.attempts[key] = c
 	}
 	c.n++
-	return c.n <= maxAttempts
+	return c.n <= t.max
 }
 
 // Reset efface le compte de key, après une connexion réussie.
