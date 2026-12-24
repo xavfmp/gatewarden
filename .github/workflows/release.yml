@@ -1,6 +1,6 @@
 # Publie une version quand on pousse une étiquette vX.Y.Z (voir
 # docs/developpement.md). L'étiquette X.Y, que les installations suivent, n'avance
-# qu'une fois l'image publiée essayée sur les deux architectures.
+# qu'une fois les deux images publiées essayées sur les deux architectures.
 name: Publication
 
 on:
@@ -47,11 +47,15 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           docker buildx create --use
-          docker buildx build --platform linux/amd64,linux/arm64 \
-            --build-arg VERSION="$VERSION" \
-            --build-arg SOURCE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME" \
-            --provenance=mode=max --sbom=true \
-            --tag "$IMAGE:$VERSION" --push .
+          publish() { # <cible du Dockerfile> <image>
+            docker buildx build --platform linux/amd64,linux/arm64 --target "$1" \
+              --build-arg VERSION="$VERSION" \
+              --build-arg SOURCE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME" \
+              --provenance=mode=max --sbom=true \
+              --tag "$2:$VERSION" --push .
+          }
+          publish final "$IMAGE"
+          publish connector "$IMAGE-connector"
 
   verify:
     needs: publish
@@ -67,7 +71,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Essayer l'image publiée
+      - name: Essayer les images publiées
         env:
           TOKEN: ${{ github.token }}
           VERSION: ${{ needs.publish.outputs.version }}
@@ -75,6 +79,8 @@ jobs:
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker pull "$IMAGE:$VERSION"
           sh test/image/check.sh "$IMAGE:$VERSION" "$VERSION"
+          docker pull "$IMAGE-connector:$VERSION"
+          sh test/image/connector.sh "$IMAGE-connector:$VERSION" "$VERSION"
 
   promote:
     needs: [publish, verify]
@@ -89,4 +95,6 @@ jobs:
           VERSION: ${{ needs.publish.outputs.version }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker buildx imagetools create --tag "$IMAGE:${VERSION%.*}" "$IMAGE:$VERSION"
+          for image in "$IMAGE" "$IMAGE-connector"; do
+            docker buildx imagetools create --tag "$image:${VERSION%.*}" "$image:$VERSION"
+          done

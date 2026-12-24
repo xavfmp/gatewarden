@@ -29,7 +29,9 @@ jobs:
       - name: Bout en bout
         run: sh test/e2e/run.sh
       - name: Contenu de l'image
-        run: sh test/image/check.sh gatewarden:e2e dev
+        run: |
+          sh test/image/check.sh gatewarden:e2e dev
+          sh test/image/connector.sh gatewarden-connector:e2e dev
       - name: Mise à jour depuis la dernière version publiée
         run: sh test/upgrade/check.sh gatewarden:e2e
       - name: Fichiers Compose
@@ -37,4 +39,5 @@ jobs:
           docker compose -f docker-compose.yml config -q
           docker compose -f docker-compose.yml -f docker-compose.build.yml config -q
           GATEWARDEN_STREAM_PORTS=20000-20019 docker compose -f docker-compose.yml -f docker-compose.streams.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.connectors.yml config -q
           GATEWARDEN_CROWDSEC_KEY=cle-de-test-0123456789 docker compose -f docker-compose.yml -f docker-compose.crowdsec.yml config -q

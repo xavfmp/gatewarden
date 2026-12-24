@@ -91,6 +91,44 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -o /out/gatewarden ./cmd/gatewarden \
     && sh /licences.sh /out/gatewarden /out/licences
 
+# --- Connecteur (services distants) -----------------------------------------
+# Image à part, de quelques Mio, à lancer près des services distants. Rien d'autre
+# que le programme : ni shell, ni bibliothèque. Construire : --target connector.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS connector-build
+ARG TARGETOS
+ARG TARGETARCH
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd/connector ./cmd/connector
+COPY internal ./internal
+COPY scripts/licences.sh /licences.sh
+ARG VERSION=dev
+ARG SOURCE_URL=
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+      -ldflags "-s -w -X gatewarden/internal/version.Version=$VERSION -X gatewarden/internal/version.Source=$SOURCE_URL" \
+      -o /out/connector ./cmd/connector \
+    && sh /licences.sh /out/connector /out/licences
+
+FROM scratch AS connector
+COPY --from=connector-build /out/connector /connector
+COPY --from=connector-build /out/licences /licenses/modules
+COPY LICENSE /licenses/LICENSE
+ARG VERSION=dev
+ARG SOURCE_URL=
+LABEL org.opencontainers.image.title="Gatewarden connector" \
+      org.opencontainers.image.description="Connecteur de Gatewarden : publie des services distants sans ouvrir de port" \
+      org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.source="$SOURCE_URL" \
+      org.opencontainers.image.url="$SOURCE_URL" \
+      org.opencontainers.image.documentation="$SOURCE_URL" \
+      org.opencontainers.image.vendor="Gatewarden" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
+# Personne en particulier : le connecteur n'a besoin d'aucun droit.
+USER 65534:65534
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s CMD ["/connector", "health"]
+ENTRYPOINT ["/connector"]
+
 # --- Image finale ----------------------------------------------------------
 FROM caddy AS final
 COPY --from=build /out/gatewarden /usr/bin/gatewarden
