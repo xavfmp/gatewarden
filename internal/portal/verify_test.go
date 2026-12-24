@@ -182,7 +182,27 @@ func TestVerifyBroken(t *testing.T) {
 	b.sites["inconnu.fr"] = 99
 	b.status(w.page("inconnu.fr", "/"), 403)
 	b.db.Close()
+	b.now = b.now.Add(viewTime) // au plus tard, quand la mémoire est périmée
 	b.status(w.page("a.fr", "/"), 503)
+}
+
+// TestVerifyMemory : tant que rien ne change, une session vérifiée n'est pas
+// relue ; le moindre changement l'oublie, une fermeture comprise.
+func TestVerifyMemory(t *testing.T) {
+	b := newBench(t)
+	b.host("a.fr", nil)
+	w := b.open("alice", "a.fr")
+	b.status(w.page("a.fr", "/"), 200)
+	before := b.p.view()
+	b.status(w.page("a.fr", "/"), 200)
+	if b.p.view() != before {
+		t.Fatal("mémoire refaite sans raison")
+	}
+	b.status(w.send(RolePortal, "POST", portalName, "/api/logout", "", "Origin", "https://"+portalName), 200)
+	b.status(w.page("a.fr", "/"), 302)
+	if b.p.view() == before {
+		t.Fatal("mémoire gardée après un changement")
+	}
 }
 
 // TestExemptPaths : seuls les chemins écrits exactement sont ouverts, sans

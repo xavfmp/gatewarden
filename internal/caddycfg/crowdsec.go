@@ -14,7 +14,7 @@ const accessLogger = "gatewarden"
 
 // crowdsecActive dit si h refuse les adresses bannies.
 func crowdsecActive(h host.Host, o Options) bool {
-	return o.CrowdSec != nil && h.Kind == host.KindProxy && h.CrowdSec
+	return o.CrowdSec != nil && (h.Kind == host.KindProxy || h.Kind == host.KindPortal) && h.CrowdSec
 }
 
 // crowdsecApp règle la liaison avec CrowdSec. En panne, le trafic passe.

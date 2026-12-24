@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
 	_ "modernc.org/sqlite" // pilote SQLite en Go pur (pas de cgo)
 )
@@ -21,7 +22,13 @@ var embedded embed.FS
 // Store est la base ouverte.
 type Store struct {
 	db *sql.DB
+	// generation compte les changements faits par ce processus.
+	generation atomic.Uint64
 }
+
+// Generation change à chaque écriture, sauf la note d'une visite
+// (TouchMemberSession). Ce qui a été lu après elle vaut tant qu'elle ne change pas.
+func (s *Store) Generation() uint64 { return s.generation.Load() }
 
 // Open ouvre (ou crée) la base path et la met au schéma courant.
 func Open(path string) (*Store, error) {
@@ -96,7 +103,8 @@ func (s *Store) Tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback() // sans effet après Commit
+	defer s.generation.Add(1) // après l'annulation ou la validation
+	defer tx.Rollback()       // sans effet après Commit
 	if err := fn(tx); err != nil {
 		return err
 	}

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"gatewarden/internal/host"
+	"gatewarden/internal/portal"
 	"gatewarden/internal/stream"
 )
 
@@ -30,6 +31,7 @@ type Options struct {
 	Certificates      map[int64]Certificate // certificats importés désignés par les hôtes
 	CrowdSec          *CrowdSec             // nil : aucun hôte n'est protégé par CrowdSec
 	DNSResolvers      []string              // vérification de propagation ; vide : ceux du système
+	PortalSocket      string                // socket Unix du portail ; vide : aucun site réservé
 }
 
 // DNSAccount est le fournisseur DNS à configurer pour un compte.
@@ -80,6 +82,9 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 	for _, h := range sorted {
 		if !h.Enabled {
 			continue
+		}
+		if o.PortalSocket == "" && (h.Protected() || h.Kind == host.KindPortal) {
+			return nil, errNoPortal
 		}
 		switch h.TLS {
 		case host.TLSACME:
@@ -386,6 +391,8 @@ func handlers(h host.Host, o Options) []any {
 	if crowdsecActive(h, o) {
 		chain = append(chain, object{"handler": "crowdsec"})
 	}
+	// Avant l'analyse : une requête anonyme n'en coûte pas.
+	chain = append(chain, accessHandlers(h, o)...)
 	if wafActive(h) {
 		chain = append(chain, wafHandler(h.Security))
 	}
@@ -405,6 +412,8 @@ func handler(h host.Host, o Options) object {
 			"headers": object{"Location": []string{location}}}
 	case host.KindNotFound:
 		return object{"handler": "static_response", "status_code": 404}
+	case host.KindPortal:
+		return portalProxy(h, o, portal.RolePortal, nil)
 	default:
 		return proxy(h, o)
 	}
@@ -427,11 +436,15 @@ func proxy(h host.Host, o Options) object {
 	// La cible voit le nom demandé, en HTTPS aussi (Caddy le remplacerait par
 	// l'adresse de la cible).
 	request := object{"set": object{"Host": []string{"{http.request.hostport}"}}}
+	var hidden []any
 	if !o.KeepSessionCookie {
-		request["replace"] = object{"Cookie": []any{
-			object{"search_regexp": sessionCookieRE, "replace": ""},
-			object{"search_regexp": leftoverRE, "replace": ""},
-		}}
+		hidden = append(hidden, object{"search_regexp": sessionCookieRE, "replace": ""})
+	}
+	if h.Protected() {
+		hidden = append(hidden, object{"search_regexp": portalCookieRE, "replace": ""})
+	}
+	if hidden != nil {
+		request["replace"] = object{"Cookie": append(hidden, object{"search_regexp": leftoverRE, "replace": ""})}
 	}
 	return object{
 		"handler":   "reverse_proxy",

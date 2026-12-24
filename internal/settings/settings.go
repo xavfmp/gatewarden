@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -31,6 +32,11 @@ type Settings struct {
 	CrowdSecURL, CrowdSecKey string
 	// journal d'accès lu par CrowdSec (GATEWARDEN_ACCESS_LOG)
 	AccessLog string
+}
+
+// PortalSocket est la socket Unix du portail, à côté de celle de Caddy.
+func (s Settings) PortalSocket() string {
+	return filepath.Join(filepath.Dir(s.CaddySocket), "portal.sock")
 }
 
 // crowdsecKeyRE exclut notamment les accolades, que Caddy interpréterait.

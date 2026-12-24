@@ -47,7 +47,8 @@ func judge(h host.Host, v visit) verdict {
 // Caddy : l'adresse de la requête elle-même a pu recevoir ses paramètres.
 func (p *Portal) verify(w http.ResponseWriter, r *http.Request) {
 	id, uri := hostID(r), r.Header.Get("X-Forwarded-Uri")
-	h, err := p.store.GetHost(r.Context(), id)
+	view := p.view()
+	h, err := view.host(r, p, id)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		internalError(w, err)
 		return
@@ -59,7 +60,7 @@ func (p *Portal) verify(w http.ResponseWriter, r *http.Request) {
 	if exempt(h.AccessPaths, uri) {
 		return // 200, sans identité
 	}
-	v, err := p.siteVisit(r, id)
+	v, err := view.site(r, p, id)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		internalError(w, err)
 		return

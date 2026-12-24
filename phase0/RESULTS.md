@@ -206,3 +206,17 @@ mémoire (`go-aho-corasick`, sous wazero) :
 Suite de tests et débit repassés ensuite, sur la même machine : 1 936 GET/s et 1 146 POST JSON/s
 avec WAF (20 731 et 16 371 sans), 0,37 s pour 1 Mio de JSON. `TestWAFMemory` (`internal/engine`)
 surveille la mémoire.
+
+## Contrôle d'accès du portail (phase 3)
+
+`TestAccessThroughput` (`internal/caddycfg`, avec `BENCH=1`) : vrai Caddy, vrai portail, vraie
+base, 32 requêtes en parallèle pendant 5 s, deux exécutions, sans TLS, tout sur la même machine.
+
+| Site | req/s | p50 | p99 |
+|---|---|---|---|
+| public | 50 400 à 51 100 | 0,47 ms | 2,8 ms |
+| réservé, base relue à chaque requête | 3 800 | 7,7 ms | 23 ms |
+| réservé, sessions gardées en mémoire (retenu) | 26 100 à 26 300 | 0,97 ms | 4,4 ms |
+
+Un changement fait par Gatewarden efface cette mémoire aussitôt ; elle ne dure de toute façon
+qu'une seconde (`internal/portal/view.go`).

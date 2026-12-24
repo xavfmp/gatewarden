@@ -24,6 +24,7 @@ import (
 	"gatewarden/internal/certs"
 	"gatewarden/internal/crowdsec"
 	"gatewarden/internal/engine"
+	"gatewarden/internal/portal"
 	"gatewarden/internal/settings"
 	"gatewarden/internal/store"
 	"gatewarden/internal/version"
@@ -106,6 +107,7 @@ func run(ctx context.Context) (restart bool, err error) {
 		ACMEEmail: cfg.ACMEEmail, ACMECA: cfg.ACMECA, ACMECARoot: cfg.ACMECARoot,
 		KeepSessionCookie: cfg.AdminAllowProxy,
 		DNSResolvers:      cfg.ACMEDNSResolvers,
+		PortalSocket:      cfg.PortalSocket(),
 	}
 	var cs *crowdsec.Client
 	if cfg.CrowdSecURL != "" {
@@ -129,6 +131,11 @@ func run(ctx context.Context) (restart bool, err error) {
 	failures := certs.NewCollector()
 	events := waf.NewCollector(maxEvents, io.MultiWriter(os.Stderr, failures))
 	caddy.Stderr = service.Secrets.Writer(events)
+	// Le portail répond avant que Caddy ne serve un site réservé.
+	members := portal.New(db, portal.Config{})
+	defer members.Close()
+	portalDown := make(chan error, 1)
+	go func() { portalDown <- members.Serve(cfg.PortalSocket()) }()
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := caddy.Start(startup, empty); ctx.Err() != nil {
@@ -171,7 +178,8 @@ func run(ctx context.Context) (restart bool, err error) {
 	srv := &http.Server{Addr: cfg.AdminAddr, Handler: handler,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}
 
-	// Si Caddy meurt, Gatewarden s'arrête en erreur : Docker relance le tout.
+	// Si Caddy ou le portail meurt, Gatewarden s'arrête en erreur : Docker relance
+	// le tout.
 	var crashed error
 	stopped := make(chan struct{}) // fermé quand les requêtes en cours sont finies
 	go func() {
@@ -184,6 +192,8 @@ func run(ctx context.Context) (restart bool, err error) {
 			if ctx.Err() == nil {
 				crashed = errors.New("caddy s'est arrêté")
 			}
+		case err := <-portalDown:
+			crashed = fmt.Errorf("le portail s'est arrêté : %w", err)
 		}
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()

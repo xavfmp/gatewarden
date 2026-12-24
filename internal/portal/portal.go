@@ -25,6 +25,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"gatewarden/internal/auth"
@@ -65,6 +66,7 @@ type Portal struct {
 	byAccount *auth.Throttle
 	passwords *auth.Pool
 	codes     *codes
+	recent    atomic.Pointer[view]
 	mux       *http.ServeMux // rôle RolePortal
 	server    *http.Server
 }
