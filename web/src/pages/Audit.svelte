@@ -20,8 +20,8 @@
 {:else if entries.length === 0}
   <p class="empty">{t("audit.empty")}</p>
 {:else}
-  <div class="scroll">
-    <table>
+  <div class="scroll box">
+    <table class="list">
       <thead><tr><th>{t("audit.when")}</th><th>{t("audit.who")}</th><th>{t("audit.action")}</th><th>{t("audit.object")}</th></tr></thead>
       <tbody>
         {#each entries as e}

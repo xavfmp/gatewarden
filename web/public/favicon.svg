@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke-width="7">
+  <style>.arch { stroke: #1b2f38 } .bolt { stroke: #17897a } @media (prefers-color-scheme: dark) { .arch { stroke: #dbe6e4 } .bolt { stroke: #52bca6 } }</style>
+  <path class="arch" d="M36.6 13.6A14 14 0 0 0 10 20V41.5H38V27" />
+  <path class="bolt" d="M41.5 27H22" />
+</svg>

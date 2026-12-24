@@ -48,7 +48,7 @@ describe("Connectors", () => {
       { ...house, id: 5, name: "e", users: [], outdated: true },
       { ...house, id: 6, name: "f", users: [], enabled: false, status: silent },
     ] });
-    const rows = (await screen.findAllByRole("listitem")).map((li) => li.textContent!);
+    const rows = (await screen.findAllByRole("row")).slice(1).map((row) => row.textContent!);
     expect(rows[0]).toContain("Connecté");
     expect(rows[0]).toContain("films.fr");
     expect(rows[1]).toContain("Muet depuis 12 min");

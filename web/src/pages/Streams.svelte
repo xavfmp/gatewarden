@@ -166,25 +166,28 @@ GATEWARDEN_STREAM_PORTS=20000-20019</pre>
     <p class="empty">{t("streams.empty")}</p>
   {/if}
   {#if streams.length > 0}
-    <ul class="routes add">
-      {#each streams as s (s.id)}
-        <li class={{ off: !s.enabled }}>
-          <div class="route">
-            <strong>{s.name}</strong>
-            <span class="target">{s.protocol.toUpperCase()} {s.listenPort}</span>
-            <span class="gate open" aria-hidden="true"></span>
-            <span class="target">{s.targetHost.includes(":") ? `[${s.targetHost}]` : s.targetHost}:{s.targetPort}</span>
-            {#if s.connectorId}<a class="meta" href="#/connectors">{t("hosts.through", { name: connectors.find((c) => c.id === s.connectorId)?.name ?? "" })}</a>{/if}
-          </div>
-          {#if s.enabled && !published(s.listenPort)}<span class="bad" title={t("error.port_not_open")}>{t("streams.unpublished")}</span>{/if}
-          <span class="meta">{t(s.enabled ? "hosts.enabled" : "hosts.disabled")}</span>
-          <span class="buttons">
-            <button type="button" class="quiet" onclick={() => open(s)}>{t("hosts.edit")}</button>
-            <button type="button" class="quiet" onclick={() => (deleting = s)}>{t("hosts.delete")}</button>
-          </span>
-        </li>
-      {/each}
-    </ul>
+    <div class="scroll box add">
+      <table class="list">
+        <thead><tr><th>{t("streams.name")}</th><th>{t("streams.listenPort")}</th><th>{t("hosts.target")}</th><th>{t("hosts.state")}</th><th><span class="unseen">{t("hosts.actions")}</span></th></tr></thead>
+        <tbody>
+          {#each streams as s (s.id)}
+            <tr class={{ off: !s.enabled }}>
+              <td><strong>{s.name}</strong></td>
+              <td class="target">{s.protocol.toUpperCase()} {s.listenPort}</td>
+              <td>
+                <span class="target">{s.targetHost.includes(":") ? `[${s.targetHost}]` : s.targetHost}:{s.targetPort}</span>
+                {#if s.connectorId}<small><a href="#/connectors">{t("hosts.through", { name: connectors.find((c) => c.id === s.connectorId)?.name ?? "" })}</a></small>{/if}
+              </td>
+              <td>{#if s.enabled && !published(s.listenPort)}<span class="bad" title={t("error.port_not_open")}>{t("streams.unpublished")}</span>{:else}{t(s.enabled ? "hosts.enabled" : "hosts.disabled")}{/if}</td>
+              <td class="buttons">
+                <button type="button" class="quiet" onclick={() => open(s)}>{t("hosts.edit")}</button>
+                <button type="button" class="quiet" onclick={() => (deleting = s)}>{t("hosts.delete")}</button>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
   {/if}
 {/if}
 

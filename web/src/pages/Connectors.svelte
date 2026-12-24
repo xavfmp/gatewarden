@@ -224,21 +224,29 @@ GATEWARDEN_WIREGUARD_PORT=51820</pre>
     <p class="empty">{t("connectors.empty")}</p>
   {/if}
   {#if list.connectors.length}
-    <ul class="routes add">
-      {#each list.connectors as c (c.id)}
-        <li class={{ off: !c.enabled }}>
-          <div class="route"><strong>{c.name}</strong><ConnectorState connector={c} />{#if c.status.connected}<span class="target">{c.status.address}</span>{/if}</div>
-          {#if c.users.length}<span class="meta">{t("connectors.users", { names: c.users.join(", ") })}</span>{/if}
-          <span class="buttons">
-            <button type="button" class="quiet" onclick={() => open(c)} aria-label="{t('hosts.edit')} {c.name}">{t("hosts.edit")}</button>
-            {#if list.port}<button type="button" class="quiet" onclick={() => (renewing = c)} aria-label={t("connectors.renewOf", { name: c.name })}>{t("connectors.renew")}</button>{/if}
-            <button type="button" class="quiet" onclick={() => (deleting = c)} aria-label="{t('hosts.delete')} {c.name}">{t("hosts.delete")}</button>
-          </span>
-          {#if c.status.duplicate}<p class="command">{t("connectors.duplicateHelp")}</p>{/if}
-          {#if c.outdated}<p class="command"><strong>{t("connectors.outdated")}</strong> {t("connectors.outdatedHelp", { image: list.image })} <code>docker compose up -d</code></p>{/if}
-        </li>
-      {/each}
-    </ul>
+    <div class="scroll box add">
+      <table class="list">
+        <thead><tr><th>{t("streams.name")}</th><th>{t("hosts.state")}</th><th>{t("connectors.serves")}</th><th><span class="unseen">{t("hosts.actions")}</span></th></tr></thead>
+        <tbody>
+          {#each list.connectors as c (c.id)}
+            <tr class={{ off: !c.enabled }}>
+              <td><strong>{c.name}</strong></td>
+              <td>
+                <ConnectorState connector={c} />{#if c.status.connected}<small class="target">{c.status.address}</small>{/if}
+                {#if c.status.duplicate}<small>{t("connectors.duplicateHelp")}</small>{/if}
+                {#if c.outdated}<small><strong>{t("connectors.outdated")}</strong> {t("connectors.outdatedHelp", { image: list.image })} <code>docker compose up -d</code></small>{/if}
+              </td>
+              <td class="wrap">{c.users.join(", ") || t("connectors.unused")}</td>
+              <td class="buttons">
+                <button type="button" class="quiet" onclick={() => open(c)} aria-label="{t('hosts.edit')} {c.name}">{t("hosts.edit")}</button>
+                {#if list.port}<button type="button" class="quiet" onclick={() => (renewing = c)} aria-label={t("connectors.renewOf", { name: c.name })}>{t("connectors.renew")}</button>{/if}
+                <button type="button" class="quiet" onclick={() => (deleting = c)} aria-label="{t('hosts.delete')} {c.name}">{t("hosts.delete")}</button>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
     {#if troubled && list.port}<p class="help">{t("connectors.trouble", { port: String(list.port) })} <code>docker compose logs connector</code></p>{/if}
   {/if}
   {#if list.port && list.settings.endpoint}

@@ -1,5 +1,6 @@
 <!-- Connexion. -->
 <script lang="ts">
+  import Logo from "../components/Logo.svelte";
   import { ApiError, api, type Session } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
@@ -20,7 +21,7 @@
 </script>
 
 <form class="panel gate" onsubmit={submit}>
-  <p class="brand">{t("app.name")}</p>
+  <p class="brand"><Logo />{t("app.name")}</p>
   <h1>{t("login.title")}</h1>
   {#if error}<div class="alert" role="alert">{t(`error.${error}`)}</div>{/if}
   <label for="email">{t("field.email")}</label>

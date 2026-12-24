@@ -63,16 +63,19 @@
 {#if users === null}
   <p>{t("common.loading")}</p>
 {:else}
-  <ul class="routes">
-    {#each users as u (u.id)}
-      <li>
-        <div class="route"><strong>{u.email}</strong>{#if u.email === email}<span class="meta">{t("users.you")}</span>{/if}</div>
-        {#if u.email !== email}
-          <button type="button" class="quiet" onclick={() => (deleting = u)}>{t("hosts.delete")}</button>
-        {/if}
-      </li>
-    {/each}
-  </ul>
+  <div class="scroll box add">
+    <table class="list">
+      <thead><tr><th>{t("field.email")}</th><th><span class="unseen">{t("hosts.actions")}</span></th></tr></thead>
+      <tbody>
+        {#each users as u (u.id)}
+          <tr>
+            <td><strong>{u.email}</strong>{#if u.email === email} <span class="meta">{t("users.you")}</span>{/if}</td>
+            <td class="buttons">{#if u.email !== email}<button type="button" class="quiet" onclick={() => (deleting = u)}>{t("hosts.delete")}</button>{/if}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
 {/if}
 
 <form class="panel add" onsubmit={add}>

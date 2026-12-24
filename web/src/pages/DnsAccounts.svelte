@@ -139,15 +139,23 @@
   {#if accounts.length === 0}
     <p class="empty">{t("dns.empty")}</p>
   {:else}
-    <ul class="routes">
-      {#each accounts as a (a.id)}
-        <li>
-          <div class="route"><strong>{a.name}</strong><span class="meta">{providerName(a.provider)}</span></div>
-          <button type="button" class="quiet" onclick={() => open(a)}>{t("hosts.edit")}</button>
-          <button type="button" class="quiet" onclick={() => (deleting = a)}>{t("hosts.delete")}</button>
-        </li>
-      {/each}
-    </ul>
+    <div class="scroll box add">
+      <table class="list">
+        <thead><tr><th>{t("dns.name")}</th><th>{t("dns.provider")}</th><th><span class="unseen">{t("hosts.actions")}</span></th></tr></thead>
+        <tbody>
+          {#each accounts as a (a.id)}
+            <tr>
+              <td><strong>{a.name}</strong></td>
+              <td>{providerName(a.provider)}</td>
+              <td class="buttons">
+                <button type="button" class="quiet" onclick={() => open(a)}>{t("hosts.edit")}</button>
+                <button type="button" class="quiet" onclick={() => (deleting = a)}>{t("hosts.delete")}</button>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
   {/if}
   <p><button type="button" onclick={() => open(null)}>{t("dns.add")}</button></p>
 {/if}

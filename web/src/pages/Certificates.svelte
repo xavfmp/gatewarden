@@ -62,8 +62,8 @@
     {#if certificates.length === 0}
       <p class="empty">{t("certificates.empty")}</p>
     {:else}
-      <div class="scroll">
-        <table>
+      <div class="scroll box">
+        <table class="list">
           <thead><tr><th>{t("certificates.domain")}</th><th>{t("certificates.state")}</th><th>{t("certificates.expires")}</th><th>{t("certificates.issuer")}</th></tr></thead>
           <tbody>
             {#each certificates as c (c.domain)}
@@ -85,19 +85,26 @@
     </div>
     <p class="help">{t("import.help")}</p>
     {#if imported.length > 0}
-      <ul class="routes add">
-        {#each imported as c (c.id)}
-          <li>
-            <div class="route"><strong>{c.name}</strong><span class="target">{c.names.join(", ")}</span></div>
-            <span class="meta"><span class={tone(c.state)}>{t(`certState.${c.state}`)}</span>, {new Date(c.notAfter * 1000).toLocaleDateString($locale)}</span>
-            <span class="meta">{c.hosts.length ? t("import.usedBy", { hosts: c.hosts.join(", ") }) : t("import.unused")}</span>
-            <span class="buttons">
-              <button type="button" class="quiet" onclick={() => (editing = c)}>{t("import.replace")}</button>
-              <button type="button" class="quiet" onclick={() => (deleting = c)}>{t("hosts.delete")}</button>
-            </span>
-          </li>
-        {/each}
-      </ul>
+      <div class="scroll box add">
+        <table class="list">
+          <thead><tr><th>{t("import.name")}</th><th>{t("hosts.domains")}</th><th>{t("certificates.state")}</th><th>{t("certificates.expires")}</th><th>{t("import.use")}</th><th><span class="unseen">{t("hosts.actions")}</span></th></tr></thead>
+          <tbody>
+            {#each imported as c (c.id)}
+              <tr>
+                <td><strong>{c.name}</strong></td>
+                <td class="target wrap">{c.names.join(", ")}</td>
+                <td class={tone(c.state)}>{t(`certState.${c.state}`)}</td>
+                <td>{new Date(c.notAfter * 1000).toLocaleDateString($locale)}</td>
+                <td class="wrap">{c.hosts.join(", ") || t("import.unused")}</td>
+                <td class="buttons">
+                  <button type="button" class="quiet" onclick={() => (editing = c)}>{t("import.replace")}</button>
+                  <button type="button" class="quiet" onclick={() => (deleting = c)}>{t("hosts.delete")}</button>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {/if}
   {/if}
 {/if}

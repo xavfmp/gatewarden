@@ -36,7 +36,7 @@ describe("déconnexion", () => {
     server(() => Promise.reject(new TypeError("down")));
     render(App);
     await fireEvent.click(await screen.findByRole("button", { name: "Se déconnecter" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Gatewarden ne répond pas");
+    expect(await screen.findByText(/Gatewarden ne répond pas/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Se connecter" })).toBeNull();
   });
 

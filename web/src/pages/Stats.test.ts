@@ -21,8 +21,9 @@ const start = 1798096000 - (1798096000 % 3600);
 const stats = {
   bars: Array.from({ length: 24 }, (_, i) => ({ at: start + i * 3600, ...(i === 20 ? some : none) })),
   total: some,
-  sites: [{ site: "a.fr", ...some }],
+  sites: [{ site: "a.fr", bars: [], ...some }],
   others: 7,
+  compared: null,
 };
 const top = { ips: [{ name: "203.0.113.7", requests: 9 }], paths: [{ name: "/a&b", requests: 4 }], notFound: [], agents: [{ name: "<b>Robot</b>", requests: 2 }], since: start * 1000 };
 
@@ -41,7 +42,7 @@ function open(hash = "#/stats", replies: Record<string, () => Response> = {}) {
 describe("Stats", () => {
   it("donne les chiffres, avec un lien vers les erreurs", async () => {
     open("#/stats?site=a.fr");
-    const errors = (await screen.findByText("Erreurs du serveur (5xx)", { selector: "dt" })).parentElement!;
+    const errors = (await screen.findByText("Erreurs du serveur", { selector: "dt" })).parentElement!;
     expect(within(errors).getByRole("link", { name: "1" }).getAttribute("href")).toBe(`#/requests?site=a.fr&status=5xx&from=${start * 1000}`);
     expect(screen.getByText(/^12,5\s%$/)).toBeTruthy(); // une réponse lente sur huit
     expect(screen.getAllByText(/2 Kio/).length).toBeGreaterThan(0);

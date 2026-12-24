@@ -5,7 +5,7 @@
 # Usage : sh test/upgrade/check.sh <image> [version publiée]
 set -eu
 new=$1
-old=ghcr.io/xavfmp/gatewarden:${2:-0.4.0}
+old=ghcr.io/xavfmp/gatewarden:${2:-0.5.0}
 name=gatewarden-upgrade-$$
 dir=$(mktemp -d)
 trap 'docker rm -fv $name $name-restored >/dev/null 2>&1 || true; docker volume rm $name >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT

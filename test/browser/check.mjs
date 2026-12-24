@@ -62,10 +62,11 @@ const text = () => run("document.body?.innerText ?? ''").catch(() => "");
 const open = (url) => cdp("Page.navigate", { url });
 const sees = (what) => until(what, async () => (await text()).includes(what));
 const button = (name) => until(`bouton ${name}`, () => run(`(() => { const b = [...document.querySelectorAll("button")].find((b) => b.innerText === ${JSON.stringify(name)} && !b.disabled); b?.click(); return !!b; })()`).catch(() => false));
-/** Capture la page à 1280 et 375 px, et vérifie qu'elle ne déborde pas. */
+/** Capture la page et vérifie qu'elle ne déborde pas : le portail sur ordinateur et sur
+ *  téléphone, l'administration sur un grand écran et dans une fenêtre étroite. */
 async function shot(name) {
-  for (const width of [1280, 375]) {
-    await cdp("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: width < 700 });
+  for (const width of name.startsWith("admin") ? [1440, 1024] : [1280, 375]) {
+    await cdp("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 700 });
     if (await run(`document.documentElement.scrollWidth > ${width}`)) problems.push(`${name} déborde à ${width} px`);
     writeFileSync(`/shots/${name}-${width}.png`, Buffer.from((await cdp("Page.captureScreenshot")).data, "base64"));
   }
@@ -165,8 +166,11 @@ try {
   await run("document.querySelector('.tops').scrollIntoView()");
   await shot("admin-classements");
   await open(`${ADMIN}/?5#/`);
-  await sees("Requêtes en 24 h");
+  await sees("Sites les plus demandés");
   await shot("admin-tableau");
+  await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await shot("admin-tableau-sombre");
+  await cdp("Emulation.setEmulatedMedia", { features: [] });
   console.log("requêtes, direct et statistiques : ok");
 
   // --- Connecteur : créé, lancé avec le fichier affiché, puis employé par un site.
@@ -210,7 +214,7 @@ try {
   await sees("par maison");
   await shot("admin-sites");
   await open(`${ADMIN}/?8#/connectors`);
-  await sees("Sert : photos.site.test");
+  await sees("photos.site.test");
   await shot("admin-connecteurs");
   console.log("connecteur, au clavier aussi : ok");
 

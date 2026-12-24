@@ -1,6 +1,7 @@
 <!-- Installation neuve : création du premier compte, ou restauration d'une sauvegarde,
      avec le jeton affiché dans les journaux. -->
 <script lang="ts">
+  import Logo from "../components/Logo.svelte";
   import RestoreForm from "../components/RestoreForm.svelte";
   import { ApiError, api } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
@@ -25,13 +26,13 @@
 
 {#if restoring}
 <div class="panel gate">
-  <p class="brand">{t("app.name")}</p>
+  <p class="brand"><Logo />{t("app.name")}</p>
   <h1>{t("setup.restore")}</h1>
   <RestoreForm setup {ondone} oncancel={() => (restoring = false)} />
 </div>
 {:else}
 <form class="panel gate" onsubmit={submit}>
-  <p class="brand">{t("app.name")}</p>
+  <p class="brand"><Logo />{t("app.name")}</p>
   <h1>{t("setup.title")}</h1>
   {#if error}<div class="alert" role="alert">{t(`error.${error}`)}</div>{/if}
   <label for="token">{t("field.token")}</label>

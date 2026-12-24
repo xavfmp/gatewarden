@@ -171,31 +171,34 @@
   {:else if members.length === 0}
     <p class="empty">{t("members.empty")}</p>
   {:else}
-    <input class="search" type="search" bind:value={search} placeholder={t("members.search")} aria-label={t("members.search")} />
-    <ul class="routes">
-      {#each shown as m (m.id)}
-        <li class={{ off: !m.enabled }}>
-          <div class="route">
-            <strong>{m.name}</strong>
-            {#if m.displayName !== m.name}<span>{m.displayName}</span>{/if}
-            {#if m.groups.length > 0}<span class="meta">{m.groups.join(", ")}</span>{/if}
-          </div>
-          {#if m.source === "ldap"}<span class="meta">{t("members.ldap")}</span>{/if}
-          {#if m.passkeys > 0}<span class="meta">{t("members.passkeys", { n: m.passkeys })}</span>{/if}
-          {#if m.hasPassword}<span class="meta">{t("members.password")}</span>{/if}
-          {#if m.source === "local" && !m.hasPassword && m.passkeys === 0}<span class="meta">{t("members.noMeans")}</span>{/if}
-          <span class="meta">{m.lastLogin ? t("members.lastLogin", { date: moment(m.lastLogin) }) : t("members.never")}</span>
-          {#if !m.enabled}<span class="meta">{t("hosts.disabled")}</span>{/if}
-          <span class="buttons">
-            {#if m.source === "local"}<button type="button" class="quiet" disabled={!m.enabled} onclick={() => invite(m)}>{t("members.invite")}</button>{/if}
-            <button type="button" class="quiet" onclick={() => (editing = m)}>{t("hosts.edit")}</button>
-            <button type="button" class="quiet" onclick={() => (deleting = m)}>{t("hosts.delete")}</button>
-          </span>
-        </li>
-      {:else}
-        <li class="empty">{t("hosts.noMatch")}</li>
-      {/each}
-    </ul>
+    <div class="tools"><input class="search" type="search" bind:value={search} placeholder={t("members.search")} aria-label={t("members.search")} /></div>
+    <div class="scroll box">
+      <table class="list">
+        <thead><tr><th>{t("streams.name")}</th><th>{t("members.groups")}</th><th>{t("members.means")}</th><th>{t("members.last")}</th><th><span class="unseen">{t("hosts.actions")}</span></th></tr></thead>
+        <tbody>
+          {#each shown as m (m.id)}
+            <tr class={{ off: !m.enabled }}>
+              <td><strong>{m.name}</strong>{#if m.displayName !== m.name}<small>{m.displayName}</small>{/if}{#if !m.enabled}<small>{t("hosts.disabled")}</small>{/if}</td>
+              <td class="wrap">{m.groups.join(", ")}</td>
+              <td>
+                {#if m.source === "ldap"}<span class="line">{t("members.ldap")}</span>{/if}
+                {#if m.passkeys > 0}<span class="line">{t("members.passkeys", { n: m.passkeys })}</span>{/if}
+                {#if m.hasPassword}<span class="line">{t("members.password")}</span>{/if}
+                {#if m.source === "local" && !m.hasPassword && m.passkeys === 0}<span class="meta">{t("members.noMeans")}</span>{/if}
+              </td>
+              <td>{m.lastLogin ? moment(m.lastLogin) : t("members.never")}</td>
+              <td class="buttons">
+                {#if m.source === "local"}<button type="button" class="quiet" disabled={!m.enabled} onclick={() => invite(m)}>{t("members.invite")}</button>{/if}
+                <button type="button" class="quiet" onclick={() => (editing = m)}>{t("hosts.edit")}</button>
+                <button type="button" class="quiet" onclick={() => (deleting = m)}>{t("hosts.delete")}</button>
+              </td>
+            </tr>
+          {:else}
+            <tr><td class="empty" colspan="5">{t("hosts.noMatch")}</td></tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
   {/if}
 
   {#if directory}

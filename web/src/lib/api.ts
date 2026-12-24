@@ -126,8 +126,9 @@ export interface Totals {
 export interface Stats {
   bars: (Totals & { at: number })[];
   total: Totals;
-  sites: (Totals & { site: string })[];
+  sites: (Totals & { site: string; bars: number[] })[]; // bars : requêtes de chaque barre
   others: number;
+  compared: { current: Totals; previous: Totals } | null; // sur la même durée ; null : trop récent
 }
 
 /** Ligne d'un classement. */

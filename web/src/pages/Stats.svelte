@@ -2,6 +2,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import BarChart from "../components/BarChart.svelte";
+  import Traffic from "../components/Traffic.svelte";
   import TopList from "../components/TopList.svelte";
   import { ApiError, api, type Host, type Stats, type Top, type Totals } from "../lib/api";
   import { periods, type Period, type Series } from "../lib/chart";
@@ -81,10 +82,6 @@
   let refused = $derived(stats ? stats.total.crowdsec + stats.total.access + stats.total.waf : 0);
   let count = $derived((n: number) => integer(n, $locale));
   let size = $derived((n: number) => bytes(n, $locale));
-  /** Part de n dans of, en pour cent. */
-  function share(n: number, of: number): string {
-    return new Intl.NumberFormat($locale, { style: "percent", maximumFractionDigits: 1 }).format(of ? n / of : 0);
-  }
 </script>
 
 <h1>{t("nav.stats")}</h1>
@@ -116,18 +113,9 @@
     {#if stats.total.requests === 0}
       <p class="empty">{t("stats.empty")}</p>
     {:else}
-      <dl class="facts">
-        <div><dt>{t("nav.requests")}</dt><dd><a href={requests({})}>{count(stats.total.requests)}</a></dd></div>
-        <div><dt>{t("stats.serverErrors")}</dt><dd class={{ bad: stats.total.serverErrors }}><a href={requests({ status: "5xx" })}>{count(stats.total.serverErrors)}</a></dd></div>
-        <div><dt>{t("stats.refused")}</dt><dd><a href={requests({ refused: "any" })}>{count(refused)}</a></dd></div>
-        <div><dt>{t("stats.sent")}</dt><dd>{size(stats.total.sent)}</dd></div>
-        <div><dt>{t("stats.slow")}</dt><dd>{share(stats.total.slow, stats.total.timed)}</dd></div>
-      </dl>
-      <BarChart title={t("nav.requests")} {at} period={shown} format={count} series={[
-        series("stats.ok", "chart-green", (b) => b.ok), series("stats.redirects", "chart-blue", (b) => b.redirects),
-        series("stats.clientErrors", "chart-amber", (b) => b.clientErrors), series("stats.serverErrors", "chart-red", (b) => b.serverErrors),
-        series("stats.other", "chart-gray", (b) => b.gone + b.informational)]} />
+      <Traffic {stats} period={shown} {site} />
       <p class="help">{t("stats.otherHelp")}</p>
+      <div class="charts">
       <!-- À part : quelques erreurs ne se voient pas à côté de milliers de réussites. -->
       {#if stats.total.serverErrors}<BarChart title={t("stats.serverErrors")} {at} period={shown} format={count} series={[series("stats.serverErrors", "chart-red", (b) => b.serverErrors)]} />{/if}
       {#if refused}
@@ -136,6 +124,7 @@
       {/if}
       <BarChart title={t("stats.sent")} {at} period={shown} format={size} base={1024} series={[series("stats.sent", "chart-green", (b) => b.sent)]} />
       {#if stats.total.slow}<BarChart title={t("stats.slowCount")} {at} period={shown} format={count} series={[series("stats.slowCount", "chart-violet", (b) => b.slow)]} />{/if}
+      </div>
     {/if}
     {#if stats.others && site === null}<p><a href={requests({ site: "" })}>{t("stats.others", { n: count(stats.others) })}</a> {t("stats.othersHelp")}</p>{/if}
 
@@ -150,7 +139,7 @@
         </p>
       {/if}
       <div class="tops">
-        {#if site === null}<TopList title={t("stats.sites")} rows={stats.sites.map((s) => ({ name: s.site, requests: s.requests }))} link={(name) => here(name, period)} />{/if}
+        {#if site === null}<TopList title={t("stats.sites")} rows={stats.sites.slice(0, 10).map((s) => ({ name: s.site, requests: s.requests }))} link={(name) => here(name, period)} />{/if}
         {#if top}
           <TopList title={t("stats.ips")} rows={top.ips} link={(ip) => requests({ ip })} />
           <TopList title={t("stats.paths")} rows={top.paths} link={(path) => requests({ text: path.slice(0, 200) })} />

@@ -3,15 +3,17 @@
   le tableau replié dessous donne toutes les valeurs, au clavier et aux lecteurs d'écran.
 -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { ticks, timeLabel, type Period, type Series } from "../lib/chart";
   import { locale, translator } from "../lib/i18n";
 
-  let { title, at, period, series, format, base = 10 }:
-    { title: string; at: number[]; period: Period; series: Series[]; format: (n: number) => string; base?: 10 | 1024 } = $props();
+  // lead : ce qui précède la légende, alors chiffrée, dans une colonne à gauche.
+  let { title, at, period, series, format, base = 10, height = 190, lead }:
+    { title: string; at: number[]; period: Period; series: Series[]; format: (n: number) => string; base?: 10 | 1024; height?: number; lead?: Snippet } = $props();
   let t = $derived(translator($locale));
   const id = $props.id();
 
-  const height = 190, top = 10, bottom = 24, right = 8;
+  const top = 10, bottom = 24, right = 8;
   let width = $state(0);
   let active = $state(-1); // barre survolée
 
@@ -59,15 +61,18 @@
   </pattern>
 {/snippet}
 
-<figure class="chart" aria-label={title}>
-  <figcaption>{title}</figcaption>
-  {#if series.length > 1}
-    <ul class="legend">
-      {#each series as s, n}
-        <li><svg width="14" height="14" aria-hidden="true"><rect width="14" height="14" rx="2" style:fill={s.color} />{#if n}<rect width="14" height="14" rx="2" fill="url(#{id}-{n})" />{/if}</svg><span>{s.name}</span></li>
-      {/each}
-    </ul>
-  {/if}
+<figure class={["chart", { led: lead }]} aria-label={title}>
+  <figcaption>
+    <span class="title">{title}</span>
+    {@render lead?.()}
+    {#if series.length > 1}
+      <ul class="legend">
+        {#each series as s, n}
+          <li><svg width="14" height="14" aria-hidden="true"><rect width="14" height="14" rx="2" style:fill={s.color} />{#if n}<rect width="14" height="14" rx="2" fill="url(#{id}-{n})" />{/if}</svg><span>{s.name}</span>{#if lead}<b>{format(s.values.reduce((a, b) => a + b, 0))}</b>{/if}</li>
+        {/each}
+      </ul>
+    {/if}
+  </figcaption>
   <div class="plot" role="presentation" bind:clientWidth={width} onpointermove={move} onpointerdown={move} onpointerleave={() => (active = -1)}>
     <svg {height} width={full} aria-hidden="true">
       <defs>{#each series as _, n}{#if n}{@render hatch(n)}{/if}{/each}</defs>
@@ -100,7 +105,7 @@
         <thead><tr><th scope="col">{t("stats.when")}</th>{#each series as s}<th scope="col">{s.name}</th>{/each}</tr></thead>
         <tbody>
           {#each at as start, i}
-            <tr><th scope="row">{timeLabel(start, period, $locale, true)}</th>{#each series as s}<td><span class="on-phone" aria-hidden="true">{s.name}</span>{format(s.values[i])}</td>{/each}</tr>
+            <tr><th scope="row">{timeLabel(start, period, $locale, true)}</th>{#each series as s}<td>{format(s.values[i])}</td>{/each}</tr>
           {/each}
         </tbody>
       </table>
