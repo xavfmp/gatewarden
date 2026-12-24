@@ -3,10 +3,13 @@ package portal
 import (
 	"database/sql"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"gatewarden/internal/auth"
+	"gatewarden/internal/directory"
 	"gatewarden/internal/store"
 )
 
@@ -15,6 +18,8 @@ var dummyHash = auth.HashPassword("membre inexistant")
 
 // login connecte un membre par mot de passe. La réponse ne dit pas ce qui ne va
 // pas : ni si le nom existe, ni si le compte est désactivé ou sans mot de passe.
+// Un membre local l'emporte ; les autres noms sont cherchés dans l'annuaire, s'il
+// y en a un.
 func (p *Portal) login(w http.ResponseWriter, r *http.Request) {
 	if !sameOrigin(w, r) {
 		return
@@ -26,6 +31,7 @@ func (p *Portal) login(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
+	start := time.Now()
 	name := truncate(strings.ToLower(strings.TrimSpace(in.Name)), 100)
 	address := clientKey(r)
 	// Compté avant la vérification : des essais simultanés ne contournent rien. La
@@ -35,34 +41,90 @@ func (p *Portal) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusTooManyRequests, "throttled")
 		return
 	}
+	external, err := p.directoryEnabled(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	m, hash, err := p.store.MemberCredentials(r.Context(), name)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
+	unknown := errors.Is(err, store.ErrNotFound)
+	switch {
+	case err != nil && !unknown:
 		internalError(w, err)
 		return
+	case external && (unknown || m.Source == store.MemberLDAP):
+		hash = ""
+		m, err = p.directoryPassword(r, name, in.Password)
+	default:
+		err = p.localPassword(m, hash, in.Password)
 	}
-	usable := err == nil && m.Enabled && hash != "" && len(in.Password) <= auth.MaxPassword
-	if !usable {
-		hash, in.Password = dummyHash, ""
+	if err == nil {
+		// Relu dans la transaction : ni désactivé, ni changé depuis la vérification.
+		err = p.openSession(w, r, m, false, in.Remember, func(tx *sql.Tx) error { return store.MemberUnchanged(tx, m.ID, hash) })
 	}
-	ok, err := p.passwords.Verify(hash, in.Password)
-	if err != nil {
+	switch {
+	case errors.Is(err, auth.ErrBusy):
 		fail(w, http.StatusServiceUnavailable, "busy")
-		return
-	}
-	if !ok || !usable {
-		fail(w, http.StatusUnauthorized, "invalid_credentials")
-		return
-	}
-	err = p.openSession(w, r, m, false, in.Remember, func(tx *sql.Tx) error { return store.MemberUnchanged(tx, m.ID, hash) })
-	if errors.Is(err, store.ErrPasswordChanged) {
-		fail(w, http.StatusUnauthorized, "invalid_credentials")
-		return
-	}
-	if err != nil {
+	case errors.Is(err, errRefused) || errors.Is(err, store.ErrPasswordChanged):
+		p.refuse(w, r, start, external)
+	case err != nil:
 		internalError(w, err)
-		return
+	default:
+		p.byAddress.Reset(address)
+		p.byAccount.Reset(name)
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}
-	p.byAddress.Reset(address)
-	p.byAccount.Reset(name)
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// errRefused : le nom et le mot de passe ne connectent personne.
+var errRefused = errors.New("connexion refusée")
+
+// localPassword vérifie le mot de passe d'un membre géré ici ; m vide : inconnu.
+func (p *Portal) localPassword(m store.Member, hash, password string) error {
+	usable := m.Enabled && hash != "" && len(password) <= auth.MaxPassword
+	if !usable {
+		hash, password = dummyHash, ""
+	}
+	ok, err := p.passwords.Verify(hash, password)
+	if err == nil && !(ok && usable) {
+		err = errRefused
+	}
+	return err
+}
+
+// directoryPassword vérifie le mot de passe d'une personne de l'annuaire, et
+// l'inscrit parmi les membres à sa première connexion.
+func (p *Portal) directoryPassword(r *http.Request, name, password string) (store.Member, error) {
+	if len(password) > auth.MaxPassword {
+		return store.Member{}, errRefused
+	}
+	person, err := p.directory.Login(r.Context(), name, password)
+	if err == nil {
+		person, err = p.saveDirectory(r.Context(), person)
+	}
+	switch {
+	case errors.Is(err, directory.ErrDenied):
+		return person, errRefused
+	case errors.Is(err, directory.ErrAmbiguous), errors.Is(err, directory.ErrUnavailable), errors.Is(err, store.ErrNameTaken):
+		log.Printf("portail : connexion par l'annuaire refusée : %v", err)
+		return person, errRefused
+	}
+	return person, err
+}
+
+// refuse répond à une connexion refusée. Avec un annuaire, dont le temps de réponse
+// varie, tous les refus attendent autant, et disent tous s'il est en panne : on
+// n'apprend ni quels noms existent, ni où.
+func (p *Portal) refuse(w http.ResponseWriter, r *http.Request, start time.Time, external bool) {
+	code := "invalid_credentials"
+	if external {
+		if p.directory.Status().Code != "" {
+			code = "directory_unavailable"
+		}
+		select {
+		case <-time.After(time.Until(start.Add(p.failTime))):
+		case <-r.Context().Done():
+		}
+	}
+	fail(w, http.StatusUnauthorized, code)
 }

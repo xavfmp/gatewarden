@@ -56,8 +56,9 @@ const (
 
 // Config rassemble ce dont le portail dépend.
 type Config struct {
-	Now    func() time.Time // nil : l'heure réelle
-	Static fs.FS            // page du portail et ses fichiers ; nil : aucun
+	Now       func() time.Time // nil : l'heure réelle
+	Static    fs.FS            // page du portail et ses fichiers ; nil : aucun
+	Directory Directory        // annuaire ; nil : aucun
 }
 
 // Portal est le portail, un http.Handler.
@@ -70,6 +71,9 @@ type Portal struct {
 	codes      *codes
 	challenges *challenges
 	recent     atomic.Pointer[view]
+	directory  Directory
+	checks     checks
+	failTime   time.Duration  // durée minimale d'un refus quand un annuaire est en service
 	mux        *http.ServeMux // rôle RolePortal
 	server     *http.Server
 }
@@ -87,6 +91,9 @@ func New(s *store.Store, c Config) *Portal {
 		passwords:  auth.NewPool(2, 16),
 		codes:      newCodes(c.Now),
 		challenges: newChallenges(c.Now),
+		directory:  c.Directory,
+		checks:     checks{until: map[int64]time.Time{}},
+		failTime:   time.Second,
 		mux:        http.NewServeMux(),
 	}
 	p.server = &http.Server{Handler: p, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}

@@ -5,6 +5,8 @@ go 1.27
 require (
 	filippo.io/age v1.4.0
 	github.com/descope/virtualwebauthn v1.0.5
+	github.com/go-asn1-ber/asn1-ber v1.5.8
+	github.com/go-ldap/ldap/v3 v3.4.15
 	github.com/go-webauthn/webauthn v0.18.2
 	golang.org/x/crypto v0.57.0
 	golang.org/x/net v0.58.0
@@ -13,6 +15,7 @@ require (
 
 require (
 	filippo.io/hpke v0.4.0 // indirect
+	github.com/Azure/go-ntlmssp v0.1.1 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.4 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect

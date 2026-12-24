@@ -155,7 +155,7 @@ func TestMembersRequireAdmin(t *testing.T) {
 	anonymous := &client{h: c.h, remote: c.remote}
 	for _, r := range [][2]string{{"GET", "/api/members"}, {"POST", "/api/members"}, {"PUT", "/api/members/1"}, {"DELETE", "/api/members/1"},
 		{"POST", "/api/members/1/invite"}, {"POST", "/api/members/1/logout"}, {"GET", "/api/members/1/passkeys"}, {"DELETE", "/api/members/1/passkeys/1"},
-		{"GET", "/api/portal/settings"}, {"PUT", "/api/portal/settings"}} {
+		{"GET", "/api/directory"}, {"PUT", "/api/directory"}, {"POST", "/api/directory/test"}, {"GET", "/api/portal/settings"}, {"PUT", "/api/portal/settings"}} {
 		anonymous.expect(t, r[0], r[1], "{}", 401, "unauthorized")
 	}
 }

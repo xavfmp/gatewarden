@@ -78,6 +78,26 @@ export interface Passkey {
   lastUsed: number;
 }
 
+/** Annuaire LDAP ; status.code n'est pas vide quand il est en panne. */
+export interface Directory {
+  enabled: boolean;
+  url: string;
+  startTls: boolean;
+  ca: string;
+  bindDn: string;
+  hasPassword: boolean;
+  base: string;
+  filter: string;
+  attrId: string;
+  attrName: string;
+  attrDisplay: string;
+  attrMail: string;
+  attrGroups: string;
+  groupFilter: string;
+  version: number;
+  status: { code: string; detail: string; since: number };
+}
+
 /** Durées des sessions des membres, en secondes. */
 export interface PortalSettings {
   idle: number;

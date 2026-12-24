@@ -3,7 +3,7 @@
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import HostForm from "../components/HostForm.svelte";
   import MemberForm from "../components/MemberForm.svelte";
-  import { ApiError, api, type CustomCertificate, type DnsAccount, type Host, type Member, type PortalSettings, type SecurityStatus } from "../lib/api";
+  import { ApiError, api, type CustomCertificate, type Directory, type DnsAccount, type Host, type Member, type PortalSettings, type SecurityStatus } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
   let t = $derived(translator($locale));
@@ -12,6 +12,7 @@
   let accounts = $state<DnsAccount[]>([]);
   let certificates = $state<CustomCertificate[]>([]);
   let crowdsec = $state<boolean | null>(null);
+  let directory = $state<Directory | null>(null);
   let search = $state("");
   let error = $state<ApiError | null>(null);
   let editing = $state<Member | null | undefined>(undefined); // undefined : fiche fermée
@@ -42,6 +43,8 @@
     settings = { idle: p.idle / 3600, lifetime: p.lifetime / 86400, remember: p.remember / 86400, version: p.version };
   }
   api<PortalSettings>("GET", "/api/portal/settings").then(show).catch(() => {});
+
+  api<Directory>("GET", "/api/directory").then((d) => (directory = d)).catch(() => {});
 
   /** Ouvre la fiche de la page de connexion, avec les choix qu'elle propose. */
   function editPortal() {
@@ -130,6 +133,10 @@
     <div class="alert" role="alert"><p>{t(`error.${error.code}`)}</p>{#if error.detail}<pre>{error.detail}</pre>{/if}</div>
   {/if}
 
+  {#if directory?.enabled && directory.status.code}
+    <div class="alert" role="alert"><p>{t("directory.down", { date: moment(directory.status.since) })}</p><pre>{directory.status.detail}</pre></div>
+  {/if}
+
   {#if invitation}
     <div class="panel notice">
       <label for="invitation">{t("members.invite")}</label>
@@ -189,6 +196,11 @@
         <li class="empty">{t("hosts.noMatch")}</li>
       {/each}
     </ul>
+  {/if}
+
+  {#if directory}
+    <h2 class="next">{t("members.directory")}</h2>
+    <p>{directory.enabled ? t("members.directoryOn", { url: directory.url }) : t("members.directoryOff")} <a href="#/directory">{t("members.directoryOpen")}</a></p>
   {/if}
 
   {#if settings}

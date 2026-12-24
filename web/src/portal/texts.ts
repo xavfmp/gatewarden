@@ -70,6 +70,7 @@ const fr = {
   "error.invalid_passkey_name": "Donnez un nom de 60 caractères au plus.",
   "error.needs_passkey": "Reconnectez-vous avec une passkey pour faire ce changement.",
   "error.not_found": "Cet élément n’existe plus. Rechargez la page.",
+  "error.directory_unavailable": "Nom ou mot de passe incorrect, ou annuaire de votre organisation injoignable. Réessayez dans un moment.",
   "error.invite_invalid": "Ce lien a déjà servi ou a expiré. Demandez-en un nouveau à la personne qui vous l’a envoyé.",
   "error.ldap_member": "Votre mot de passe se change dans l’annuaire de votre organisation.",
 };
@@ -144,6 +145,7 @@ const en: Record<keyof typeof fr, string> = {
   "error.invalid_passkey_name": "Enter a name of 60 characters at most.",
   "error.needs_passkey": "Sign in again with a passkey to make this change.",
   "error.not_found": "This item no longer exists. Reload the page.",
+  "error.directory_unavailable": "Incorrect name or password, or your organization’s directory cannot be reached. Try again in a moment.",
   "error.invite_invalid": "This link has already been used or has expired. Ask the person who sent it for a new one.",
   "error.ldap_member": "Change your password in your organization’s directory.",
 };

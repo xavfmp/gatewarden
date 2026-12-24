@@ -23,6 +23,7 @@ import (
 	"gatewarden/internal/caddycfg"
 	"gatewarden/internal/certs"
 	"gatewarden/internal/crowdsec"
+	"gatewarden/internal/directory"
 	"gatewarden/internal/engine"
 	"gatewarden/internal/portal"
 	"gatewarden/internal/settings"
@@ -136,7 +137,8 @@ func run(ctx context.Context) (restart bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	members := portal.New(db, portal.Config{Static: pages})
+	people := directory.New(db)
+	members := portal.New(db, portal.Config{Static: pages, Directory: people})
 	defer members.Close()
 	portalDown := make(chan error, 1)
 	go func() { portalDown <- members.Serve(cfg.PortalSocket()) }()
@@ -171,7 +173,7 @@ func run(ctx context.Context) (restart bool, err error) {
 	handler := api.NewRouter(service, api.RouterConfig{SetupToken: setupToken, Static: ui,
 		AllowProxied: cfg.AdminAllowProxy,
 		CertDir:      filepath.Join(cfg.DataDir, "caddy", "certificates"), CertErrors: failures, WAFEvents: events,
-		CrowdSec: cs, Blocklist: caddy, SharedAddress: func() string { return crowdsec.SharedAddress(cfg.AccessLog) },
+		Directory: people, CrowdSec: cs, Blocklist: caddy, SharedAddress: func() string { return crowdsec.SharedAddress(cfg.AccessLog) },
 		FreeDisk: func() (uint64, error) {
 			var fs syscall.Statfs_t
 			err := syscall.Statfs(cfg.DataDir, &fs)

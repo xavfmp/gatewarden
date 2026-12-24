@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"gatewarden/internal/auth"
+	"gatewarden/internal/directory"
 	"gatewarden/internal/settings"
 )
 
@@ -30,6 +31,7 @@ type RouterConfig struct {
 	Blocklist    Blocklist        // bannissements connus de Caddy ; aucun si nil
 	// SharedAddress renvoie l'adresse privée commune à tous les visiteurs, ou "".
 	SharedAddress func() string
+	Directory     *directory.Service     // annuaire des membres ; état inconnu si nil
 	FreeDisk      func() (uint64, error) // octets libres dans DataDir ; non surveillé si nil
 	StreamPorts   settings.PortRange     // ports ouverts aux streams ; aucun si vide
 	DataDir       string                 // dossier de données, pour les sauvegardes
@@ -65,6 +67,7 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt.hostRoutes()
 	rt.userRoutes()
 	rt.memberRoutes()
+	rt.directoryRoutes()
 	rt.dnsRoutes()
 	rt.streamRoutes()
 	rt.customCertRoutes()

@@ -77,3 +77,12 @@ CREATE TABLE portal_settings (
     version  INTEGER NOT NULL DEFAULT 1
 );
 INSERT INTO portal_settings (id, idle, lifetime, remember) VALUES (1, 86400, 604800, 2592000);
+
+-- Annuaire LDAP, facultatif, sur une seule ligne (voir store.Directory).
+CREATE TABLE ldap_settings (
+    id       INTEGER PRIMARY KEY CHECK (id = 1),
+    config   TEXT    NOT NULL,                      -- réglages, en JSON, sans le mot de passe
+    password TEXT    NOT NULL DEFAULT '',           -- du compte de lecture
+    version  INTEGER NOT NULL DEFAULT 1
+);
+INSERT INTO ldap_settings (id, config) VALUES (1, '{}');

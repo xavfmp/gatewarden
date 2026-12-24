@@ -23,8 +23,8 @@ const (
 	MemberLDAP  = "ldap"  // connu par un annuaire
 )
 
-// maxGroups borne les groupes d'un membre.
-const maxGroups = 200
+// MaxGroups borne les groupes d'un membre.
+const MaxGroups = 200
 
 // memberNameRE accepte un nom de connexion ; il part dans un en-tête HTTP.
 var memberNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
@@ -43,6 +43,7 @@ type Member struct {
 	HasPassword bool     `json:"hasPassword"` // lecture seule, comme les suivants
 	Passkeys    int      `json:"passkeys"`    // valables avec le portail actuel
 	LastLogin   int64    `json:"lastLogin"`   // secondes Unix, 0 : jamais
+	CheckedAt   int64    `json:"-"`           // dernière relecture dans l'annuaire
 	Version     int      `json:"version"`
 }
 
@@ -74,7 +75,7 @@ func (m Member) Validate() []host.FieldError {
 			errs = append(errs, host.FieldError{Field: "email", Code: "invalid_email"})
 		}
 	}
-	if len(m.Groups) > maxGroups || slices.ContainsFunc(m.Groups, func(g string) bool { return !host.ValidGroup(g) }) {
+	if len(m.Groups) > MaxGroups || slices.ContainsFunc(m.Groups, func(g string) bool { return !host.ValidGroup(g) }) {
 		errs = append(errs, host.FieldError{Field: "groups", Code: "invalid_group"})
 	}
 	return errs
@@ -111,7 +112,7 @@ func oneMember(list []Member, err error) (Member, error) {
 func queryMembers(ctx context.Context, q querier, where string, args ...any) ([]Member, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT m.id, m.name, m.display_name, m.email, m.groups, m.source, m.external_id, m.enabled,
-		       m.password_hash <> '', m.last_login, m.version,
+		       m.password_hash <> '', m.last_login, m.checked_at, m.version,
 		       (SELECT count(*) FROM member_passkeys p WHERE p.member_id = m.id AND p.rp_id =
 		           (SELECT d.domain FROM hosts h JOIN host_domains d ON d.host_id = h.id WHERE h.kind = 'portal'))
 		FROM members m `+where, args...)
@@ -124,7 +125,7 @@ func queryMembers(ctx context.Context, q querier, where string, args ...any) ([]
 		var m Member
 		var groups string
 		if err := rows.Scan(&m.ID, &m.Name, &m.DisplayName, &m.Email, &groups, &m.Source, &m.ExternalID, &m.Enabled,
-			&m.HasPassword, &m.LastLogin, &m.Version, &m.Passkeys); err != nil {
+			&m.HasPassword, &m.LastLogin, &m.CheckedAt, &m.Version, &m.Passkeys); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(groups), &m.Groups); err != nil {

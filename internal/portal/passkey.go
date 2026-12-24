@@ -19,6 +19,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
+	"gatewarden/internal/directory"
 	"gatewarden/internal/store"
 )
 
@@ -377,6 +378,26 @@ func (p *Portal) loginFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setCookie(w, PasskeyCookie, "", -1)
+	if who.Source == store.MemberLDAP {
+		// Une passkey ne dit pas si la personne fait encore partie de l'annuaire.
+		if p.directory == nil {
+			passkeyError(w, errPasskeyGone)
+			return
+		}
+		switch m, err := p.reread(r.Context(), who.Member); {
+		case errors.Is(err, directory.ErrUnavailable):
+			fail(w, http.StatusUnauthorized, "directory_unavailable")
+			return
+		case errors.Is(err, store.ErrNotFound):
+			passkeyError(w, errPasskeyGone)
+			return
+		case err != nil:
+			internalError(w, err)
+			return
+		default:
+			who.Member = m
+		}
+	}
 	p.passkeySession(w, r, who, credential, in.Remember)
 }
 

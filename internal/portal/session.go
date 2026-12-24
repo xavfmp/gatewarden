@@ -38,10 +38,18 @@ func (p *Portal) portalVisit(r *http.Request) (visit, error) {
 		return visit{}, store.ErrNotFound
 	}
 	s, m, err := p.store.PortalSession(r.Context(), auth.HashToken(token), p.now())
-	if err == nil {
-		p.touch(r, visit{s, m})
+	return p.opened(r, visit{s, m}, err)
+}
+
+// opened note la visite de la session v et relit son membre dans l'annuaire, s'il
+// en vient ; store.ErrNotFound s'il n'y est plus.
+func (p *Portal) opened(r *http.Request, v visit, err error) (visit, error) {
+	if err != nil {
+		return visit{}, err
 	}
-	return visit{s, m}, err
+	p.touch(r, v)
+	v.Member, err = p.recheck(r.Context(), v.Member)
+	return v, err
 }
 
 // siteVisit est portalVisit pour le cookie du site id.
@@ -51,10 +59,7 @@ func (p *Portal) siteVisit(r *http.Request, id int64) (visit, error) {
 		return visit{}, store.ErrNotFound
 	}
 	s, m, err := p.store.SiteSession(r.Context(), auth.HashToken(token), id, p.now())
-	if err == nil {
-		p.touch(r, visit{s, m})
-	}
-	return visit{s, m}, err
+	return p.opened(r, visit{s, m}, err)
 }
 
 // withSession réserve next à un membre connecté. Hors GET et HEAD, la demande doit
