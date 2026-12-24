@@ -3,7 +3,7 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
-## 0.3.0 (à venir)
+## 0.3.0 (2026-12-24)
 
 - Sites réservés à des membres : page de connexion unique pour tous les domaines, groupes,
   passkey exigée si vous le voulez, chemins ouverts pour les applications.
