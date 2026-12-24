@@ -63,6 +63,7 @@ type Service struct {
 	closing  sync.Once
 
 	searches chan struct{} // un jeton par recherche en cours
+	budget   time.Duration // searchBudget, raccourci par les tests
 }
 
 // refs est une table bornée, qui oublie les références les plus anciennes.
@@ -108,7 +109,7 @@ func New(s *Store, o Options) *Service {
 		o.Other = io.Discard
 	}
 	l := &Service{store: s, options: o, settings: o.Settings, wake: make(chan struct{}, 1),
-		stop: make(chan struct{}), done: make(chan struct{}), searches: make(chan struct{}, maxSearches)}
+		stop: make(chan struct{}), done: make(chan struct{}), searches: make(chan struct{}, maxSearches), budget: searchBudget}
 	l.next.hours = map[hourKey]*counts{}
 	l.lines = caddylog.Lines{Max: maxLine, Line: l.line, TooLong: func([]byte) {}}
 	go l.run()

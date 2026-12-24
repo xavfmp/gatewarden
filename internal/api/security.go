@@ -11,6 +11,7 @@ import (
 
 	"gatewarden/internal/crowdsec"
 	"gatewarden/internal/host"
+	"gatewarden/internal/logs"
 	"gatewarden/internal/store"
 	"gatewarden/internal/waf"
 )
@@ -79,7 +80,12 @@ func (rt *router) securityEvents(w http.ResponseWriter, r *http.Request, _ store
 	}
 	out := []eventView{}
 	if rt.config.WAFEvents != nil {
+		// Ces requêtes ne sont qu'en mémoire, mais le réglage vaut partout où l'on lit.
+		masked := rt.config.RequestLog != nil && rt.config.RequestLog.MaskIP()
 		for _, e := range rt.config.WAFEvents.Recent() {
+			if masked {
+				e.IP = logs.MaskIP(e.IP)
+			}
 			h := serving(hosts, e.Host)
 			view := eventView{Event: e, HostID: h.ID, HostVersion: h.Version, Rules: []ruleView{}}
 			for _, rule := range e.Rules {
