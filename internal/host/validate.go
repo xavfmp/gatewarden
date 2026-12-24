@@ -41,6 +41,9 @@ func (h *Host) Normalize() {
 	if h.Kind == "" {
 		h.Kind = KindProxy
 	}
+	if h.Log == "" {
+		h.Log = LogFull
+	}
 	// Une variante n'enregistre pas les champs des autres.
 	if h.Kind != KindProxy {
 		h.Scheme, h.TargetHost, h.TargetPort, h.SkipTargetVerify = "", "", 0, false
@@ -89,6 +92,9 @@ func (h Host) Validate() []FieldError {
 		h.validatePortal(add)
 	default:
 		add("kind", "invalid")
+	}
+	if !h.Log.valid() {
+		add("log", "invalid")
 	}
 	if (h.Protected() || h.Kind == KindPortal) && h.TLS != TLSNone && !h.ForceHTTPS {
 		add("forceHttps", "access_needs_https")

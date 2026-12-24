@@ -32,6 +32,7 @@ type Options struct {
 	CrowdSec          *CrowdSec             // nil : aucun hôte n'est protégé par CrowdSec
 	DNSResolvers      []string              // vérification de propagation ; vide : ceux du système
 	PortalSocket      string                // socket Unix du portail ; vide : aucun site réservé
+	RequestLog        bool                  // écrit une ligne par requête, selon le niveau de chaque hôte
 }
 
 // DNSAccount est le fournisseur DNS à configurer pour un compte.
@@ -126,10 +127,10 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 		}
 		add(&secure, &secureWild, append(chain, handlers(h, o)...)...)
 		if h.ForceHTTPS {
-			add(&plain, &plainWild, object{
+			add(&plain, &plainWild, append(logHead(h, o, false), object{
 				"handler": "static_response", "status_code": 308,
 				"headers": object{"Location": []string{"https://{http.request.host}{http.request.uri}"}},
-			})
+			})...)
 		} else {
 			add(&plain, &plainWild, handlers(h, o)...)
 		}
@@ -386,15 +387,21 @@ func responseHeaders(h host.Host, serverHasHTTP3 bool) any {
 
 // handlers renvoie la chaîne qui traite une requête pour h, protections comprises.
 func handlers(h host.Host, o Options) []any {
-	var chain []any
+	chain := logHead(h, o, true)
 	// En premier : une adresse bannie ne coûte ni analyse, ni appel à la cible.
 	if crowdsecActive(h, o) {
 		chain = append(chain, object{"handler": "crowdsec"})
+		chain = append(chain, logPassed(h, o, guardCrowdSec)...)
 	}
 	// Avant l'analyse : une requête anonyme n'en coûte pas.
 	chain = append(chain, accessHandlers(h, o)...)
 	if wafActive(h) {
+		if logLevel(h, o) == host.LogFull {
+			// Lue une fois la requête finie : le WAF la donne en la recevant.
+			chain = append(chain, logField(fieldWAF, "{http.transaction_id}"))
+		}
 		chain = append(chain, wafHandler(h.Security))
+		chain = append(chain, logPassed(h, o, guardWAF)...)
 	}
 	return append(chain, handler(h, o))
 }

@@ -50,5 +50,6 @@ func Diff(old, new Host) string {
 	add("accessMembers", old.AccessMembers, new.AccessMembers)
 	add("accessPasskey", old.AccessPasskey, new.AccessPasskey)
 	add("accessPaths", old.AccessPaths, new.AccessPaths)
+	add("log", old.Log, new.Log)
 	return strings.Join(out, "; ")
 }

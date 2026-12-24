@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -35,11 +36,11 @@ func version(t *testing.T, s *Store) (v int) {
 // TestOpenCreatesSchema : une base neuve reçoit le schéma courant.
 func TestOpenCreatesSchema(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "gw.db"))
-	if v := version(t, s); v != 7 {
+	if v := version(t, s); v != 8 {
 		t.Fatalf("version %d", v)
 	}
 	for _, table := range []string{"hosts", "host_domains", "users", "sessions", "audit", "dns_accounts", "streams", "certificates",
-		"members", "member_passkeys", "member_invites", "member_sessions", "member_sites", "portal_settings"} {
+		"members", "member_passkeys", "member_invites", "member_sessions", "member_sites", "portal_settings", "log_settings"} {
 		if _, err := s.db.Exec("SELECT * FROM " + table); err != nil {
 			t.Error(err)
 		}
@@ -276,5 +277,54 @@ func TestMigratePortal(t *testing.T) {
 	}
 	if _, err := os.Stat(path + ".v6.bak"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestMigrateLogs : les hôtes d'une base 0.3.0 (version 7) sont journalisés, et
+// rien d'autre ne change.
+func TestMigrateLogs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gw.db")
+	openVersion(t, path, 7, oldHost+"UPDATE hosts SET waf='block', access='members', force_https=1;")
+	s := open(t, path)
+	hosts, err := s.ListHosts(t.Context())
+	if err != nil || len(hosts) != 1 {
+		t.Fatal(hosts, err)
+	}
+	if h := hosts[0]; h.Log != host.LogFull || h.WAF != host.WAFBlock || h.Access != host.AccessMembers || !h.HSTS || h.Version != 1 {
+		t.Fatalf("%+v", h)
+	}
+	if got, err := s.LogSettings(t.Context()); err != nil || got != (LogSettings{Days: 30, SizeMiB: 500, Version: 1}) {
+		t.Fatal(got, err)
+	}
+	if _, err := os.Stat(path + ".v7.bak"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestLogSettings : enregistrés, sans écraser un changement plus récent.
+func TestLogSettings(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "gw.db"))
+	want := LogSettings{Days: 7, SizeMiB: 100, MaskIP: true, Version: 1}
+	save := func(l LogSettings) error {
+		return s.Tx(t.Context(), func(tx *sql.Tx) error { return SaveLogSettings(tx, l) })
+	}
+	if err := save(want); err != nil {
+		t.Fatal(err)
+	}
+	want.Version = 2
+	if got, err := s.LogSettings(t.Context()); err != nil || got != want {
+		t.Fatal(got, err)
+	}
+	want.Version = 1
+	if err := save(want); !errors.Is(err, ErrStale) {
+		t.Fatal(err)
+	}
+	for _, bad := range []LogSettings{{Days: 0, SizeMiB: 500}, {Days: 396, SizeMiB: 500}, {Days: 30, SizeMiB: 49}, {Days: 30, SizeMiB: 100001}} {
+		if len(bad.Validate()) != 1 {
+			t.Error(bad)
+		}
+	}
+	if len(want.Validate()) != 0 {
+		t.Error("refusé")
 	}
 }

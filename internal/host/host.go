@@ -51,6 +51,8 @@ type Host struct {
 	CertificateID *int64 `json:"certificateId"`
 	// Security : pour un proxy seulement. Ses champs sont à plat en JSON.
 	Security
+	// Log : ce qui est gardé des requêtes, quelle que soit la variante.
+	Log LogLevel `json:"log"`
 	// Protection : pour un proxy seulement, à plat de même.
 	Protection
 }

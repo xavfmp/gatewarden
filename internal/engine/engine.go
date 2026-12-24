@@ -30,6 +30,10 @@ type Engine struct {
 	// Stderr reçoit les journaux de Caddy ; os.Stderr si nil. À régler avant
 	// Start.
 	Stderr io.Writer
+	// Stdout reçoit la sortie standard de Caddy, où il écrit le journal des
+	// requêtes ; si nil, elle va avec Stderr. Un écrivain lent freine tous les
+	// sites. À régler avant Start.
+	Stdout io.Writer
 	// Env complète l'environnement de Caddy (« NOM=valeur »). À régler avant Start.
 	Env []string
 
@@ -75,6 +79,9 @@ func (e *Engine) Start(ctx context.Context, initial []byte) error {
 		// La sortie standard aussi, pour qu'aucune ligne n'échappe au masque ;
 		// exec sérialise les écritures quand les deux écrivains sont le même.
 		e.cmd.Stdout, e.cmd.Stderr = e.Stderr, e.Stderr
+	}
+	if e.Stdout != nil {
+		e.cmd.Stdout = e.Stdout
 	}
 	if err := e.cmd.Start(); err != nil {
 		return err

@@ -150,7 +150,7 @@ func newAccessBench(t *testing.T, target http.HandlerFunc, change ...func(*host.
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	b.site = serveWith(t, Options{PortalSocket: socket}, b.logs, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	b.site = serveWith(t, withRequestLog(Options{PortalSocket: socket}), b.logs, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b.hits.Add(1)
 		target(w, r)
 	}), hosts...)

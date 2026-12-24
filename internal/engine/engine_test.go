@@ -285,3 +285,35 @@ func TestCrowdSecInfo(t *testing.T) {
 		}
 	}
 }
+
+// TestStdout : la sortie standard est séparée des journaux sur demande seulement,
+// et complète une fois Caddy arrêté.
+func TestStdout(t *testing.T) {
+	bin, err := exec.LookPath("caddy")
+	if err != nil {
+		t.Fatal("le binaire caddy est requis : lancer sh scripts/test.sh")
+	}
+	for _, split := range []bool{true, false} {
+		socket, addr := filepath.Join(t.TempDir(), "admin.sock"), freeAddr(t)
+		var cfg map[string]any
+		json.Unmarshal(config(socket, addr, says("un")), &cfg)
+		cfg["logging"] = map[string]any{"logs": map[string]any{"default": map[string]any{"writer": map[string]any{"output": "stdout"}}}}
+		data, _ := json.Marshal(cfg)
+		var out, errs strings.Builder
+		e := New(bin, socket)
+		e.Stderr = &errs
+		if split {
+			e.Stdout = &out
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		if err := e.Start(ctx, data); err != nil {
+			t.Fatal(err)
+		}
+		e.Stop(ctx)
+		cancel()
+		const last = "shutdown complete"
+		if strings.Contains(out.String(), last) != split || strings.Contains(errs.String(), last) == split {
+			t.Errorf("séparées %v\nsortie : %s\nerreurs : %s", split, out.String(), errs.String())
+		}
+	}
+}

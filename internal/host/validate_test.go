@@ -7,7 +7,7 @@ import (
 
 // valid renvoie un hôte correct que les tests dérèglent champ par champ.
 func valid() Host {
-	return Host{Kind: KindProxy, Security: DefaultSecurity(), Domains: []string{"exemple.fr"}, Scheme: "http", TargetHost: "app", TargetPort: 8080, TLS: TLSACME, Enabled: true}
+	return Host{Kind: KindProxy, Security: DefaultSecurity(), Log: LogFull, Domains: []string{"exemple.fr"}, Scheme: "http", TargetHost: "app", TargetPort: 8080, TLS: TLSACME, Enabled: true}
 }
 
 // TestNormalize : casse, espaces, point final et noms internationaux.
@@ -79,7 +79,7 @@ func TestValidate(t *testing.T) {
 // TestDNSChallenge : DNS-01 exige Let's Encrypt, et permet les jokers.
 func TestDNSChallenge(t *testing.T) {
 	account := int64(1)
-	h := Host{Kind: KindProxy, Domains: []string{"*.a.fr"}, Scheme: "http", TargetHost: "app", TargetPort: 80, TLS: TLSACME, DNSAccountID: &account, Security: DefaultSecurity()}
+	h := Host{Kind: KindProxy, Domains: []string{"*.a.fr"}, Scheme: "http", TargetHost: "app", TargetPort: 80, TLS: TLSACME, DNSAccountID: &account, Security: DefaultSecurity(), Log: LogFull}
 	if errs := h.Validate(); len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -92,7 +92,7 @@ func TestDNSChallenge(t *testing.T) {
 // redirect renvoie une redirection de exemple.fr vers url.
 func redirect(url string, keepPath bool) Host {
 	return Host{Kind: KindRedirect, Domains: []string{"exemple.fr", "*.joker.fr"}, TLS: TLSInternal,
-		RedirectURL: url, RedirectCode: 301, KeepPath: keepPath, Enabled: true}
+		RedirectURL: url, RedirectCode: 301, KeepPath: keepPath, Enabled: true, Log: LogFull}
 }
 
 // TestRedirectValidation : URL absolue sans identifiants ni variable de Caddy, et
@@ -155,12 +155,28 @@ func TestRedirectValidation(t *testing.T) {
 	}
 }
 
+// TestLogLevel : complet par défaut, gardé pour toutes les variantes.
+func TestLogLevel(t *testing.T) {
+	for given, want := range map[LogLevel]LogLevel{"": LogFull, LogFull: LogFull, LogStats: LogStats, LogOff: LogOff} {
+		h := redirect("https://b.fr", false)
+		h.Log = given
+		if h.Normalize(); h.Log != want || h.Validate() != nil {
+			t.Errorf("%q : %q %v", given, h.Log, h.Validate())
+		}
+	}
+	h := valid()
+	h.Log = "x"
+	if h.Normalize(); !reflect.DeepEqual(h.Validate(), []FieldError{{"log", "invalid"}}) {
+		t.Error(h.Validate())
+	}
+}
+
 // TestKindsIgnoreTarget : une redirection ou un 404 n'exige pas de cible, et les
 // champs étrangers à la variante sont vidés.
 func TestKindsIgnoreTarget(t *testing.T) {
 	full := Host{Domains: []string{"exemple.fr"}, Scheme: "https", TargetHost: "app", TargetPort: 80, SkipTargetVerify: true,
 		TLS: TLSInternal, RedirectURL: "https://b.fr", RedirectCode: 301, KeepPath: true}
-	base := Host{Domains: []string{"exemple.fr"}, TLS: TLSInternal, Security: DefaultSecurity(), Protection: DefaultProtection()}
+	base := Host{Domains: []string{"exemple.fr"}, TLS: TLSInternal, Security: DefaultSecurity(), Protection: DefaultProtection(), Log: LogFull}
 	proxy, redirect, notFound := full, full, full
 	redirect.Kind, notFound.Kind = KindRedirect, KindNotFound
 	want := base

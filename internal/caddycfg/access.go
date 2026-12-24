@@ -2,6 +2,7 @@ package caddycfg
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 
 	"gatewarden/internal/host"
@@ -38,12 +39,15 @@ func portalProxy(h host.Host, o Options, role string, extra object) object {
 	}
 }
 
+// accessActive dit si h est réservé aux membres.
+func accessActive(h host.Host) bool { return h.Kind == host.KindProxy && h.Protected() }
+
 // accessHandlers renvoie les handlers qui réservent h aux membres admis, ou rien si
 // le site est public. Le portail est interrogé avant chaque requête : s'il répond
 // 2xx, la chaîne continue avec l'identité du membre ; sinon sa réponse va telle
 // quelle au visiteur. S'il ne répond pas, Caddy renvoie une erreur 502.
 func accessHandlers(h host.Host, o Options) []any {
-	if h.Kind != host.KindProxy || !h.Protected() {
+	if !accessActive(h) {
 		return nil
 	}
 	var identity []any
@@ -65,12 +69,19 @@ func accessHandlers(h host.Host, o Options) []any {
 		"match":  object{"status_code": []int{2}},
 		"routes": identity,
 	}}
-	return []any{
+	// Se connecter n'est pas être refusé.
+	passed := logPassed(h, o, guardAccess)
+	chain := []any{
 		object{"handler": "subroute", "routes": []any{object{
 			"match":  []any{object{"path": []string{host.PortalPath + "*"}}},
-			"handle": []any{portalProxy(h, o, portal.RoleSite, nil)}, "terminal": true,
+			"handle": append(slices.Clone(passed), portalProxy(h, o, portal.RoleSite, nil)), "terminal": true,
 		}}},
 		object{"handler": "headers", "request": object{"delete": forgedHeaders}},
 		verify,
 	}
+	if chain = append(chain, passed...); logLevel(h, o) == host.LogFull {
+		// L'en-tête vient maintenant du portail, plus du visiteur.
+		chain = append(chain, logField(fieldMember, "{http.request.header.Remote-User}"))
+	}
+	return chain
 }
