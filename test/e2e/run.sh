@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 
 cleanup() {
   status=$?
-  [ "$status" -eq 0 ] || docker compose logs gatewarden 2>&1 | tail -40
+  [ "$status" -eq 0 ] || docker compose --profile test logs gatewarden fresh 2>&1 | tail -60
   docker compose --profile test down -v --remove-orphans >/dev/null 2>&1
   exit "$status"
 }
