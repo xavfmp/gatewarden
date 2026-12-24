@@ -35,10 +35,11 @@ func version(t *testing.T, s *Store) (v int) {
 // TestOpenCreatesSchema : une base neuve reçoit le schéma courant.
 func TestOpenCreatesSchema(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "gw.db"))
-	if v := version(t, s); v != 6 {
+	if v := version(t, s); v != 7 {
 		t.Fatalf("version %d", v)
 	}
-	for _, table := range []string{"hosts", "host_domains", "users", "sessions", "audit", "dns_accounts", "streams", "certificates"} {
+	for _, table := range []string{"hosts", "host_domains", "users", "sessions", "audit", "dns_accounts", "streams", "certificates",
+		"members", "member_passkeys", "member_invites", "member_sessions", "member_sites", "portal_settings"} {
 		if _, err := s.db.Exec("SELECT * FROM " + table); err != nil {
 			t.Error(err)
 		}
@@ -213,16 +214,15 @@ func TestMigrateFrom1B(t *testing.T) {
 	}
 }
 
-// TestMigrateSecurity : les hôtes d'une base 0.1.0 (version 5) gardent leurs
-// réglages, sans aucune protection activée.
-func TestMigrateSecurity(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gw.db")
+// openVersion crée une base à la version n du schéma et y exécute script.
+func openVersion(t *testing.T, path string, n int, script string) {
+	t.Helper()
 	names, err := filepath.Glob("migrations/*.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
 	scripts := fstest.MapFS{}
-	for _, name := range names[:5] {
+	for _, name := range names[:n] {
 		data, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
@@ -233,12 +233,21 @@ func TestMigrateSecurity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = old.db.Exec(`INSERT INTO hosts (scheme,target_host,target_port,tls,force_https,hsts,http3,skip_target_verify,enabled)
-		VALUES ('http','app',80,'acme',0,1,0,0,1); INSERT INTO host_domains VALUES ('a.fr',1,0)`)
-	if err != nil {
+	defer old.Close()
+	if _, err := old.db.Exec(script); err != nil {
 		t.Fatal(err)
 	}
-	old.Close()
+}
+
+// oldHost est un hôte tel que l'écrivaient les versions 0.1 et 0.2.
+const oldHost = `INSERT INTO hosts (scheme,target_host,target_port,tls,force_https,hsts,http3,skip_target_verify,enabled)
+	VALUES ('http','app',80,'acme',0,1,0,0,1); INSERT INTO host_domains VALUES ('a.fr',1,0);`
+
+// TestMigrateSecurity : les hôtes d'une base 0.1.0 (version 5) gardent leurs
+// réglages, sans aucune protection activée.
+func TestMigrateSecurity(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gw.db")
+	openVersion(t, path, 5, oldHost)
 	s := open(t, path)
 	hosts, err := s.ListHosts(t.Context())
 	if err != nil || len(hosts) != 1 {
@@ -248,6 +257,24 @@ func TestMigrateSecurity(t *testing.T) {
 		t.Fatalf("%+v", h)
 	}
 	if _, err := os.Stat(path + ".v5.bak"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestMigratePortal : les hôtes d'une base 0.2.0 (version 6) restent publics et
+// gardent leur protection.
+func TestMigratePortal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gw.db")
+	openVersion(t, path, 6, oldHost+"UPDATE hosts SET waf='block', crowdsec=1;")
+	s := open(t, path)
+	hosts, err := s.ListHosts(t.Context())
+	if err != nil || len(hosts) != 1 {
+		t.Fatal(hosts, err)
+	}
+	if h := hosts[0]; h.WAF != host.WAFBlock || !h.CrowdSec || !reflect.DeepEqual(h.Protection, host.DefaultProtection()) {
+		t.Fatalf("%+v", h)
+	}
+	if _, err := os.Stat(path + ".v6.bak"); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -90,7 +90,7 @@ func prepareDatabase(ctx context.Context, path, user string, m Manifest, now tim
 	}
 	err = db.Tx(ctx, func(tx *sql.Tx) error {
 		// Déjà absentes d'une sauvegarde de Gatewarden ; aucune ne doit revenir.
-		if _, err := tx.Exec("DELETE FROM sessions"); err != nil {
+		if err := store.ClearSessions(tx); err != nil {
 			return err
 		}
 		return store.AddAudit(tx, now, user, "backup.restore", time.Unix(m.CreatedAt, 0).UTC().Format("2006-01-02 15:04 UTC"), m.Version)

@@ -13,8 +13,17 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
+// clearSessions ferme toutes les sessions et annule les invitations.
+const clearSessions = `DELETE FROM sessions; DELETE FROM member_sites; DELETE FROM member_sessions; DELETE FROM member_invites`
+
+// ClearSessions déconnecte tout le monde, administrateurs et membres.
+func ClearSessions(tx *sql.Tx) error {
+	_, err := tx.Exec(clearSessions)
+	return err
+}
+
 // CopyTo écrit dans path, qui ne doit pas exister, une copie cohérente de la base
-// prise en marche, sans les sessions : une sauvegarde ne doit connecter personne.
+// prise en marche, sans les sessions ni les invitations : une sauvegarde ne doit connecter personne.
 func (s *Store) CopyTo(ctx context.Context, path string) error {
 	// VACUUM INTO accepte un fichier vide ; créé ici, il est privé dès le départ.
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL, 0o600)
@@ -31,7 +40,7 @@ func (s *Store) CopyTo(ctx context.Context, path string) error {
 	}
 	// secure_delete remplace les lignes effacées par des zéros. Un VACUUM ferait
 	// de même, mais en passant par une copie en clair dans /var/tmp.
-	_, err = db.ExecContext(ctx, "PRAGMA secure_delete=ON; DELETE FROM sessions")
+	_, err = db.ExecContext(ctx, "PRAGMA secure_delete=ON;"+clearSessions)
 	return errors.Join(err, db.Close())
 }
 

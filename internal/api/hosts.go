@@ -45,6 +45,8 @@ func hostError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "domain_taken", "detail": err.Error()})
 	case errors.Is(err, store.ErrPortTaken):
 		fail(w, http.StatusConflict, "port_taken")
+	case errors.Is(err, errPortalInUse):
+		fail(w, http.StatusConflict, "portal_in_use")
 	case errors.Is(err, store.ErrStale):
 		fail(w, http.StatusConflict, "stale")
 	default:
@@ -100,14 +102,28 @@ func (rt *router) getHost(w http.ResponseWriter, r *http.Request, _ store.Sessio
 	writeJSON(w, http.StatusOK, h)
 }
 
+// errPortalInUse : le portail ne peut pas partir tant qu'un site en dépend.
+var errPortalInUse = errors.New("portail utilisé par un site")
+
 // checkHost refuse un hôte qui ne va pas avec le reste de la base, où il vient
-// d'être écrit : certificat importé inadapté, ou redirection en boucle.
+// d'être écrit : certificat importé inadapté, redirection en boucle, site réservé
+// sans portail ou membre inconnu.
 func checkHost(ctx context.Context, tx *sql.Tx, h host.Host) error {
-	if name := h.WildcardTarget(); name != "" {
-		state, err := store.SnapshotIn(ctx, tx)
-		if err != nil {
+	state, err := store.SnapshotIn(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if errs := host.PortalErrors(h, state.Hosts); errs != nil {
+		return errInvalid(errs)
+	}
+	for _, id := range h.AccessMembers {
+		if _, err := store.MemberIn(ctx, tx, id); errors.Is(err, store.ErrNotFound) {
+			return errInvalid{{Field: "accessMembers", Code: "invalid"}}
+		} else if err != nil {
 			return err
 		}
+	}
+	if name := h.WildcardTarget(); name != "" {
 		served := slices.ContainsFunc(state.Hosts, func(x host.Host) bool { return x.Enabled && slices.Contains(x.Domains, name) })
 		if !served {
 			return errInvalid{{Field: "redirectUrl", Code: "redirect_loop"}}
@@ -176,7 +192,14 @@ func (rt *router) deleteHost(w http.ResponseWriter, r *http.Request, s store.Ses
 		if err != nil {
 			return auditInfo{}, err
 		}
-		return hostInfo(h, ""), store.DeleteHost(tx, id, version)
+		if err := store.DeleteHost(tx, id, version); err != nil {
+			return auditInfo{}, err
+		}
+		state, err := store.SnapshotIn(r.Context(), tx)
+		if err == nil && host.PortalMissing(state.Hosts) {
+			err = errPortalInUse
+		}
+		return hostInfo(h, ""), err
 	})
 	if err != nil {
 		hostError(w, err)

@@ -44,9 +44,12 @@ func (h *Host) Normalize() {
 	// Une variante n'enregistre pas les champs des autres.
 	if h.Kind != KindProxy {
 		h.Scheme, h.TargetHost, h.TargetPort, h.SkipTargetVerify = "", "", 0, false
-		h.Security = DefaultSecurity()
+		crowdsec := h.CrowdSec && h.Kind == KindPortal // public, il est le plus exposé
+		h.Security, h.Protection = DefaultSecurity(), DefaultProtection()
+		h.CrowdSec = crowdsec
 	}
 	h.Security.normalize()
+	h.Protection.normalize()
 	if h.Kind != KindRedirect {
 		h.RedirectURL, h.RedirectCode, h.KeepPath = "", 0, false
 	}
@@ -73,6 +76,7 @@ func (h Host) Validate() []FieldError {
 			add("targetPort", "invalid_port")
 		}
 		h.Security.validate(add)
+		h.validateAccess(add)
 	case KindRedirect:
 		if code := h.redirectError(); code != "" {
 			add("redirectUrl", code)
@@ -81,8 +85,13 @@ func (h Host) Validate() []FieldError {
 			add("redirectCode", "invalid")
 		}
 	case KindNotFound:
+	case KindPortal:
+		h.validatePortal(add)
 	default:
 		add("kind", "invalid")
+	}
+	if (h.Protected() || h.Kind == KindPortal) && h.TLS != TLSNone && !h.ForceHTTPS {
+		add("forceHttps", "access_needs_https")
 	}
 	if h.DNSAccountID != nil && h.TLS != TLSACME {
 		add("dnsAccountId", "dns_needs_acme")

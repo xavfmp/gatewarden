@@ -45,5 +45,10 @@ func Diff(old, new Host) string {
 	add("wafBinary", old.WAFBinary, new.WAFBinary)
 	add("wafExclusions", old.WAFExclusions, new.WAFExclusions)
 	add("crowdsec", old.CrowdSec, new.CrowdSec)
+	add("access", old.Access, new.Access)
+	add("accessGroups", old.AccessGroups, new.AccessGroups)
+	add("accessMembers", old.AccessMembers, new.AccessMembers)
+	add("accessPasskey", old.AccessPasskey, new.AccessPasskey)
+	add("accessPaths", old.AccessPaths, new.AccessPaths)
 	return strings.Join(out, "; ")
 }

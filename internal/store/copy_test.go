@@ -26,6 +26,11 @@ func TestCopyTo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	alice := addMember(t, s, "alice")
+	addSession(t, s, alice, "session-de-membre", now)
+	if _, err := s.db.Exec("INSERT INTO member_invites (token_hash, member_id, expires_at) VALUES ('invitation-secrete', ?, 1)", alice.ID); err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(dir, "copie.db")
 	if err := s.CopyTo(t.Context(), path); err != nil {
 		t.Fatal(err)
@@ -35,6 +40,14 @@ func TestCopyTo(t *testing.T) {
 		t.Fatal(info, err)
 	}
 	data, _ := os.ReadFile(path)
+	for _, secret := range []string{"session-de-membre", "invitation-secrete"} {
+		if bytes.Contains(data, []byte(secret)) {
+			t.Fatal(secret, "dans la copie")
+		}
+	}
+	if !bytes.Contains(data, []byte("alice")) {
+		t.Fatal("membre perdu")
+	}
 	if bytes.Contains(data, []byte("empreinte-de-session")) || !bytes.Contains(data, []byte("a@b.fr")) {
 		t.Fatal("contenu inattendu")
 	}

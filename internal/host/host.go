@@ -1,4 +1,4 @@
-// Package host décrit un hôte (proxy, redirection ou 404) et vérifie sa saisie.
+// Package host décrit un hôte (proxy, redirection, 404 ou portail) et vérifie sa saisie.
 package host
 
 // TLSMode dit comment un hôte est servi.
@@ -20,10 +20,12 @@ const (
 	KindProxy    Kind = "proxy"    // relaie vers une cible
 	KindRedirect Kind = "redirect" // redirige vers une autre adresse
 	KindNotFound Kind = "notfound" // répond 404
+	KindPortal   Kind = "portal"   // sert la page de connexion des membres
 )
 
 // Host sert un ou plusieurs noms de domaine. Scheme, TargetHost, TargetPort et
-// SkipTargetVerify ne valent que pour un proxy, comme Security ; RedirectURL, RedirectCode et
+// SkipTargetVerify ne valent que pour un proxy, comme Security (CrowdSec vaut aussi
+// pour le portail) et Protection ; RedirectURL, RedirectCode et
 // KeepPath que pour une redirection.
 type Host struct {
 	ID               int64    `json:"id"`
@@ -49,6 +51,8 @@ type Host struct {
 	CertificateID *int64 `json:"certificateId"`
 	// Security : pour un proxy seulement. Ses champs sont à plat en JSON.
 	Security
+	// Protection : pour un proxy seulement, à plat de même.
+	Protection
 }
 
 // FieldError signale une saisie refusée. Code est une clé de traduction.

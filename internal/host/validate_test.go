@@ -160,7 +160,7 @@ func TestRedirectValidation(t *testing.T) {
 func TestKindsIgnoreTarget(t *testing.T) {
 	full := Host{Domains: []string{"exemple.fr"}, Scheme: "https", TargetHost: "app", TargetPort: 80, SkipTargetVerify: true,
 		TLS: TLSInternal, RedirectURL: "https://b.fr", RedirectCode: 301, KeepPath: true}
-	base := Host{Domains: []string{"exemple.fr"}, TLS: TLSInternal, Security: DefaultSecurity()}
+	base := Host{Domains: []string{"exemple.fr"}, TLS: TLSInternal, Security: DefaultSecurity(), Protection: DefaultProtection()}
 	proxy, redirect, notFound := full, full, full
 	redirect.Kind, notFound.Kind = KindRedirect, KindNotFound
 	want := base

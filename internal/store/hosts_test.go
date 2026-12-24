@@ -13,7 +13,7 @@ import (
 
 // sample renvoie un hôte valide pour les noms donnés.
 func sample(domains ...string) *host.Host {
-	return &host.Host{Kind: host.KindProxy, Domains: domains, Scheme: "http", TargetHost: "app", TargetPort: 80, TLS: host.TLSACME, HTTP3: true, Enabled: true, Security: host.DefaultSecurity()}
+	return &host.Host{Kind: host.KindProxy, Domains: domains, Scheme: "http", TargetHost: "app", TargetPort: 80, TLS: host.TLSACME, HTTP3: true, Enabled: true, Security: host.DefaultSecurity(), Protection: host.DefaultProtection()}
 }
 
 // write exécute fn dans une transaction et renvoie son erreur.

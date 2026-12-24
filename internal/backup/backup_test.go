@@ -422,6 +422,45 @@ func TestStageMigratesAndAudits(t *testing.T) {
 	}
 }
 
+// TestRestoreClosesSessions : une base glissée dans une archive avec ses sessions
+// de membres et ses invitations n'ouvre rien une fois restaurée.
+func TestRestoreClosesSessions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.db")
+	source, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source.Close()
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`INSERT INTO users(email,password_hash) VALUES('a@b.fr','x');
+		INSERT INTO members(name,display_name,email,groups,source,handle,enabled) VALUES('alice','','','[]','local','h',1);
+		INSERT INTO member_sessions(token_hash,member_id,passkey,created_at,last_seen,idle,expires_at,agent) VALUES('s',1,0,0,0,0,9999999999,'');
+		INSERT INTO member_invites(token_hash,member_id,expires_at) VALUES('i',1,9999999999)`); err != nil {
+		t.Fatal(err)
+	}
+	raw.Close()
+	dir := t.TempDir()
+	file := archive(t, entry{"manifest.json", `{"format":1,"version":"0.3.0"}`, tar.TypeReg}, entry{"gatewarden.db", read(path), tar.TypeReg})
+	if err := Stage(t.Context(), bytes.NewReader(file), phrase, dir, "c@d.fr", moment); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := Apply(dir); !done || err != nil {
+		t.Fatal(done, err)
+	}
+	raw, err = sql.Open("sqlite", filepath.Join(dir, "gatewarden.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	var members, open int
+	if err := raw.QueryRow("SELECT (SELECT count(*) FROM members), (SELECT count(*) FROM member_sessions)+(SELECT count(*) FROM member_invites)").Scan(&members, &open); err != nil || members != 1 || open != 0 {
+		t.Fatal(members, open, err)
+	}
+}
+
 // TestWriteRefusesOversize : une sauvegarde qu'on ne pourrait pas restaurer n'est
 // pas annoncée comme bonne.
 func TestWriteRefusesOversize(t *testing.T) {
