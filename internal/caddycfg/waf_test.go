@@ -126,7 +126,12 @@ func serveWith(t *testing.T, o Options, logs io.Writer, target http.Handler, hos
 	data, _ = json.Marshal(cfg)
 	e := engine.New(bin, socket)
 	e.Stderr = logs
-	e.Env = []string{"TMPDIR=" + dir}
+	// À part : Caddy recrée au besoin son dossier de données, pas celui-ci.
+	tmp := filepath.Join(dir, "tmp")
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.Env = []string{"TMPDIR=" + tmp}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := e.Start(ctx, data); err != nil {
@@ -134,7 +139,7 @@ func serveWith(t *testing.T, o Options, logs io.Writer, target http.Handler, hos
 	}
 	stop := func() { e.Stop(context.Background()) }
 	t.Cleanup(stop)
-	return site{t, addr, stop, dir}
+	return site{t, addr, stop, tmp}
 }
 
 // ask envoie une requête au site domain et renvoie le statut et le corps.
@@ -468,10 +473,9 @@ func (b *lockedBuffer) String() string {
 func TestWAFWithoutDisk(t *testing.T) {
 	var logs lockedBuffer
 	s := serveWith(t, Options{}, &logs, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}), h(1, "a.fr", protected(host.WAFObserve)))
-	if err := os.Rename(s.dir, s.dir+"-parti"); err != nil {
+	if err := os.Remove(s.dir); err != nil {
 		t.Fatal(err)
 	}
-	defer os.Rename(s.dir+"-parti", s.dir)
 	if code, _ := s.ask("a.fr", "POST", "/", "application/json", `{"q":"`+strings.Repeat("a ", 400<<10)+`"}`); code != 200 {
 		t.Errorf("JSON : %d", code)
 	}
