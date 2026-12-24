@@ -1,0 +1,40 @@
+#!/bin/sh
+# Vérifie une image de Gatewarden : version, modules de Caddy, licences et
+# démarrage. Usage : sh test/image/check.sh <image> <version attendue>
+set -eu
+cd "$(dirname "$0")/../.."
+image=$1
+version=$2
+name=gatewarden-check-$$
+trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+fail() { echo "$image : $1" >&2; exit 1; }
+
+got=$(docker run --rm "$image" version)
+[ "$got" = "$version" ] || fail "version $got, attendue $version"
+label=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image")
+[ "$label" = "$version" ] || fail "étiquette de version $label"
+
+modules=$(docker run --rm --entrypoint caddy "$image" list-modules)
+providers=$(sed -n 's/^\t{"\([a-z0-9]*\)", ".*/dns.providers.\1/p' internal/dnsprovider/catalog.go)
+[ "$(echo "$providers" | wc -l)" -ge 22 ] || fail "catalogue des fournisseurs DNS illisible"
+for m in http.handlers.waf http.handlers.crowdsec crowdsec layer4 $providers; do
+  echo "$modules" | grep -qx "$m" || fail "module absent : $m"
+done
+
+licences=/usr/share/licenses/gatewarden
+docker run --rm --entrypoint sh "$image" -c "
+  cd $licences &&
+  grep -q 'AFFERO' LICENSE && grep -q '^## svelte' interface.md && [ -s modules/go/LICENSE ] &&
+  ls modules/github.com/caddyserver/caddy/v2/LICENSE modules/modernc.org/sqlite/LICENSE >/dev/null &&
+  [ \"\$(find modules -type f | wc -l)\" -gt 200 ]" || fail "licences incomplètes"
+
+docker run -d --name "$name" "$image" >/dev/null
+for _ in $(seq 20); do
+  if docker exec "$name" wget -qO- http://127.0.0.1:81/api/health 2>/dev/null | grep -q '"ok"'; then
+    echo "$image : conforme ($version, $(docker image inspect -f '{{.Architecture}}' "$image"))"
+    exit 0
+  fi
+  sleep 1
+done
+docker logs "$name" 2>&1 | tail -20
+fail "l'interface ne répond pas"

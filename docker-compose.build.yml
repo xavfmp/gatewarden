@@ -1,0 +1,11 @@
+# Construit l'image à partir de ce dépôt au lieu de la télécharger, en complément
+# de docker-compose.yml. Dans le fichier .env, à côté :
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml
+#
+# puis : docker compose up -d --build
+# Passer d'une image à l'autre garde les données : le volume est le même.
+services:
+  gatewarden:
+    image: gatewarden:dev
+    build: .

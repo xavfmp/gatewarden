@@ -1,0 +1,37 @@
+# Tous les tests, sur x86_64 et sur ARM64. Les machines ARM64 de GitHub ne sont
+# gratuites que pour les dépôts publics.
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call: # appelé par release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      # Seule action externe, figée à un commit précis (v7.0.1).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Go et interface
+        run: sh scripts/test.sh
+      - name: Bout en bout
+        run: sh test/e2e/run.sh
+      - name: Contenu de l'image
+        run: sh test/image/check.sh gatewarden:e2e dev
+      - name: Fichiers Compose
+        run: |
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.build.yml config -q
+          GATEWARDEN_STREAM_PORTS=20000-20019 docker compose -f docker-compose.yml -f docker-compose.streams.yml config -q

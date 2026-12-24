@@ -11,8 +11,17 @@ Version en cours de développement : à réserver aux essais.
 
 ## Démarrer
 
+Récupérez ce dépôt : `docker-compose.yml` télécharge l'image publiée,
+`ghcr.io/xavfmp/gatewarden`.
+
+> Aucune version n'est encore publiée. D'ici là, construisez l'image vous-même
+> (quelques minutes) : créez un fichier `.env` à côté de `docker-compose.yml`
+> avec `COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml`, et ajoutez
+> `--build` à la commande suivante. Passer plus tard à l'image publiée garde vos
+> données : retirez cette ligne, puis `docker compose up -d`.
+
 ```sh
-docker compose up -d --build
+docker compose up -d
 ```
 
 Au premier démarrage, un jeton d'initialisation s'affiche dans les journaux :
@@ -183,6 +192,7 @@ printf 'net.core.rmem_max=7500000\nnet.core.wmem_max=7500000\n' | sudo tee /etc/
 | `GATEWARDEN_ACME_CA` | Autre serveur ACME (HTTPS), par exemple celui d'essai de Let’s Encrypt : `https://acme-staging-v02.api.letsencrypt.org/directory` |
 | `GATEWARDEN_ACME_DNS_RESOLVERS` | Résolveurs (séparés par des virgules) vérifiant la propagation DNS-01 |
 | `GATEWARDEN_STREAM_PORTS` | Port ou plage pour les streams, avec `docker-compose.streams.yml` |
+| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.1`) |
 | `GATEWARDEN_ACME_CA_ROOT` | Certificat racine de ce serveur, s'il est privé |
 
 ## Exposer l'interface au réseau local
@@ -207,32 +217,63 @@ commune à tous les visiteurs de ce proxy.
 
 ## Sauvegarder et restaurer
 
-Tout est dans le volume `data` (`/data`) : base, comptes, certificats et leurs
-clés. Arrêtez avant de copier, et protégez l'archive (elle contient des clés).
+La page « Sauvegarde » télécharge un seul fichier chiffré : base, comptes,
+identifiants DNS, certificats et leurs clés, comptes ACME et autorité interne.
+Votre mot de passe est redemandé, ainsi qu'une **phrase secrète** d'au moins 12
+caractères. Gardez-la ailleurs que sur ce serveur : sans elle, le fichier est
+irrécupérable. Votre fichier `.env` n'est pas dans la sauvegarde.
+
+Restaurer remplace **tout**, comptes compris, et redémarre Gatewarden : les sites
+sont coupés quelques secondes et tout le monde doit se reconnecter. Le fichier est
+vérifié en entier avant ; s'il est refusé, rien ne change. Une sauvegarde d'une
+version plus ancienne est migrée ; celle d'une version plus récente est refusée.
+
+- **Machine neuve :** démarrez Gatewarden, puis « Restaurer une sauvegarde » sur
+  l'écran d'initialisation, avec le jeton des journaux.
+- **Revenir en arrière :** l'état d'avant la dernière restauration reste dans
+  `/data/before-restore`, en clair comme le reste de `/data`. Supprimez-le quand
+  vous n'en avez plus besoin.
+- **Mémoire :** une sauvegarde ou une restauration demande 256 Mio pendant une
+  seconde environ.
+
+Pour une sauvegarde automatique, mettez la phrase secrète dans un fichier lisible
+par vous seul, et lancez ceci depuis `cron`, dans le dossier de
+`docker-compose.yml` :
 
 ```sh
-docker compose stop
+umask 077; docker compose exec -T gatewarden gatewarden backup < phrase.txt > "gatewarden-$(date +%F).age"
 ```
 
-```sh
-docker compose run --rm --no-deps -v "$PWD":/sauvegarde --entrypoint sh gatewarden -c 'umask 077; tar -czf /sauvegarde/gatewarden-data.tgz -C /data .'
-```
+Vérifiez son code de retour : en cas d'échec, le fichier est vide. Copiez les
+sauvegardes sur une autre machine.
 
-```sh
-docker compose start
-```
-
-L'archive appartient à `root` et n'est lisible que par lui. Pour restaurer,
-remplacez `-czf` par `-xzf` sur un volume vide.
+Le format est celui de [age](https://age-encryption.org) : `age -d fichier.age |
+tar -xz` ouvre une sauvegarde sans Gatewarden.
 
 ## Mettre à jour
+
+Faites une sauvegarde, puis :
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.1`, par défaut, suit les
+corrections de la version 0.1 ; `0.1.0` ne suit rien. Lisez `CHANGELOG.md` avant de
+changer le deuxième nombre. Si vous construisez l'image :
 
 ```sh
 git pull && docker compose up -d --build
 ```
 
 La base est migrée au démarrage, après copie dans `gatewarden.db.vN.bak`. Une
-version plus ancienne refuse de démarrer sur une base plus récente.
+version plus ancienne refuse de démarrer sur une base plus récente. Pour revenir à
+une ancienne version, il faut donc repartir d'un volume `data` vide et y restaurer
+la sauvegarde faite avant la mise à jour.
+
+Depuis la version 1C : `docker-compose.yml` ne construit plus l'image. Suivez
+l'encadré de « Démarrer » tant qu'aucune version n'est publiée. Si `.env` contient
+déjà `COMPOSE_FILE`, ajoutez-y `:docker-compose.build.yml`.
 
 Depuis la version 1B : rien à faire. La base est migrée (copie
 `gatewarden.db.v2.bak`) et vos hôtes restent des hôtes proxy. Les streams restent
@@ -245,7 +286,7 @@ sont conservés. La première construction de l'image est plus longue.
 ## Limites connues
 
 - Pas encore dans l'interface : WAF, CrowdSec, authentification des sites,
-  statistiques, sauvegarde.
+  statistiques.
 - Streams : pas de TLS terminé par Gatewarden, ni d'adresse du client transmise à
   la cible.
 - Après un changement de configuration, les WebSocket ouverts sont coupés au
@@ -254,4 +295,5 @@ sont conservés. La première construction de l'image est plus longue.
   sur l'adresse du client. Selon le réseau Docker (IPv6 notamment), Gatewarden
   peut voir l'adresse de la passerelle à la place : le jeton reste alors la seule
   protection de l'initialisation.
-- Les images ARM64 sont compilées mais n'ont pas encore été exécutées.
+- Les images ARM64 sont compilées mais n'ont pas encore été exécutées : elles le
+  seront par les tests automatiques, une fois le dépôt en ligne.

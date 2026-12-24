@@ -1,0 +1,92 @@
+# Publie une version quand on pousse une étiquette vX.Y.Z (voir
+# docs/developpement.md). L'étiquette X.Y, que les installations suivent, n'avance
+# qu'une fois l'image publiée essayée sur les deux architectures.
+name: Publication
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions: {}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }} # le nom du compte doit être en minuscules
+
+jobs:
+  tests:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
+
+  publish:
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version
+        id: version
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          echo "$version" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+' || { echo "étiquette inattendue : $GITHUB_REF_NAME" >&2; exit 1; }
+          sh scripts/changelog.sh "$version"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+      - name: Connexion à GHCR
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ github.token }}
+      - name: Construire et publier
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker buildx create --use
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --build-arg VERSION="$VERSION" \
+            --build-arg SOURCE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME" \
+            --provenance=mode=max --sbom=true \
+            --tag "$IMAGE:$VERSION" --push .
+
+  verify:
+    needs: publish
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read # l'image est privée jusqu'à ce que l'auteur la rende publique
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Essayer l'image publiée
+        env:
+          TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull "$IMAGE:$VERSION"
+          sh test/image/check.sh "$IMAGE:$VERSION" "$VERSION"
+
+  promote:
+    needs: [publish, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    steps:
+      - name: Faire avancer X.Y
+        env:
+          TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --tag "$IMAGE:${VERSION%.*}" "$IMAGE:$VERSION"

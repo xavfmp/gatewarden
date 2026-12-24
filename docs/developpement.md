@@ -6,8 +6,9 @@ Seul Docker est nécessaire.
 sh scripts/test.sh        # tests Go et interface
 sh scripts/test.sh go     # Go seul (avec le vrai binaire Caddy)
 sh scripts/test.sh web    # interface : tests et vérification des types
-sh test/e2e/run.sh        # bout en bout : image complète, ACME de test, redémarrage
-docker compose up -d --build
+sh test/e2e/run.sh        # bout en bout : image complète, ACME de test, restauration
+sh test/image/check.sh gatewarden:e2e dev   # contenu de l'image
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
 ## Organisation
@@ -21,6 +22,8 @@ docker compose up -d --build
 | `internal/caddycfg` | Configuration Caddy générée depuis les hôtes et les streams |
 | `internal/certs` | État des certificats, lecture des certificats importés |
 | `internal/engine` | Processus Caddy et chargement par socket Unix |
+| `internal/backup` | Sauvegarde chiffrée ; `restore.go` la met en place au démarrage |
+| `internal/version` | Version et adresse du code, fixées à la compilation |
 | `internal/auth` | Mots de passe, jetons, limitation |
 | `internal/api` | API JSON ; `changes.go` applique un changement en tout ou rien |
 | `internal/dnsprovider` | Catalogue des fournisseurs DNS |
@@ -36,12 +39,12 @@ docker compose up -d --build
 2. Une entrée dans `internal/dnsprovider/catalog.go` : le formulaire de
    l'interface en découle.
 3. Ses libellés `dnsField.<réglage>` dans les deux fichiers de langue.
-4. `phase0/check-image.sh`, puis `sh scripts/test.sh go` : Caddy y vérifie chaque
+4. `sh test/image/check.sh`, puis `sh scripts/test.sh go` : Caddy y vérifie chaque
    nom de réglage.
 
 ## Règles
 
-- Aucun secret (mot de passe, identifiant DNS, clé privée) dans une réponse de l'API, le
+- Aucun secret (mot de passe, phrase secrète, identifiant DNS, clé privée) dans une réponse de l'API, le
   journal ou les traces : les messages de Caddy passent par
   `dnsprovider.Redactor`.
 
@@ -50,5 +53,26 @@ docker compose up -d --build
   `{env.X}` dans une cible : c'est à Gatewarden de les refuser.
 - Tout texte affiché passe par `web/src/lib/locales/` (français et anglais) ; un
   test vérifie que chaque code d'erreur et chaque action du journal sont traduits.
+- Rien d'actif ne change avant qu'une restauration soit entièrement vérifiée ; la
+  mise en place n'est faite que de renommages et reprend après une coupure.
+- Tout module Go ajouté doit avoir un fichier de licence : `scripts/licences.sh`
+  arrête la construction sinon.
 - Tout est documenté, dans le code aussi.
 - Une migration publiée ne change plus ; on en ajoute une.
+
+## Publier une version
+
+1. Dans `CHANGELOG.md`, remplacez « (à venir) » par la date : `## 0.1.0 (2027-01-15)`.
+2. Pour une nouvelle version `0.Y`, changez la valeur par défaut de
+   `GATEWARDEN_VERSION` dans `docker-compose.yml` et dans `docs/installation.md`.
+3. Une fois les tests passés sur GitHub, poussez l'étiquette :
+   `git tag v0.1.0 && git push origin v0.1.0`.
+
+`release.yml` rejoue tous les tests, publie `X.Y.Z`, essaie l'image sur les deux
+architectures, puis fait avancer `X.Y`. Il n'y a pas d'étiquette `latest` : une
+installation ne change pas de version mineure sans le vouloir.
+
+La première fois : le dépôt doit être public (les machines ARM64 de GitHub ne sont
+gratuites que là), et l'image est privée tant qu'on ne la rend pas publique dans
+les réglages du paquet sur GitHub. Retirez ensuite l'encadré de « Démarrer » dans
+`docs/installation.md`.
