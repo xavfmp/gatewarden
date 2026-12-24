@@ -1,0 +1,15 @@
+# Ouvre des ports pour les streams TCP et UDP, en complément de docker-compose.yml.
+# Dans le fichier .env, à côté de docker-compose.yml :
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.streams.yml
+#   GATEWARDEN_STREAM_PORTS=20000-20019
+#
+# puis : docker compose up -d
+# Un seul réglage sert à Docker (ports publiés) et à Gatewarden (ports proposés).
+services:
+  gatewarden:
+    environment:
+      GATEWARDEN_STREAM_PORTS: ${GATEWARDEN_STREAM_PORTS:?indiquez un port ou une plage, par exemple 20000-20019}
+    ports:
+      - "${GATEWARDEN_STREAM_PORTS}:${GATEWARDEN_STREAM_PORTS}"
+      - "${GATEWARDEN_STREAM_PORTS}:${GATEWARDEN_STREAM_PORTS}/udp"

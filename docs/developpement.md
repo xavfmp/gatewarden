@@ -17,7 +17,8 @@ docker compose up -d --build
 | `cmd/gatewarden` | Démarrage : base, Caddy, serveur de l'interface |
 | `internal/store` | SQLite et migrations (`migrations/`) |
 | `internal/host` | Modèle d'hôte et validation |
-| `internal/caddycfg` | Configuration Caddy générée depuis les hôtes |
+| `internal/stream` | Modèle de stream TCP/UDP et validation |
+| `internal/caddycfg` | Configuration Caddy générée depuis les hôtes et les streams |
 | `internal/engine` | Processus Caddy et chargement par socket Unix |
 | `internal/auth` | Mots de passe, jetons, limitation |
 | `internal/api` | API JSON ; `changes.go` applique un changement en tout ou rien |

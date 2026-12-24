@@ -1,5 +1,5 @@
 // Command upstream est le service d'exemple du banc de test : il fournit les
-// comportements que le proxy doit laisser passer (envoi, flux, WebSocket, TCP).
+// comportements que le proxy doit laisser passer (envoi, flux, WebSocket, TCP, UDP).
 package main
 
 import (
@@ -17,9 +17,10 @@ import (
 // websocketGUID est la constante de la RFC 6455 pour calculer Sec-WebSocket-Accept.
 const websocketGUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
-// main démarre le serveur HTTP sur :8080 et l'écho TCP sur :9000.
+// main démarre le serveur HTTP sur :8080, l'écho TCP sur :9000 et l'écho UDP sur :9001.
 func main() {
 	go serveTCPEcho(":9000")
+	go serveUDPEcho(":9001")
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
@@ -123,5 +124,24 @@ func serveTCPEcho(addr string) {
 			defer c.Close()
 			echoLines(c, bufio.NewReader(c))
 		}()
+	}
+}
+
+// serveUDPEcho écoute sur addr et renvoie chaque datagramme (test des streams UDP).
+func serveUDPEcho(addr string) {
+	c, err := net.ListenPacket("udp", addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	buf := make([]byte, 64<<10)
+	for {
+		n, from, err := c.ReadFrom(buf)
+		if err != nil {
+			log.Print(err)
+			continue
+		}
+		if _, err := c.WriteTo(buf[:n], from); err != nil {
+			log.Print(err)
+		}
 	}
 }

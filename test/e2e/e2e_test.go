@@ -352,6 +352,75 @@ func TestNotFoundHost(t *testing.T) {
 	serves(t, internalRoots, "closed.test", false, 404, "HTTP/2.0")
 }
 
+// openStream crée un stream vers l'écho du service d'exemple.
+func (s *session) openStream(t *testing.T, protocol string, listen, target int) {
+	t.Helper()
+	code, out := s.call(t, "POST", "/api/streams", map[string]any{"name": "écho " + protocol, "protocol": protocol,
+		"listenPort": listen, "targetHost": "upstream", "targetPort": target, "enabled": true})
+	if code != 201 {
+		t.Fatalf("stream : %d %v", code, out)
+	}
+}
+
+// echo envoie line sur c et exige qu'elle revienne.
+func echo(c net.Conn, line string) error {
+	c.SetDeadline(time.Now().Add(3 * time.Second))
+	if _, err := io.WriteString(c, line+"\n"); err != nil {
+		return err
+	}
+	buf := make([]byte, len(line)+1)
+	if _, err := io.ReadFull(c, buf); err != nil {
+		return err
+	}
+	if string(buf) != line+"\n" {
+		return fmt.Errorf("reçu %q", buf)
+	}
+	return nil
+}
+
+// TestTCPStream : un port TCP est relayé ; la connexion ouverte survit à un
+// changement de configuration.
+func TestTCPStream(t *testing.T) {
+	s := login(t)
+	s.openStream(t, "tcp", 20000, 9000)
+	c, err := net.DialTimeout("tcp", "gatewarden:20000", 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := echo(c, "avant"); err != nil {
+		t.Fatal(err)
+	}
+	s.create(t, hostFor("stream-reload.test", "none", 8080))
+	if err := echo(c, "après"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestUDPStream : un port UDP est relayé dans les deux sens.
+func TestUDPStream(t *testing.T) {
+	login(t).openStream(t, "udp", 20000, 9001)
+	c, err := net.Dial("udp", "gatewarden:20000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	eventually(t, 10*time.Second, func() error { return echo(c, "bonjour") })
+}
+
+// TestStreamToAdminRefused : un stream ne publie pas l'interface, même par le nom
+// du conteneur.
+func TestStreamToAdminRefused(t *testing.T) {
+	s := login(t)
+	for _, target := range []string{"127.0.0.1", "gatewarden"} {
+		code, out := s.call(t, "POST", "/api/streams", map[string]any{"name": "x", "protocol": "tcp",
+			"listenPort": 20009, "targetHost": target, "targetPort": 81, "enabled": true})
+		if code != 422 || !strings.Contains(fmt.Sprint(out), "admin_target") {
+			t.Errorf("%s : %d %v", target, code, out)
+		}
+	}
+}
+
 // TestRestartRestoresHosts : après un redémarrage, les sites sont servis sans
 // aucune action (second passage de run.sh).
 func TestRestartRestoresHosts(t *testing.T) {

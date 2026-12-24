@@ -31,6 +31,18 @@ export interface Host {
   dnsAccountId: number | null;
 }
 
+/** Port TCP ou UDP relayé vers une cible. */
+export interface Stream {
+  id: number;
+  name: string;
+  protocol: "tcp" | "udp";
+  listenPort: number;
+  targetHost: string;
+  targetPort: number;
+  enabled: boolean;
+  version: number;
+}
+
 /** Réglage d'un fournisseur DNS. */
 export interface DnsField {
   key: string;

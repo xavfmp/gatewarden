@@ -12,6 +12,7 @@ services:
       GATEWARDEN_ACME_CA_ROOT: /certs/pebble.minica.pem
       # Vérification de propagation DNS-01 auprès du serveur DNS du banc.
       GATEWARDEN_ACME_DNS_RESOLVERS: dnsserver:53
+      GATEWARDEN_STREAM_PORTS: 20000-20009
     volumes:
       - data:/data
       - ./certs:/certs:ro

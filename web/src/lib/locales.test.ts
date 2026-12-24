@@ -34,6 +34,13 @@ describe("traductions", () => {
     for (const text of [...Object.values(en), ...Object.values(fr)]) expect(text).not.toBe("");
   });
 
+  it("chaque action du journal est traduite", () => {
+    const source = [...goFiles("../internal"), ...goFiles("../cmd")].map((f) => readFileSync(f, "utf8")).join("\n");
+    const actions = new Set([...source.matchAll(/"((?:host|dns|user|stream|certificate)\.[a-z]+)"/g)].map((m) => m[1]));
+    expect(actions).toContain("stream.create");
+    for (const action of actions) expect(Object.keys(fr), action).toContain(`action.${action}`);
+  });
+
   it("chaque code d'erreur du serveur est traduit", () => {
     const codes = serverCodes();
     expect(codes).toContain("config_rejected");

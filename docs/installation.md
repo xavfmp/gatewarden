@@ -49,6 +49,37 @@ connaissez, cliquez sur votre adresse dans l'interface.
 cible, certificat (onglet SSL). Si la cible est un autre conteneur, mettez-le sur
 le même réseau Docker que Gatewarden et indiquez son nom.
 
+## Streams TCP et UDP
+
+Un stream relaie un port tel quel vers un service qui n'est pas un site web : base
+de données, serveur de jeu, DNS… Docker doit publier les ports à l'avance ; aucun
+ne l'est par défaut. Dans un fichier `.env` à côté de `docker-compose.yml` :
+
+```sh
+COMPOSE_FILE=docker-compose.yml:docker-compose.streams.yml
+GATEWARDEN_STREAM_PORTS=20000-20019
+```
+
+Puis appliquez ; la page « Streams TCP/UDP » permet alors d'en ajouter :
+
+```sh
+docker compose up -d
+```
+
+- La plage (100 ports au plus, ou un seul port) est publiée en TCP et en UDP, sur
+  toutes les adresses de la machine. Docker ouvre ces ports même si un pare-feu
+  comme `ufw` les ferme : ne publiez que ce qu'il faut. Un port publié sans stream
+  ne mène nulle part.
+- Le service cible voit l'adresse de Gatewarden, pas celle du visiteur : ses
+  règles par adresse et ses journaux ne distinguent plus les clients.
+- Un stream contourne tout ce qui protège les sites (HTTPS, et plus tard WAF et
+  authentification). Le service doit se protéger lui-même.
+- Désactiver ou supprimer un stream refuse les nouvelles connexions ; celles déjà
+  ouvertes vont jusqu'à leur fin. Pour les couper : `docker compose restart`.
+- Réduire la plage n'efface rien : les streams concernés sont signalés « Port non
+  publié ».
+- Un stream ne peut pas viser l'interface de Gatewarden.
+
 ## Certificats
 
 La page « Certificats » donne l'état et l'échéance de chaque nom. « Échec
@@ -111,6 +142,7 @@ Si votre réseau intercepte les requêtes DNS et que la vérification de propaga
 | `GATEWARDEN_ADMIN_ALLOW_PROXY` | `true` pour accéder à l’interface à travers un reverse proxy (refusé par défaut) |
 | `GATEWARDEN_ACME_CA` | Autre serveur ACME (HTTPS), par exemple celui d'essai de Let’s Encrypt : `https://acme-staging-v02.api.letsencrypt.org/directory` |
 | `GATEWARDEN_ACME_DNS_RESOLVERS` | Résolveurs (séparés par des virgules) vérifiant la propagation DNS-01 |
+| `GATEWARDEN_STREAM_PORTS` | Port ou plage pour les streams, avec `docker-compose.streams.yml` |
 | `GATEWARDEN_ACME_CA_ROOT` | Certificat racine de ce serveur, s'il est privé |
 
 ## Exposer l'interface au réseau local

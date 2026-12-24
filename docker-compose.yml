@@ -1,4 +1,5 @@
 # Gatewarden : docker compose up -d, puis http://127.0.0.1:81
+# Streams TCP/UDP : ajouter docker-compose.streams.yml (voir docs/installation.md).
 services:
   gatewarden:
     build: .
