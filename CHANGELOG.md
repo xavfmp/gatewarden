@@ -3,6 +3,17 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
+## 0.3.0 (à venir)
+
+- Sites réservés à des membres : page de connexion unique pour tous les domaines, groupes,
+  passkey exigée si vous le voulez, chemins ouverts pour les applications.
+- Membres gérés dans l'interface, sans autre service : invitation par lien, passkeys,
+  mots de passe, « Mon compte ».
+- Annuaire LDAP en option (LLDAP, OpenLDAP, Active Directory).
+
+Rien à faire pour mettre à jour depuis 0.2 : tous les sites restent publics. Revenir en
+0.2 ensuite demande de restaurer une sauvegarde faite avant la mise à jour.
+
 ## 0.2.0 (2026-12-24)
 
 - Pare-feu applicatif (WAF) par site : désactivé, en observation ou bloquant, avec

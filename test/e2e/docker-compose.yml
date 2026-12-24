@@ -21,7 +21,7 @@ services:
       - ./certs:/certs:ro
     networks:
       e2e:
-        aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test, app.dns01.test, old.test, closed.test, app.import.test, own.import.test, later.test, waf.test, observe.test, crowdsec.test, free.test, auth.portal.test, photos.site-a.test, files.site-b.test]
+        aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test, app.dns01.test, old.test, closed.test, app.import.test, own.import.test, later.test, waf.test, observe.test, crowdsec.test, free.test, auth.portal.test, photos.site-a.test, files.site-b.test, ldap.site-c.test]
 
   # Machine neuve, pour la restauration depuis l'écran d'initialisation. Les mêmes
   # réglages : elle ne doit s'adresser qu'à Pebble.
@@ -56,6 +56,16 @@ services:
       DISABLE_ONLINE_API: "true"
       NO_HUB_UPGRADE: "true"
       CROWDSEC_BYPASS_DB_VOLUME_CHECK: "true"
+    networks: [e2e]
+
+  # Annuaire LDAP facultatif ; ses comptes sont créés par le test.
+  lldap:
+    image: lldap/lldap:v0.6.4
+    environment:
+      LLDAP_JWT_SECRET: jeton-des-tests-e2e-0123456789abcdef
+      LLDAP_KEY_SEED: graine-des-tests-e2e-0123456789
+      LLDAP_LDAP_BASE_DN: dc=e2e,dc=test
+      LLDAP_LDAP_USER_PASS: mot-de-passe-lldap-e2e
     networks: [e2e]
 
   # Autorité de la zone dns01.test, modifiable avec une clé TSIG (RFC 2136).

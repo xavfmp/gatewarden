@@ -25,7 +25,8 @@ licences=/usr/share/licenses/gatewarden
 docker run --rm --entrypoint sh "$image" -c "
   cd $licences &&
   grep -q 'AFFERO' LICENSE && grep -q '^## svelte' interface.md && [ -s modules/go/LICENSE ] &&
-  ls modules/github.com/caddyserver/caddy/v2/LICENSE modules/modernc.org/sqlite/LICENSE >/dev/null &&
+  ls modules/github.com/caddyserver/caddy/v2/LICENSE modules/modernc.org/sqlite/LICENSE \
+    modules/github.com/go-webauthn/webauthn/LICENSE modules/github.com/go-ldap/ldap/v3/LICENSE >/dev/null &&
   [ \"\$(find modules -type f | wc -l)\" -gt 200 ]" || fail "licences incomplètes"
 
 docker run -d --name "$name" "$image" >/dev/null

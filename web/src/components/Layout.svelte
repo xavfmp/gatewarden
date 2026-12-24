@@ -13,7 +13,7 @@
     <p class="brand">{t("app.name")}</p>
     <ul>
       {#each pages as [href, key]}
-        <li><a {href} aria-current={route === href ? "page" : undefined}>{t(key)}</a></li>
+        <li><a {href} aria-current={route === href || (route === "#/directory" && href === "#/members") ? "page" : undefined}>{t(key)}</a></li>
       {/each}
     </ul>
     <div class="account">

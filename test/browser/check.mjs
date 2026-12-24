@@ -65,7 +65,7 @@ const button = (name) => until(`bouton ${name}`, () => run(`(() => { const b = [
 async function shot(name) {
   for (const width of [1280, 375]) {
     await cdp("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: width < 700 });
-    if (await run("document.documentElement.scrollWidth > innerWidth")) problems.push(`${name} déborde à ${width} px`);
+    if (await run(`document.documentElement.scrollWidth > ${width}`)) problems.push(`${name} déborde à ${width} px`);
     writeFileSync(`/shots/${name}-${width}.png`, Buffer.from((await cdp("Page.captureScreenshot")).data, "base64"));
   }
 }
@@ -104,6 +104,40 @@ try {
   await open(SITE);
   await sees("Remote-User: alice");
   console.log("site ouvert : ok");
+
+  // --- Administration : chaque page des membres, puis la fiche d'un site ouverte
+  // et réglée au clavier.
+  const [name, value] = cookies.split("=");
+  await cdp("Network.setCookie", { url: ADMIN, name, value, httpOnly: true, sameSite: "Strict" });
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await open(`${ADMIN}/#/members`);
+  await sees("alice");
+  await shot("admin-membres");
+  await button("Ajouter un membre");
+  await sees("Nouveau membre");
+  await shot("admin-membre");
+  await open(`${ADMIN}/?1#/directory`);
+  await sees("Utiliser un annuaire LDAP");
+  await run("document.querySelector('input[type=checkbox]').click()");
+  await sees("Partir d’un modèle");
+  await shot("admin-annuaire");
+  await open(`${ADMIN}/?2#/hosts`);
+  await sees("photos.site.test");
+  /** Avance avec Tab jusqu'au bouton label (sur la ligne du site row), puis valide. */
+  const press = async (label, row = "") => {
+    const key = (key, code, more) => Promise.all(["keyDown", "keyUp"].map((type) => cdp("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code, ...more })));
+    for (let i = 0; !(await run(`(() => { const e = document.activeElement; return e.innerText.trim() === ${JSON.stringify(label)} && (e.closest("tr, li, article")?.innerText ?? "").includes(${JSON.stringify(row)}); })()`)); i++) {
+      if (i > 60) throw new Error(`${label} hors de portée du clavier`);
+      await key("Tab", 9);
+    }
+    await key("Enter", 13, { text: "\r" });
+  };
+  await press("Modifier", "photos.site.test");
+  await sees("Détails");
+  await press("Accès");
+  await sees("Exiger une passkey");
+  await shot("admin-acces");
+  console.log("administration, au clavier aussi : ok");
 
   if (problems.length) throw new Error(problems.join("\n"));
   console.log("aucune erreur de script ni de politique de contenu");

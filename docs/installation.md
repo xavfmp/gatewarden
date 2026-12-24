@@ -1,6 +1,6 @@
 # Installer Gatewarden
 
-Version 0.2, jeune : à réserver aux essais.
+Version 0.3, jeune : à réserver aux essais.
 
 ## Prérequis
 
@@ -38,7 +38,8 @@ compte n'existe.
 ## Plusieurs administrateurs
 
 La page « Utilisateurs » permet d'en ajouter et d'en retirer. Tous ont les mêmes
-droits ; personne ne peut supprimer son propre compte.
+droits ; personne ne peut supprimer son propre compte. Pour donner accès à un site sans
+donner accès à l'administration, ajoutez plutôt un [membre](#réserver-un-site-à-des-personnes).
 
 ## Mot de passe oublié
 
@@ -133,6 +134,85 @@ vous utilisez déjà un autre fichier Compose, par exemple pour les streams, ajo
 - **Journal d'accès :** adresses et pages demandées, dans le volume `logs`, pour les
   seuls sites protégés par CrowdSec.
 
+## Réserver un site à des personnes
+
+Un site réservé demande une connexion avant de laisser passer quoi que ce soit. Les
+personnes admises sont des **membres** : elles n'ont aucun accès à l'interface
+d'administration, et les administrateurs ne sont pas des membres.
+
+1. **Créez la page de connexion.** Choisissez un nom réservé à cet usage, par exemple
+   `auth.exemple.fr`, et faites-le pointer vers la machine. Dans « Membres », « Créer la
+   page de connexion » : saisissez ce nom et gardez un certificat Let’s Encrypt. Une
+   seule page sert tous vos sites, même de domaines différents.
+2. **Invitez quelqu'un.** « Ajouter un membre », puis transmettez-lui le lien affiché. Il
+   sert une fois, pendant 72 heures. La personne choisit une passkey (empreinte, visage
+   ou code de son appareil), un mot de passe, ou l'un puis l'autre depuis « Mon compte ».
+   Vous ne connaissez jamais son mot de passe.
+3. **Réservez le site.** Dans sa fiche, onglet « Accès » : tous les membres, ou certains
+   groupes et membres. « Exiger une passkey » refuse les connexions par mot de passe
+   seul.
+
+À savoir :
+
+- **La cible doit rester privée.** Gatewarden protège le chemin qui passe par lui. Si le
+  port du service est publié, n'importe qui l'atteint directement.
+- **Accès perdu :** créez un nouveau lien d'invitation. En cas de vol d'un appareil,
+  retirez d'abord sa passkey dans la fiche du membre : ses sessions se ferment.
+- **Retirer un accès** (membre supprimé, désactivé ou sorti d'un groupe) prend effet à la
+  requête suivante, sur tous les sites. Exception : une connexion WebSocket déjà ouverte
+  peut durer jusqu'à 24 heures ; `docker compose restart` les coupe toutes.
+- **Changer le nom de la page de connexion** rend inutilisables toutes les passkeys :
+  elles sont liées à ce nom. Gatewarden le rappelle avant d'enregistrer.
+- **Passkeys et certificat :** les navigateurs refusent les passkeys sur une page dont le
+  certificat n'est pas reconnu. Avec l'autorité interne, installez-la sur chaque appareil.
+- **Durée des sessions :** 24 heures sans visite, 7 jours au plus, 30 jours avec « Rester
+  connecté ». Cela se règle dans « Membres ».
+- **Limites :** les sites doivent être servis sur le port 443. Un site réservé affiché
+  dans un cadre (`iframe`) d'un autre domaine ne peut pas ouvrir la connexion.
+  « Se connecter avec Gatewarden » (OIDC) n'existe pas encore.
+- **Page de connexion en panne :** les sites réservés répondent une erreur, jamais leur
+  contenu. L'interface d'administration n'en dépend pas.
+
+### Applications mobiles et webhooks
+
+Une application qui n'ouvre pas de navigateur ne peut pas se connecter à la page. Dans
+« Avancé », ouvrez sans connexion les seuls chemins dont elle a besoin, par exemple
+`/api/`. **Tout Internet peut alors les appeler** : le service doit avoir sa propre
+protection, comme un jeton. Une adresse ambiguë (`..`, `//`, caractères encodés) demande
+toujours une connexion.
+
+### Transmettre l'identité au service
+
+Le service reçoit `Remote-User`, `Remote-Name`, `Remote-Email` et `Remote-Groups` (séparés
+par des virgules). Certaines applications savent s'en servir pour ouvrir le compte
+correspondant. Gatewarden retire ces en-têtes de ce qu'envoient les visiteurs, mais le
+service ne doit être joignable que par Gatewarden : sinon, n'importe qui peut les écrire.
+Sur un chemin ouvert sans connexion, ils sont absents.
+
+### Annuaire LDAP (facultatif)
+
+Si vous avez déjà un annuaire (LLDAP, OpenLDAP, Active Directory), « Membres », puis
+« Régler l'annuaire ». Partez d'un modèle, saisissez l'adresse, un compte de lecture et la
+base, puis essayez avec un nom avant d'enregistrer.
+
+- Les personnes se connectent avec leur nom et leur mot de passe de l'annuaire, et
+  apparaissent dans « Membres » à la première connexion. Elles peuvent ensuite ajouter une
+  passkey.
+- Un groupe de l'annuaire compte comme un groupe de même nom créé ici. Vous pouvez
+  réserver un site à un groupe avant que quiconque ne se soit connecté : « Autres groupes ».
+- Les groupes sont relus toutes les 5 minutes environ. Une personne retirée de l'annuaire
+  perd l'accès dans ce délai.
+- Annuaire en panne : les sessions ouvertes continuent, mais aucun membre LDAP ne peut se
+  connecter. Les membres créés ici ne sont pas gênés.
+- À nom égal, le membre créé ici l'emporte.
+- Le mot de passe du compte de lecture est enregistré en clair dans `/data`, comme les
+  identifiants DNS. Donnez-lui le moins de droits possible.
+- Sans chiffrement (`ldap://` sans StartTLS), les mots de passe circulent en clair : à
+  réserver à un réseau Docker de la même machine.
+
+> Seul LLDAP est essayé de bout en bout. Les réglages d'OpenLDAP et d'Active Directory
+> suivent leur documentation, sans avoir été essayés.
+
 ## Rediriger ou fermer un domaine
 
 - « Redirections » : le domaine renvoie vers une autre adresse. « Conserver le
@@ -167,8 +247,7 @@ docker compose up -d
   ne mène nulle part.
 - Le service cible voit l'adresse de Gatewarden, pas celle du visiteur : ses
   règles par adresse et ses journaux ne distinguent plus les clients.
-- Un stream contourne tout ce qui protège les sites (HTTPS, et plus tard WAF et
-  authentification). Le service doit se protéger lui-même.
+- Un stream contourne tout ce qui protège les sites (HTTPS, pare-feu, connexion). Le service doit se protéger lui-même.
 - Désactiver ou supprimer un stream refuse les nouvelles connexions ; celles déjà
   ouvertes vont jusqu'à leur fin. Pour les couper : `docker compose restart`.
 - Réduire la plage n'efface rien : les streams concernés sont signalés « Port non
@@ -267,7 +346,7 @@ printf 'net.core.rmem_max=7500000\nnet.core.wmem_max=7500000\n' | sudo tee /etc/
 | `GATEWARDEN_ACME_CA` | Autre serveur ACME (HTTPS), par exemple celui d'essai de Let’s Encrypt : `https://acme-staging-v02.api.letsencrypt.org/directory` |
 | `GATEWARDEN_ACME_DNS_RESOLVERS` | Résolveurs (séparés par des virgules) vérifiant la propagation DNS-01 |
 | `GATEWARDEN_STREAM_PORTS` | Port ou plage pour les streams, avec `docker-compose.streams.yml` |
-| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.1`) |
+| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.3`) |
 | `GATEWARDEN_ACME_CA_ROOT` | Certificat racine de ce serveur, s'il est privé : chemin dans le conteneur, où il faut monter le fichier |
 
 ## Exposer l'interface au réseau local
@@ -352,7 +431,7 @@ Faites une sauvegarde, puis :
 docker compose pull && docker compose up -d
 ```
 
-`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.2`, par défaut, suit les
+`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.3`, par défaut, suit les
 corrections de la version 0.2 ; `0.2.0` ne suit rien. Lisez `CHANGELOG.md` avant de
 changer le deuxième nombre. Si vous construisez l'image :
 

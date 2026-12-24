@@ -30,6 +30,8 @@ jobs:
         run: sh test/e2e/run.sh
       - name: Contenu de l'image
         run: sh test/image/check.sh gatewarden:e2e dev
+      - name: Mise à jour depuis la dernière version publiée
+        run: sh test/upgrade/check.sh gatewarden:e2e
       - name: Fichiers Compose
         run: |
           docker compose -f docker-compose.yml config -q

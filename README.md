@@ -2,7 +2,7 @@
 
 Gestionnaire de reverse proxy avec interface web, sur une base Caddy.
 
-**Statut : version 0.2, jeune.** À réserver aux essais pour l'instant.
+**Statut : version 0.3, jeune.** À réserver aux essais pour l'instant.
 
 Ce qui marche aujourd'hui :
 
@@ -11,12 +11,13 @@ Ce qui marche aujourd'hui :
 - certificats Let’s Encrypt, validés par HTTP ou par DNS chez 22 fournisseurs (OVH,
   Gandi, Cloudflare…), certificats internes ou importés ;
 - pare-feu applicatif (WAF, règles OWASP CRS) et CrowdSec, au choix pour chaque site ;
+- sites réservés à vos membres : passkeys ou mots de passe, groupes, une seule connexion
+  pour tous les domaines ; annuaire LDAP facultatif ;
 - sauvegarde chiffrée et restauration ;
 - plusieurs administrateurs et journal des changements ;
 - interface en français et en anglais.
 
-Prévu ensuite : authentification avec LDAP, recherche dans les logs et
-statistiques, puis tunnels WireGuard.
+Prévu ensuite : recherche dans les logs et statistiques, puis tunnels WireGuard.
 
 - [Installer](docs/installation.md) (Docker requis)
 - [Développer](docs/developpement.md)

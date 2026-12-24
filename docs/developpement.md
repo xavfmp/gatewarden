@@ -9,6 +9,8 @@ sh scripts/test.sh web    # interface : tests et vérification des types
 sh test/e2e/run.sh        # bout en bout : image complète, ACME de test, restauration
 sh test/image/check.sh gatewarden:e2e dev   # contenu de l'image
 sh test/crowdsec/check.sh gatewarden:e2e    # CrowdSec réel (Internet requis, absent de la CI)
+sh test/browser/run.sh gatewarden:e2e       # portail et passkeys dans un vrai Chromium
+sh test/upgrade/check.sh gatewarden:e2e     # mise à jour depuis la dernière version publiée
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
@@ -26,12 +28,14 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 | `internal/backup` | Sauvegarde chiffrée ; `restore.go` la met en place au démarrage |
 | `internal/version` | Version et adresse du code, fixées à la compilation |
 | `internal/auth` | Mots de passe, jetons, limitation |
+| `internal/portal` | Connexion des membres et contrôle d'accès ; seul Caddy lui parle |
+| `internal/directory` | Annuaire LDAP, en lecture seule |
 | `internal/api` | API JSON ; `changes.go` applique un changement en tout ou rien |
 | `internal/waf` | Événements du pare-feu, lus dans les journaux de Caddy |
 | `internal/caddylog` | Découpe des journaux de Caddy en lignes |
 | `internal/crowdsec` | État de CrowdSec et bannissements ; Caddy applique les refus |
 | `internal/dnsprovider` | Catalogue des fournisseurs DNS |
-| `web` | Interface Svelte, embarquée dans le binaire |
+| `web` | Interface Svelte, embarquée dans le binaire ; `src/portal` est le portail, construit à part |
 | `caddy/dns` | Fournisseurs DNS dont le module d'origine n'a pas de licence |
 | `caddy/wasi` | Module Caddy : opérateurs rapides pour le WAF, et mémoire des formulaires limitée |
 | `phase0` | Banc de validation du choix de Caddy |
@@ -46,9 +50,24 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 4. `sh test/image/check.sh`, puis `sh scripts/test.sh go` : Caddy y vérifie chaque
    nom de réglage.
 
+## Portail des membres
+
+Caddy interroge `internal/portal` par une socket Unix avant chaque requête d'un site
+réservé. L'en-tête `X-Gatewarden-Role`, que Caddy pose lui-même, dit ce qui est demandé :
+contrôler un accès, servir une adresse `/.gatewarden/` d'un site, ou servir le portail.
+Chaque site a son propre cookie, obtenu contre un code à usage unique (`handoff.go`) : un
+site compromis n'apprend rien qui ouvre les autres.
+
+- Dans le doute, l'accès est refusé.
+- Le portail est public : il ne sert que `web/dist-portal` et ne doit importer ni page ni
+  texte de l'administration.
+- Toute écriture qui change un accès passe par `store.Tx` ou incrémente la génération de la
+  base : c'est ce qui efface les sessions gardées en mémoire (`view.go`).
+
 ## Règles
 
-- Aucun secret (mot de passe, phrase secrète, identifiant DNS, clé privée) dans une
+- Aucun secret (mot de passe, phrase secrète, identifiant DNS ou LDAP, clé privée, lien
+  d'invitation) dans une
   réponse de l'API, le journal ou les traces : les messages de Caddy passent par
   `dnsprovider.Redactor`.
 - La base fait foi : si Caddy refuse une configuration, rien n'est enregistré.

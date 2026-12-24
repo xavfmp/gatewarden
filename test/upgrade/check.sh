@@ -1,0 +1,79 @@
+#!/bin/sh
+# Mise à jour réelle depuis une version publiée : ses sites, ses protections et ses
+# comptes restent intacts, tout reste public, et sa sauvegarde se restaure.
+# Usage : sh test/upgrade/check.sh <image> [version publiée]
+set -eu
+new=$1
+old=ghcr.io/xavfmp/gatewarden:${2:-0.2.0}
+name=gatewarden-upgrade-$$
+dir=$(mktemp -d)
+trap 'docker rm -fv $name $name-restored >/dev/null 2>&1 || true; docker volume rm $name >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
+fail() { echo "mise à jour : $1" >&2; docker logs "$name" 2>&1 | tail -20 >&2; exit 1; }
+
+# start lance l'image $2 sous le nom $1, avec les options $3…, et attend l'interface.
+start() {
+  container=$1 image=$2; shift 2
+  docker run -d --name "$container" "$@" "$image" >/dev/null
+  for _ in $(seq 40); do
+    docker exec "$container" wget -qO- http://127.0.0.1:81/api/health 2>/dev/null | grep -q '"ok"' && return
+    sleep 0.5
+  done
+  fail "$image ne démarre pas"
+}
+# call appelle l'API de $1 : méthode, chemin, corps ; la session est dans $dir.
+call() {
+  docker run --rm --network "container:$1" -v "$dir":/s curlimages/curl -sS -b /s/$1 -c /s/$1 -X "$2" \
+    -H 'Content-Type: application/json' -H "X-CSRF-Token: $(cat "$dir/csrf-$1" 2>/dev/null)" ${4:+-d "$4"} "http://127.0.0.1:81$3"
+}
+# try_login se connecte à $1, ou échoue.
+try_login() {
+  call "$1" POST /api/login "$account" | sed -n 's/.*"csrf":"\([^"]*\)".*/\1/p' >"$dir/csrf-$1"
+  [ -s "$dir/csrf-$1" ]
+}
+login() { try_login "$1" || fail "connexion refusée par $1"; }
+# settings écrit les sites de $1, sans ce que l'ancienne version ne connaît pas.
+settings() {
+  call "$1" GET /api/hosts | docker run --rm -i node:26-alpine node -e '
+    const hosts = JSON.parse(require("fs").readFileSync(0));
+    for (const h of hosts) {
+      if (h.access !== undefined && h.access !== "public") { console.log("site fermé", h.domains); }
+      for (const k of Object.keys(h)) if (k.startsWith("access")) delete h[k];
+      console.log(JSON.stringify(h));
+    }'
+}
+chmod 777 "$dir"
+account='{"email":"essai@exemple.test","password":"mot de passe du banc"}'
+
+docker volume create "$name" >/dev/null
+start "$name" "$old" -v "$name":/data
+token=$(docker logs "$name" 2>&1 | sed -n "s/.*jeton d'initialisation \([A-Za-z0-9_-]*\).*/\1/p" | tail -1)
+call "$name" POST /api/setup "{\"token\":\"$token\",${account#\{}" >/dev/null
+login "$name"
+site='"scheme":"http","targetHost":"127.0.0.1","targetPort":81,"tls":"internal","forceHttps":true,"enabled":true'
+call "$name" POST /api/hosts "{\"domains\":[\"a.test\",\"b.test\"],$site,\"waf\":\"block\",\"wafExclusions\":[942100]}" | grep -q '"id"' || fail "site refusé"
+call "$name" POST /api/hosts "{\"kind\":\"notfound\",\"domains\":[\"c.test\"],\"tls\":\"internal\",\"enabled\":true}" | grep -q '"id"' || fail "domaine refusé"
+settings "$name" >"$dir/before"
+[ "$(wc -l <"$dir/before")" = 2 ] || fail "sites de départ absents"
+echo "phrase secrète du banc" | docker exec -i "$name" gatewarden backup >"$dir/old.age"
+
+docker rm -f "$name" >/dev/null
+start "$name" "$new" -v "$name":/data
+settings "$name" >"$dir/after" # la session ouverte en ancienne version vaut encore
+cmp "$dir/before" "$dir/after" || { diff "$dir/before" "$dir/after"; fail "sites modifiés"; }
+login "$name"
+[ "$(call "$name" GET /api/members)" = "[]" ] || fail "membres inattendus"
+status=$(docker run --rm --network "container:$name" curlimages/curl -sSk -o /dev/null -w '%{http_code}' --resolve c.test:443:127.0.0.1 https://c.test/)
+[ "$status" = 404 ] || fail "c.test répond $status"
+echo "mise à jour depuis $old : sites, pare-feu et comptes intacts"
+
+start "$name-restored" "$new"
+token=$(docker logs "$name-restored" 2>&1 | sed -n "s/.*jeton d'initialisation \([A-Za-z0-9_-]*\).*/\1/p" | tail -1)
+docker run --rm --network "container:$name-restored" -v "$dir":/s curlimages/curl -sS -F "token=$token" \
+  -F 'passphrase=phrase secrète du banc' -F 'file=@/s/old.age' http://127.0.0.1:81/api/setup/restore >"$dir/restore"
+for _ in $(seq 40); do
+  if try_login "$name-restored" 2>/dev/null; then break; fi
+  sleep 0.5
+done
+settings "$name-restored" >"$dir/after"
+cmp "$dir/before" "$dir/after" || { cat "$dir/restore"; fail "sauvegarde mal restaurée"; }
+echo "sauvegarde de $old restaurée : identique"
