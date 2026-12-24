@@ -41,14 +41,27 @@ func Open(path string) (*Store, error) {
 
 // openWith est Open avec un jeu de migrations donné, pour les tests.
 func openWith(path string, migrations fs.FS) (*Store, error) {
+	db, err := OpenDB(path, migrations, true, "foreign_keys(1)")
+	if err != nil {
+		return nil, err
+	}
+	return &Store{db: db}, nil
+}
+
+// OpenDB ouvre (ou crée) la base SQLite path, réservée à son propriétaire, et y
+// applique les migrations manquantes. Avec keepCopy, une base existante est copiée
+// avant d'être modifiée. pragmas s'ajoutent à chaque connexion.
+func OpenDB(path string, migrations fs.FS, keepCopy bool, pragmas ...string) (*sql.DB, error) {
 	// Les transactions prennent le verrou d'écriture dès le début (_txlock) :
 	// deux écritures concurrentes attendent au lieu d'échouer.
 	q := url.Values{"_txlock": {"immediate"}}
 	q.Add("_pragma", "busy_timeout(5000)")
-	q.Add("_pragma", "foreign_keys(1)")
-	// La base contient des empreintes de mots de passe et des identifiants : elle
-	// est créée, ou resserrée, avant que SQLite n'y touche. Les fichiers -wal et
-	// -shm héritent de ses droits.
+	for _, p := range pragmas {
+		q.Add("_pragma", p)
+	}
+	// Une base contient des secrets ou des données personnelles : elle est créée, ou
+	// resserrée, avant que SQLite n'y touche. Les fichiers -wal et -shm héritent de
+	// ses droits.
 	if err := makePrivate(path); err != nil {
 		return nil, err
 	}
@@ -56,7 +69,7 @@ func openWith(path string, migrations fs.FS) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := migrate(db, path, migrations); err != nil {
+	if err := migrate(db, path, migrations, keepCopy); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("base %s : %w", path, err)
 	}
@@ -66,7 +79,7 @@ func openWith(path string, migrations fs.FS) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db: db}, nil
+	return db, nil
 }
 
 // makePrivate crée path au besoin et limite à leur propriétaire la base et tous

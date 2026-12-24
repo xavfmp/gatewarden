@@ -63,6 +63,10 @@ type hour struct {
 // Collector lit les journaux JSON de Caddy, qu'on lui écrit, et retient les
 // dernières requêtes signalées.
 type Collector struct {
+	// OnEvent, facultatif, reçoit chaque requête signalée, avec toutes ses règles. À
+	// régler avant la première écriture ; elle ne doit pas attendre.
+	OnEvent func(Event)
+
 	mu      sync.Mutex
 	out     io.Writer
 	lines   caddylog.Lines
@@ -151,6 +155,11 @@ func (c *Collector) line(line []byte) {
 	case id == siteRule:
 		p.Host = site(f["data"])
 		c.publish(p, false)
+		if c.OnEvent != nil { // cette règle est la dernière
+			e := p.Event
+			e.Rules = slices.Clone(e.Rules)
+			c.OnEvent(e)
+		}
 	case counting(id):
 	case len(p.Rules) < maxRules:
 		message := cut(f["msg"], maxText)

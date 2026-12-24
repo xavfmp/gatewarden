@@ -1,9 +1,12 @@
 // Package caddylog découpe en lignes les journaux que Caddy écrit au fil de l'eau.
 package caddylog
 
-import "bytes"
+import (
+	"bytes"
+	"cmp"
+)
 
-// maxLine borne une ligne gardée en mémoire.
+// maxLine borne une ligne gardée en mémoire, sauf avis contraire.
 const maxLine = 64 << 10
 
 // Lines rassemble les morceaux écrits et appelle Line pour chaque ligne complète,
@@ -14,6 +17,8 @@ type Lines struct {
 	// TooLong, facultatif, reçoit le début d'une ligne trop longue, une fois ; la
 	// suite de cette ligne est perdue.
 	TooLong func(start []byte)
+	// Max borne une ligne ; 64 Kio si 0.
+	Max int
 
 	partial []byte // début de ligne en attente de sa fin
 	skip    bool   // la ligne en cours est trop longue
@@ -40,9 +45,10 @@ func (l *Lines) add(p []byte) {
 	if l.skip {
 		return
 	}
-	if l.partial = append(l.partial, p...); len(l.partial) > maxLine {
+	limit := cmp.Or(l.Max, maxLine)
+	if l.partial = append(l.partial, p...); len(l.partial) > limit {
 		if l.TooLong != nil {
-			l.TooLong(l.partial[:maxLine])
+			l.TooLong(l.partial[:limit])
 		}
 		l.partial, l.skip = nil, true
 	}

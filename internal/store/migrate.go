@@ -13,8 +13,8 @@ var ErrTooNew = errors.New("schéma plus récent que ce programme")
 
 // migrate applique les migrations manquantes, chacune dans sa transaction. La
 // version du schéma (PRAGMA user_version) est le nombre de migrations appliquées.
-// Une base existante est copiée avant d'être modifiée.
-func migrate(db *sql.DB, path string, migrations fs.FS) error {
+// Avec keepCopy, une base existante est copiée avant d'être modifiée.
+func migrate(db *sql.DB, path string, migrations fs.FS, keepCopy bool) error {
 	names, err := fs.Glob(migrations, "*.sql") // triés par nom
 	if err != nil {
 		return err
@@ -29,7 +29,7 @@ func migrate(db *sql.DB, path string, migrations fs.FS) error {
 	if current == len(names) {
 		return nil
 	}
-	if current > 0 {
+	if current > 0 && keepCopy {
 		backup := fmt.Sprintf("%s.v%d.bak", path, current)
 		// VACUUM INTO refuse d'écraser ; une copie d'un essai précédent est périmée.
 		if err := os.Remove(backup); err != nil && !os.IsNotExist(err) {

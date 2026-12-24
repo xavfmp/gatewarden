@@ -1,0 +1,280 @@
+// Package logs garde les requêtes reçues par les sites, et des statistiques par
+// heure, dans une base à part. Ces requêtes sont des données personnelles : rien de
+// secret n'y entre, et rien n'y reste plus longtemps que prévu.
+//
+// Un site ne doit jamais ralentir à cause de son journal. La lecture n'attend donc
+// jamais la base : si elle ne suit pas, des détails sont perdus, et comptés.
+package logs
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/netip"
+	"net/url"
+	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"gatewarden/internal/host"
+)
+
+// Request est une requête reçue par un site.
+type Request struct {
+	ID       int64  `json:"id"`
+	At       int64  `json:"at"`   // fin de la requête, en millisecondes Unix
+	Site     string `json:"site"` // premier domaine de l'hôte ; vide : nom inconnu
+	Host     string `json:"host"` // nom demandé
+	IP       string `json:"ip"`
+	Method   string `json:"method"`
+	Path     string `json:"path"`     // sans les valeurs des paramètres
+	Query    string `json:"query"`    // noms des paramètres : « q=…&page=… »
+	Status   int    `json:"status"`   // 0 : le visiteur est parti avant la réponse
+	Duration int64  `json:"duration"` // en millisecondes
+	Received int64  `json:"received"` // octets reçus, corps seulement
+	Sent     int64  `json:"sent"`     // octets envoyés, corps seulement
+	Proto    string `json:"proto"`
+	Agent    string `json:"agent"`   // navigateur
+	Referer  string `json:"referer"` // page d'origine, sans ses paramètres
+	Member   string `json:"member"`  // membre connecté
+	Ref      string `json:"ref"`     // référence donnée par le WAF
+	Refused  string `json:"refused"` // protection qui a refusé : crowdsec, access ou waf
+}
+
+// Bornes des textes gardés, en octets.
+const (
+	maxURI    = 8 << 10 // au-delà, la fin n'est même pas lue : elle peut faire 1 Mio
+	maxPath   = 2 << 10
+	maxQuery  = 500
+	maxName   = 40 // nom d'un paramètre
+	maxAgent  = 300
+	maxHost   = 253
+	maxMember = 100
+	maxShort  = 20 // méthode, protocole
+	maxRef    = 80
+)
+
+// hidden remplace ce qui n'est pas gardé.
+const hidden = "…"
+
+// acmePath est le chemin des validations de certificat.
+const acmePath = "/.well-known/acme-challenge/"
+
+// loggerMark reconnaît à peu de frais une ligne qui peut être une requête.
+var loggerMark = []byte(`"http.log.access.requests"`)
+
+// parse lit une ligne de Caddy. ok est faux si ce n'est pas une requête à compter.
+func parse(line []byte) (r Request, level host.LogLevel, ok bool) {
+	if !bytes.Contains(line, loggerMark) {
+		return r, "", false
+	}
+	var l struct {
+		Logger  string  `json:"logger"`
+		TS      float64 `json:"ts"`
+		Request struct {
+			ClientIP string `json:"client_ip"`
+			Proto    string `json:"proto"`
+			Method   string `json:"method"`
+			Host     string `json:"host"`
+			URI      string `json:"uri"`
+		} `json:"request"`
+		BytesRead int64         `json:"bytes_read"`
+		Duration  float64       `json:"duration"` // secondes
+		Size      int64         `json:"size"`
+		Status    int           `json:"status"`
+		Site      string        `json:"gw_site"`
+		Log       host.LogLevel `json:"gw_log"`
+		Guards    string        `json:"gw_guards"`
+		Agent     string        `json:"gw_agent"`
+		Referer   string        `json:"gw_referer"`
+		Member    string        `json:"gw_member"`
+		WAF       string        `json:"gw_waf"`
+		CrowdSec  string        `json:"gw_passed_crowdsec"`
+		Access    string        `json:"gw_passed_access"`
+		Firewall  string        `json:"gw_passed_waf"`
+	}
+	if json.Unmarshal(line, &l) != nil || l.Logger != "http.log.access.requests" {
+		return r, "", false
+	}
+	// Caddy répond lui-même aux validations de certificat, avant tout site.
+	if l.Site == "" && strings.HasPrefix(l.Request.URI, acmePath) {
+		return r, "", false
+	}
+	if level = l.Log; level == "" {
+		level = host.LogFull // nom inconnu
+	}
+	r = Request{
+		At: int64(l.TS * 1000), Site: l.Site, Status: l.Status, Duration: int64(l.Duration * 1000),
+		Received: l.BytesRead, Sent: l.Size,
+	}
+	if l.Guards != "" && r.Status >= 300 {
+		passed := map[string]string{"crowdsec": l.CrowdSec, "access": l.Access, "waf": l.Firewall}
+		for guard := range strings.SplitSeq(l.Guards, ",") {
+			if passed[guard] == "" {
+				r.Refused = guard
+				break
+			}
+		}
+	}
+	if level != host.LogFull {
+		return r, level, true // le reste ne servirait à rien
+	}
+	name := strings.ToLower(l.Request.Host)
+	if i := strings.LastIndexByte(name, ':'); i >= 0 && !strings.HasSuffix(name, "]") {
+		name = name[:i]
+	}
+	r.Host = clean(name, maxHost)
+	r.IP = address(l.Request.ClientIP)
+	r.Method, r.Proto = clean(l.Request.Method, maxShort), clean(l.Request.Proto, maxShort)
+	r.Path, r.Query = cleanURI(l.Request.URI)
+	r.Agent, r.Referer = clean(l.Agent, maxAgent), cleanReferer(l.Referer)
+	r.Member, r.Ref = clean(l.Member, maxMember), clean(l.WAF, maxRef)
+	return r, level, true
+}
+
+// address renvoie l'adresse ip sous sa forme habituelle, ou "".
+func address(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ""
+	}
+	return a.Unmap().WithZone("").String()
+}
+
+// MaskIP efface la fin de l'adresse : il reste un réseau /24 en IPv4, /48 en IPv6.
+func MaskIP(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ""
+	}
+	a = a.Unmap()
+	bits := 48
+	if a.Is4() {
+		bits = 24
+	}
+	p, _ := a.WithZone("").Prefix(bits)
+	return p.Addr().String()
+}
+
+var (
+	// Un paramètre commence après « ? », ou après « ; » et « # » que certains sites
+	// acceptent, écrits tels quels ou encodés, même plusieurs fois.
+	queryRE = regexp.MustCompile(`[?;#]|%(?:25)*(?:3[fFbB]|23)`)
+	// partRE sépare deux paramètres.
+	partRE = regexp.MustCompile(`[?&;#/]|%(?:25)*(?:3[fFbB]|2[36fF])`)
+	// equalRE sépare un nom de sa valeur.
+	equalRE = regexp.MustCompile(`=|%(?:25)*3[dD]`)
+	// nameRE accepte un nom de paramètre. Tout autre texte est caché : ce peut être
+	// un jeton placé là sans nom.
+	nameRE = regexp.MustCompile(`^[A-Za-z0-9_.$:\[\]-]+$`)
+	// slashRE sépare deux éléments d'un chemin.
+	slashRE = regexp.MustCompile(`/|%(?:25)*2[fF]`)
+)
+
+// cleanURI sépare le chemin et les noms des paramètres de uri. Aucune valeur n'est
+// gardée : ce peut être un jeton ou un mot de passe.
+func cleanURI(uri string) (path, query string) {
+	if len(uri) > maxURI {
+		if uri = uri[:maxURI]; !strings.HasPrefix(uri, "/") {
+			return hidden, "" // coupé, un mot de passe ne se reconnaît plus
+		}
+	}
+	// Forme absolue (« http://nom:mot de passe@hôte/chemin »), ou un hôte seul.
+	if !strings.HasPrefix(uri, "/") {
+		if _, rest, found := strings.Cut(uri, "://"); found {
+			if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+				uri = rest[i:]
+			} else {
+				uri = "/"
+			}
+		} else if i := strings.LastIndexByte(uri, '@'); i >= 0 {
+			uri = uri[i+1:]
+		}
+	}
+	path = uri
+	if loc := queryRE.FindStringIndex(uri); loc != nil {
+		path, query = uri[:loc[0]], cleanQuery(uri[loc[1]:])
+	}
+	return clean(cleanPath(path), maxPath), query
+}
+
+// cleanPath cache ce qui suit un signe égal dans chaque élément du chemin.
+func cleanPath(path string) string {
+	if !equalRE.MatchString(path) {
+		return path
+	}
+	var out strings.Builder
+	for path != "" {
+		part, slash := path, ""
+		if loc := slashRE.FindStringIndex(path); loc != nil {
+			part, slash = path[:loc[0]], path[loc[0]:loc[1]]
+		}
+		path = path[len(part)+len(slash):]
+		if loc := equalRE.FindStringIndex(part); loc != nil {
+			part = part[:loc[0]] + "=" + hidden
+		}
+		out.WriteString(part + slash)
+	}
+	return out.String()
+}
+
+// cleanQuery ne garde que les noms des paramètres.
+func cleanQuery(query string) string {
+	var out strings.Builder
+	for query != "" {
+		part := query
+		if loc := partRE.FindStringIndex(query); loc != nil {
+			part, query = query[:loc[0]], query[loc[1]:]
+		} else {
+			query = ""
+		}
+		if part == "" {
+			continue
+		}
+		shown := hidden
+		// Un nom sans valeur (« ?dG9rZW4= ») est peut-être la valeur elle-même.
+		if loc := equalRE.FindStringIndex(part); loc != nil && loc[0] <= maxName && nameRE.MatchString(part[:loc[0]]) &&
+			strings.Trim(part[loc[1]:], "=") != "" {
+			shown = part[:loc[0]] + "=" + hidden
+		}
+		if out.Len()+len(shown) > maxQuery {
+			break
+		}
+		if out.Len() > 0 {
+			out.WriteByte('&')
+		}
+		out.WriteString(shown)
+	}
+	return out.String()
+}
+
+// cleanReferer réduit la page d'origine à son site et à son chemin.
+func cleanReferer(referer string) string {
+	if referer == "" || len(referer) > maxURI {
+		return ""
+	}
+	u, err := url.Parse(referer)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	path, _ := cleanURI(u.EscapedPath())
+	return clean(u.Scheme+"://"+u.Host+path, maxPath)
+}
+
+// clean rend s affichable et le limite à n octets : ni caractère de contrôle, ni
+// caractère invisible, ni inversion du sens d'écriture.
+func clean(s string, n int) string {
+	if len(s) > n {
+		cut := n
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = s[:cut] + hidden
+	}
+	return strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) || r == ' ' {
+			return r
+		}
+		return utf8.RuneError
+	}, s)
+}

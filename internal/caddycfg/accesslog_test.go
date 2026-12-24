@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"gatewarden/internal/host"
+	"gatewarden/internal/logs"
+	"gatewarden/internal/store"
 )
 
 // logging règle le niveau de journalisation d'un hôte.
@@ -271,4 +273,30 @@ func TestAccessLogMember(t *testing.T) {
 			t.Errorf("%s : %v %+v", c.path, ok, l)
 		}
 	}
+}
+
+// TestLogThroughput mesure le coût de chaque niveau, base comprise, avec BENCH=1
+// seulement.
+func TestLogThroughput(t *testing.T) {
+	if os.Getenv("BENCH") == "" {
+		t.Skip("mesure : BENCH=1")
+	}
+	db, err := logs.Open(filepath.Join(t.TempDir(), "logs.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := logs.New(db, logs.Options{Settings: store.LogSettings{Days: 30, SizeMiB: 500}})
+	defer l.Close()
+	s := serveWith(t, withRequestLog(Options{}), l, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}),
+		h(1, "off.fr", logging(host.LogOff)), h(2, "stats.fr", logging(host.LogStats)), h(3, "full.fr", logging(host.LogFull)))
+	for _, name := range []string{"off.fr", "stats.fr", "full.fr", "off.fr", "stats.fr", "full.fr"} {
+		hammer(t, name, func() *http.Request {
+			req, _ := http.NewRequest("GET", "http://"+s.addr+"/chemin/de/page?q=recherche&page=2", nil)
+			req.Host = name
+			req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0")
+			return req
+		})
+	}
+	status, err := l.Status(t.Context())
+	t.Logf("%+v %v", status, err)
 }

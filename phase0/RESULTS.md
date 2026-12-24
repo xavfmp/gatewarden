@@ -220,3 +220,19 @@ base, 32 requêtes en parallèle pendant 5 s, deux exécutions, sans TLS, tout s
 
 Un changement fait par Gatewarden efface cette mémoire aussitôt ; elle ne dure de toute façon
 qu'une seconde (`internal/portal/view.go`).
+
+## Journal des requêtes (phase 4)
+
+Même machine, client, Caddy, cible et Gatewarden ensemble ; cible vide, 32 connexions,
+base sur disque local. Reproduire : `BENCH=1`, `go test -run TestLogThroughput
+./internal/caddycfg` dans l'image de test.
+
+| Niveau du site | Requêtes/s | p50 | p99 | Débit gardé |
+|---|---|---|---|---|
+| `off` | 50 600 | 0,48 ms | 2,6 ms | 100 % |
+| `stats` | 40 600 | 0,61 ms | 3,1 ms | 80 % |
+| `full` | 37 600 | 0,67 ms | 3,3 ms | 74 % |
+
+Objectif (`full` ≥ 60 % de `off`) atteint, sans une requête perdue. C'est le pire cas :
+la cible répond aussitôt, et tout se partage les mêmes processeurs. Non mesuré :
+disque lent, ARM64.

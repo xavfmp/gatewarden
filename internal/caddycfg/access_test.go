@@ -393,32 +393,39 @@ func TestAccessThroughput(t *testing.T) {
 	v := b.signIn()
 	v.get("a.fr", "/")
 	for _, name := range []string{"nu.fr", "a.fr", "nu.fr", "a.fr"} {
-		var mu sync.Mutex
-		var all []time.Duration
-		var wg sync.WaitGroup
-		client := &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 64}}
-		end := time.Now().Add(5 * time.Second)
-		for range 32 {
-			wg.Go(func() {
-				var mine []time.Duration
-				for time.Now().Before(end) {
-					start := time.Now()
-					resp, err := client.Do(v.request("GET", name, "/", nil))
-					if err != nil || resp.StatusCode != 200 {
-						t.Error(resp, err)
-						return
-					}
-					io.Copy(io.Discard, resp.Body)
-					resp.Body.Close()
-					mine = append(mine, time.Since(start))
-				}
-				mu.Lock()
-				all = append(all, mine...)
-				mu.Unlock()
-			})
-		}
-		wg.Wait()
-		sort.Slice(all, func(i, j int) bool { return all[i] < all[j] })
-		t.Logf("%s : %d req/s, p50 %v, p99 %v", name, len(all)/5, all[len(all)/2], all[len(all)*99/100])
+		hammer(t, name, func() *http.Request { return v.request("GET", name, "/", nil) })
 	}
+}
+
+// hammer envoie des requêtes pendant 5 secondes, sur 32 connexions, et journalise
+// le débit sous le nom label. Il renvoie le nombre de requêtes.
+func hammer(t *testing.T, label string, request func() *http.Request) int {
+	var mu sync.Mutex
+	var all []time.Duration
+	var wg sync.WaitGroup
+	client := &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 64}}
+	end := time.Now().Add(5 * time.Second)
+	for range 32 {
+		wg.Go(func() {
+			var mine []time.Duration
+			for time.Now().Before(end) {
+				start := time.Now()
+				resp, err := client.Do(request())
+				if err != nil || resp.StatusCode != 200 {
+					t.Error(resp, err)
+					return
+				}
+				io.Copy(io.Discard, resp.Body)
+				resp.Body.Close()
+				mine = append(mine, time.Since(start))
+			}
+			mu.Lock()
+			all = append(all, mine...)
+			mu.Unlock()
+		})
+	}
+	wg.Wait()
+	sort.Slice(all, func(i, j int) bool { return all[i] < all[j] })
+	t.Logf("%s : %d req/s, p50 %v, p99 %v", label, len(all)/5, all[len(all)/2], all[len(all)*99/100])
+	return len(all)
 }

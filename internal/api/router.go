@@ -15,6 +15,7 @@ import (
 
 	"gatewarden/internal/auth"
 	"gatewarden/internal/directory"
+	"gatewarden/internal/logs"
 	"gatewarden/internal/settings"
 )
 
@@ -37,6 +38,9 @@ type RouterConfig struct {
 	DataDir       string                 // dossier de données, pour les sauvegardes
 	Restart       func()                 // redémarre Gatewarden, une restauration étant prête ; ne doit pas bloquer
 	AdminPort     int                    // port de l'interface, qu'un stream ne doit pas viser
+	RequestLog    *logs.Service          // requêtes reçues par les sites ; nil si leur base n'a pas pu être ouverte
+	// RequestLogError dit pourquoi, par un code d'erreur.
+	RequestLogError string
 }
 
 // router porte l'état partagé des handlers.

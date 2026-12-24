@@ -25,6 +25,7 @@ import (
 	"gatewarden/internal/crowdsec"
 	"gatewarden/internal/directory"
 	"gatewarden/internal/engine"
+	"gatewarden/internal/logs"
 	"gatewarden/internal/portal"
 	"gatewarden/internal/settings"
 	"gatewarden/internal/store"
@@ -110,6 +111,9 @@ func run(ctx context.Context) (restart bool, err error) {
 		DNSResolvers:      cfg.ACMEDNSResolvers,
 		PortalSocket:      cfg.PortalSocket(),
 	}
+	// Sans journal des requêtes, tout le reste marche : l'interface dit ce qui manque.
+	requestLog, requestLogError := openRequestLog(ctx, db, cfg.DataDir)
+	options.RequestLog = requestLog != nil
 	var cs *crowdsec.Client
 	if cfg.CrowdSecURL != "" {
 		options.CrowdSec = &caddycfg.CrowdSec{URL: cfg.CrowdSecURL, Key: cfg.CrowdSecKey, LogFile: cfg.AccessLog}
@@ -132,6 +136,16 @@ func run(ctx context.Context) (restart bool, err error) {
 	failures := certs.NewCollector()
 	events := waf.NewCollector(maxEvents, io.MultiWriter(os.Stderr, failures))
 	caddy.Stderr = service.Secrets.Writer(events)
+	if requestLog != nil {
+		requestLog.SetOther(caddy.Stderr)
+		caddy.Stdout = requestLog
+		events.OnEvent = requestLog.WAF
+		defer func() { // après l'arrêt de Caddy, dont les dernières lignes comptent
+			if err := requestLog.Close(); err != nil {
+				log.Printf("journal des requêtes : %v", err)
+			}
+		}()
+	}
 	// Le portail répond avant que Caddy ne serve un site réservé.
 	pages, err := fs.Sub(web.Portal, "dist-portal")
 	if err != nil {
@@ -174,11 +188,8 @@ func run(ctx context.Context) (restart bool, err error) {
 		AllowProxied: cfg.AdminAllowProxy,
 		CertDir:      filepath.Join(cfg.DataDir, "caddy", "certificates"), CertErrors: failures, WAFEvents: events,
 		Directory: people, CrowdSec: cs, Blocklist: caddy, SharedAddress: func() string { return crowdsec.SharedAddress(cfg.AccessLog) },
-		FreeDisk: func() (uint64, error) {
-			var fs syscall.Statfs_t
-			err := syscall.Statfs(cfg.DataDir, &fs)
-			return fs.Bavail * uint64(fs.Bsize), err
-		},
+		FreeDisk:   func() (uint64, error) { return freeDisk(cfg.DataDir) },
+		RequestLog: requestLog, RequestLogError: requestLogError,
 		DataDir: cfg.DataDir, Restart: sync.OnceFunc(func() { close(restarting) }),
 		StreamPorts: cfg.StreamPorts, AdminPort: cfg.AdminPort()})
 	srv := &http.Server{Addr: cfg.AdminAddr, Handler: handler,
@@ -213,4 +224,29 @@ func run(ctx context.Context) (restart bool, err error) {
 	// avant de fermer Caddy et la base.
 	<-stopped
 	return restart, crashed
+}
+
+// freeDisk renvoie la place libre du disque de dir, en octets.
+func freeDisk(dir string) (uint64, error) {
+	var fs syscall.Statfs_t
+	err := syscall.Statfs(dir, &fs)
+	return fs.Bavail * uint64(fs.Bsize), err
+}
+
+// openRequestLog ouvre le journal des requêtes. S'il ne peut pas l'être, code dit
+// pourquoi à l'interface ; Gatewarden continue sans lui.
+func openRequestLog(ctx context.Context, db *store.Store, dataDir string) (service *logs.Service, code string) {
+	settings, err := db.LogSettings(ctx)
+	var requests *logs.Store
+	if err == nil {
+		requests, err = logs.Open(filepath.Join(dataDir, "logs.db"))
+	}
+	if err != nil {
+		log.Printf("requêtes non journalisées : %v", err)
+		if errors.Is(err, store.ErrTooNew) {
+			return nil, "logs_too_new"
+		}
+		return nil, "logs_unavailable"
+	}
+	return logs.New(requests, logs.Options{Settings: settings, FreeDisk: func() (uint64, error) { return freeDisk(dataDir) }}), ""
 }

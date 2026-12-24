@@ -184,3 +184,29 @@ func TestCounts(t *testing.T) {
 		t.Errorf("%+v", e)
 	}
 }
+
+// TestOnEvent : chaque requête signalée est transmise une fois, complète.
+func TestOnEvent(t *testing.T) {
+	c := NewCollector(100, &bytes.Buffer{})
+	got := map[string]Event{}
+	c.OnEvent = func(e Event) {
+		if _, twice := got[e.Ref]; twice {
+			t.Error("deux fois", e.Ref)
+		}
+		got[e.Ref] = e
+	}
+	data, err := os.ReadFile("testdata/caddy.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Write(data)
+	events := c.Recent()
+	if len(got) != len(events) || len(events) == 0 {
+		t.Fatal(len(got), len(events))
+	}
+	for _, e := range events {
+		if !reflect.DeepEqual(got[e.Ref], e) {
+			t.Errorf("%+v, attendu %+v", got[e.Ref], e)
+		}
+	}
+}
