@@ -1,18 +1,23 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 
 	"gatewarden/internal/settings"
+	"gatewarden/internal/stream"
 )
 
-// streamBody est la saisie d'un stream actif vers db:5432.
+// streamBody est la saisie d'un stream actif. Sa cible, fermée, refuse aussitôt la
+// sonde qui cherche l'interface.
 func streamBody(protocol string, port, version int) string {
-	return fmt.Sprintf(`{"name":"Base","protocol":%q,"listenPort":%d,"targetHost":"192.0.2.9","targetPort":5432,"enabled":true,"version":%d}`, protocol, port, version)
+	return fmt.Sprintf(`{"name":"Base","protocol":%q,"listenPort":%d,"targetHost":"127.0.0.1","targetPort":5432,"enabled":true,"version":%d}`, protocol, port, version)
 }
 
 // TestStreamsAPI : cycle de vie, doublon, version périmée, journal, et refus de
@@ -56,7 +61,7 @@ func TestStreamsAPI(t *testing.T) {
 	}
 	c.expect(t, "DELETE", "/api/streams/1?version=2", "", 404, "not_found")
 	audit := c.list(t, "/api/audit")
-	for _, want := range []string{`"action":"stream.create"`, `"action":"stream.update"`, `"action":"stream.delete"`, `"object":"Base"`, "listenPort: 20000 → 20001", "tcp 20000 → 192.0.2.9:5432"} {
+	for _, want := range []string{`"action":"stream.create"`, `"action":"stream.update"`, `"action":"stream.delete"`, `"object":"Base"`, "listenPort: 20000 → 20001", "tcp 20000 → 127.0.0.1:5432"} {
 		if !strings.Contains(audit, want) {
 			t.Errorf("%s absent : %s", want, audit)
 		}
@@ -121,5 +126,51 @@ func TestStreamsNeedAuth(t *testing.T) {
 	for _, r := range [][2]string{{http.MethodGet, "/api/streams"}, {http.MethodPost, "/api/streams"},
 		{http.MethodPut, "/api/streams/1"}, {http.MethodDelete, "/api/streams/1"}} {
 		c.expect(t, r[0], r[1], "{}", 401, "unauthorized")
+	}
+}
+
+// TestStreamToPublishedAdminRefused : l'interface se reconnaît aussi à une autre
+// adresse ou à un autre port, ceux que Docker publie par exemple.
+func TestStreamToPublishedAdminRefused(t *testing.T) {
+	c, _, _, _ := signedIn(t)
+	published := httptest.NewServer(c.h) // port quelconque, différent de 81
+	defer published.Close()
+	other := httptest.NewServer(http.NotFoundHandler())
+	defer other.Close()
+	body := func(s *httptest.Server) string {
+		_, port, _ := net.SplitHostPort(s.Listener.Addr().String())
+		return fmt.Sprintf(`{"name":"x","protocol":"tcp","listenPort":20000,"targetHost":"127.0.0.1","targetPort":%s,"enabled":true}`, port)
+	}
+	if got := code(c.expect(t, "POST", "/api/streams", body(published), 422, "validation")); got != "targetHost:admin_target" {
+		t.Fatal(got)
+	}
+	c.expect(t, "POST", "/api/streams", body(other), 201, "")
+}
+
+// TestAdminStreamCanBeDisabled : un stream vers l'interface, créé quand c'était
+// permis, peut toujours être désactivé.
+func TestAdminStreamCanBeDisabled(t *testing.T) {
+	c, _, s, _ := signedIn(t)
+	ports := settings.PortRange{First: 20000, Last: 20000}
+	body := `{"name":"x","protocol":"tcp","listenPort":20000,"targetHost":"127.0.0.1","targetPort":81,"enabled":%t,"version":1}`
+	c.h = NewRouter(s, RouterConfig{StreamPorts: ports, AdminPort: 81, AllowProxied: true})
+	c.expect(t, "POST", "/api/login", loginBody, 200, "")
+	c.expect(t, "POST", "/api/streams", fmt.Sprintf(body, true), 201, "")
+	c.h = NewRouter(s, RouterConfig{StreamPorts: ports, AdminPort: 81})
+	c.expect(t, "PUT", "/api/streams/1", fmt.Sprintf(body, true), 422, "validation")
+	c.expect(t, "PUT", "/api/streams/1", fmt.Sprintf(body, false), 200, "")
+}
+
+// TestUnresolvedAdminPortTarget : vers le port de l'interface, une panne de DNS ne
+// vaut pas accord ; un nom qui n'existe pas ne mène nulle part.
+func TestUnresolvedAdminPortTarget(t *testing.T) {
+	x := stream.Stream{Protocol: "tcp", TargetHost: "nom", TargetPort: 81, Enabled: true}
+	for want, failure := range map[string]*net.DNSError{
+		"target_unverified": {IsTimeout: true}, "": {IsNotFound: true},
+	} {
+		rt := &router{config: RouterConfig{AdminPort: 81}, lookup: func(context.Context, string, string) ([]netip.Addr, error) { return nil, failure }}
+		if got := rt.staticTarget(t.Context(), x); got != want {
+			t.Errorf("%q, attendu %q", got, want)
+		}
 	}
 }

@@ -83,6 +83,7 @@ type customCertInput struct {
 // certFields donne le champ auquel se rapporte chaque code de certs.Parse.
 var certFields = map[string]string{
 	"invalid_certificate": "certificate", "certificate_expired": "certificate",
+	"certificate_no_names": "certificate", "certificate_not_yet_valid": "certificate",
 	"invalid_key": "key", "key_encrypted": "key", "key_mismatch": "key",
 }
 

@@ -193,3 +193,21 @@ func TestDomainTakenAcrossKinds(t *testing.T) {
 	}
 	c.expect(t, "POST", "/api/hosts", hostBody("b.fr", 0), 409, "domain_taken")
 }
+
+// TestWildcardRedirect : « *.a.fr » peut mener à www.a.fr si cet hôte existe à
+// part, puisqu'un nom exact l'emporte ; sinon la redirection bouclerait.
+func TestWildcardRedirect(t *testing.T) {
+	c, _, _, _ := signedIn(t)
+	body := func(version int) string {
+		return fmt.Sprintf(`{"kind":"redirect","domains":["*.a.fr"],"redirectUrl":"https://www.a.fr","redirectCode":302,"tls":"internal","enabled":true,"version":%d}`, version)
+	}
+	if got := code(c.expect(t, "POST", "/api/hosts", body(0), 422, "validation")); got != "redirectUrl:redirect_loop" {
+		t.Fatal(got)
+	}
+	off := strings.Replace(hostBody("www.a.fr", 0), `"enabled":true`, `"enabled":false`, 1)
+	c.expect(t, "POST", "/api/hosts", off, 201, "")
+	c.expect(t, "POST", "/api/hosts", body(0), 422, "validation") // inactif : non servi
+	c.expect(t, "PUT", "/api/hosts/1", hostBody("www.a.fr", 1), 200, "")
+	out := c.expect(t, "POST", "/api/hosts", body(0), 201, "")
+	c.expect(t, "PUT", fmt.Sprintf("/api/hosts/%v", out["id"]), body(1), 200, "")
+}

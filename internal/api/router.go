@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"io/fs"
 	"log"
 	"mime"
+	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -31,6 +34,10 @@ type router struct {
 	config   RouterConfig
 	throttle *auth.Throttle
 	mux      *http.ServeMux
+	// lookup résout un nom ; remplacé par les tests.
+	lookup func(ctx context.Context, network, host string) ([]netip.Addr, error)
+	// instance distingue ce processus : une sonde y reconnaît l'interface.
+	instance string
 }
 
 // NewRouter renvoie les routes de l'API.
@@ -38,8 +45,12 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	rt := &router{service: s, config: cfg, throttle: auth.NewThrottle(cfg.Now), mux: http.NewServeMux()}
-	rt.mux.HandleFunc("GET /api/health", Health)
+	rt := &router{service: s, config: cfg, throttle: auth.NewThrottle(cfg.Now), mux: http.NewServeMux(),
+		lookup: net.DefaultResolver.LookupNetIP, instance: auth.NewToken()}
+	rt.mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(instanceHeader, rt.instance)
+		Health(w, r)
+	})
 	rt.authRoutes()
 	rt.hostRoutes()
 	rt.userRoutes()

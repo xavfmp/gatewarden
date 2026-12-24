@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"gatewarden/internal/engine"
@@ -98,6 +100,22 @@ func (rt *router) getHost(w http.ResponseWriter, r *http.Request, _ store.Sessio
 	writeJSON(w, http.StatusOK, h)
 }
 
+// checkHost refuse un hôte qui ne va pas avec le reste de la base, où il vient
+// d'être écrit : certificat importé inadapté, ou redirection en boucle.
+func checkHost(ctx context.Context, tx *sql.Tx, h host.Host) error {
+	if name := h.WildcardTarget(); name != "" {
+		state, err := store.SnapshotIn(ctx, tx)
+		if err != nil {
+			return err
+		}
+		served := slices.ContainsFunc(state.Hosts, func(x host.Host) bool { return x.Enabled && slices.Contains(x.Domains, name) })
+		if !served {
+			return errInvalid{{Field: "redirectUrl", Code: "redirect_loop"}}
+		}
+	}
+	return checkHostCertificate(ctx, tx, h)
+}
+
 // createHost ajoute un hôte.
 func (rt *router) createHost(w http.ResponseWriter, r *http.Request, s store.Session) {
 	h, ok := readHost(w, r)
@@ -108,7 +126,7 @@ func (rt *router) createHost(w http.ResponseWriter, r *http.Request, s store.Ses
 		if err := store.CreateHost(tx, &h); err != nil {
 			return auditInfo{}, err
 		}
-		return hostInfo(h, ""), checkHostCertificate(r.Context(), tx, h)
+		return hostInfo(h, ""), checkHost(r.Context(), tx, h)
 	})
 	if err != nil {
 		hostError(w, err)
@@ -136,7 +154,7 @@ func (rt *router) updateHost(w http.ResponseWriter, r *http.Request, s store.Ses
 		if err := store.UpdateHost(tx, &h); err != nil {
 			return auditInfo{}, err
 		}
-		return hostInfo(h, host.Diff(old, h)), checkHostCertificate(r.Context(), tx, h)
+		return hostInfo(h, host.Diff(old, h)), checkHost(r.Context(), tx, h)
 	})
 	if err != nil {
 		hostError(w, err)

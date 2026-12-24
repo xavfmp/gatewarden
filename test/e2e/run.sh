@@ -32,7 +32,7 @@ docker compose run --rm tests go test -v -count=1 ./...
 if docker compose logs gatewarden 2>&1 | grep -q "Z2F0ZXdhcmRlbi1lMmUtdHNpZy1rZXktMDEyMzQ1Njc="; then
   echo "secret DNS présent dans les journaux" >&2; exit 1
 fi
-if docker compose logs gatewarden 2>&1 | grep -q "PRIVATE KEY"; then
+if docker compose logs gatewarden 2>&1 | grep -qE "PRIVATE KEY|MIGHAgEAMBMGByqG|ucWaaJDfXSbqiNx7|I8NnipJz"; then
   echo "clé privée présente dans les journaux" >&2; exit 1
 fi
 docker compose restart gatewarden

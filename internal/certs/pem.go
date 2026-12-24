@@ -45,13 +45,24 @@ func Parse(certPEM, keyPEM string, now time.Time) (p Parsed, code string) {
 	}
 	// Le certificat du site est celui de la clé ; les autres le relient à
 	// l'autorité, chacun signé par le suivant.
-	i := slices.IndexFunc(chain, func(c *x509.Certificate) bool { return samePublicKey(c, key) })
-	if i < 0 {
-		return p, "key_mismatch"
+	// Après un renouvellement sans nouvelle clé, plusieurs conviennent : le plus
+	// durable est le bon.
+	var leaf *x509.Certificate
+	for _, c := range chain {
+		if samePublicKey(c, key) && (leaf == nil || c.NotAfter.After(leaf.NotAfter)) {
+			leaf = c
+		}
 	}
-	leaf := chain[i]
-	if !now.Before(leaf.NotAfter) {
+	switch {
+	case leaf == nil:
+		return p, "key_mismatch"
+	case !now.Before(leaf.NotAfter):
 		return p, "certificate_expired"
+	case now.Before(leaf.NotBefore):
+		return p, "certificate_not_yet_valid"
+	case len(leaf.DNSNames) == 0:
+		// Les navigateurs ignorent le nom du sujet (CN).
+		return p, "certificate_no_names"
 	}
 	p = describe(leaf)
 	p.CertPEM, p.KeyPEM = encodeChain(leaf, chain), string(pem.EncodeToMemory(block))
@@ -83,10 +94,20 @@ func describe(c *x509.Certificate) Parsed {
 	return p
 }
 
+// clean retire ce qu'un copier-coller ajoute autour des lignes : retraits, fins de
+// ligne Windows, marque d'ordre des octets. Le décodeur PEM ne les tolère pas.
+func clean(text string) []byte {
+	lines := strings.Split(strings.TrimPrefix(text, "\ufeff"), "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimSpace(line)
+	}
+	return []byte(strings.Join(lines, "\n"))
+}
+
 // parseChain lit les certificats d'un texte PEM et ignore le reste.
 func parseChain(text string) ([]*x509.Certificate, error) {
 	var chain []*x509.Certificate
-	for rest := []byte(text); ; {
+	for rest := clean(text); ; {
 		var block *pem.Block
 		if block, rest = pem.Decode(rest); block == nil {
 			break
@@ -126,7 +147,7 @@ func encodeChain(leaf *x509.Certificate, all []*x509.Certificate) string {
 
 // parseKey lit la première clé privée d'un texte PEM : PKCS#8, PKCS#1 ou SEC1.
 func parseKey(text string) (crypto.Signer, *pem.Block, string) {
-	for rest := []byte(text); ; {
+	for rest := clean(text); ; {
 		var block *pem.Block
 		if block, rest = pem.Decode(rest); block == nil {
 			return nil, nil, "invalid_key"

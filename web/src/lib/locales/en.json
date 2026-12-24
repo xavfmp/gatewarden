@@ -260,5 +260,8 @@
   "error.certificate_expired": "This certificate has expired.",
   "error.certificate_required": "Choose an imported certificate.",
   "error.certificate_mismatch": "This certificate does not cover all the names involved.",
-  "error.certificate_in_use": "This certificate is used by at least one host. Change those hosts’ certificate first."
+  "error.certificate_in_use": "This certificate is used by at least one host. Change those hosts’ certificate first.",
+  "error.target_unverified": "The target name could not be checked (DNS failure). Try again.",
+  "error.certificate_no_names": "This certificate contains no domain name (SAN): browsers would refuse it.",
+  "error.certificate_not_yet_valid": "This certificate is not valid yet. Check its start date and the machine’s clock."
 }

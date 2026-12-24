@@ -28,6 +28,10 @@ func TestParse(t *testing.T) {
 	expired := certstest.Issue(t, nil, certstest.NewKey(t), "vieux", now.Add(-time.Hour), "c.fr")
 	sec1, _ := x509.MarshalECPrivateKey(leaf.Key.(*ecdsa.PrivateKey))
 	other := certstest.Issue(t, nil, certstest.NewKey(t), "autre", end, "d.fr")
+	previous := certstest.Issue(t, &middle, leaf.Key, "site", now.Add(-time.Hour), "a.fr") // même clé, expiré
+	noNames := certstest.Issue(t, nil, certstest.NewKey(t), "sans-nom.fr", end)
+	future := certstest.Issue(t, nil, certstest.NewKey(t), "futur", now.Add(100*24*time.Hour), "e.fr")
+	indent := func(s string) string { return "\ufeff  " + strings.ReplaceAll(s, "\n", "\r\n  \t") }
 	full := leaf.PEM() + middle.PEM() + root.PEM()
 
 	for name, tc := range map[string]struct{ cert, key, code string }{
@@ -46,6 +50,10 @@ func TestParse(t *testing.T) {
 		"clé d'un autre":           {leaf.PEM(), other.KeyPEM(t), "key_mismatch"},
 		"clé chiffrée PKCS#8":      {leaf.PEM(), certstest.Block("ENCRYPTED PRIVATE KEY", []byte("x")), "key_encrypted"},
 		"clé chiffrée historique":  {leaf.PEM(), "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00\n\neA==\n-----END RSA PRIVATE KEY-----\n", "key_encrypted"},
+		"renouvelé avec sa clé":    {previous.PEM() + full, leaf.KeyPEM(t), ""},
+		"indenté":                  {indent(full), indent(leaf.KeyPEM(t)), ""},
+		"sans nom DNS":             {noNames.PEM(), noNames.KeyPEM(t), "certificate_no_names"},
+		"pas encore valable":       {future.PEM(), future.KeyPEM(t), "certificate_not_yet_valid"},
 		"expiré":                   {expired.PEM(), expired.KeyPEM(t), "certificate_expired"},
 		"seulement la chaîne haut": {middle.PEM() + root.PEM(), leaf.KeyPEM(t), "key_mismatch"},
 	} {
@@ -60,6 +68,9 @@ func TestParse(t *testing.T) {
 	}
 	if !reflect.DeepEqual(p.Names, []string{"a.fr", "*.a.fr"}) || p.Issuer != "Intermédiaire" || !p.NotAfter.Equal(end) {
 		t.Errorf("%+v", p)
+	}
+	if p, _ := Parse(indent(previous.PEM()+full), leaf.KeyPEM(t), now); p.CertPEM != full {
+		t.Errorf("mauvais certificat retenu :\n%s", p.CertPEM)
 	}
 	// Relu sans la clé, un certificat enregistré se décrit de la même façon.
 	d, err := Describe(p.CertPEM)

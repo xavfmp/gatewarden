@@ -129,7 +129,7 @@ func TestRedirectValidation(t *testing.T) {
 		{"https://exemple.fr/x", false, "redirect_loop"},
 		{"http://EXEMPLE.fr.:80", false, "redirect_loop"},
 		{"https://exemple.fr:443", true, "redirect_loop"},
-		{"https://a.joker.fr", false, "redirect_loop"},
+		{"https://a.joker.fr", false, ""}, // « a » peut être un hôte à part : voir WildcardTarget
 	} {
 		h := redirect(c.url, c.keepPath)
 		h.Normalize()
@@ -202,5 +202,22 @@ func TestCustomCertificate(t *testing.T) {
 	h.TLS = TLSInternal
 	if h.Normalize(); h.CertificateID != nil {
 		t.Fatal("certificat gardé")
+	}
+}
+
+// TestWildcardTarget : une adresse couverte par un joker seulement ne boucle que
+// si aucun autre hôte ne déclare ce nom ; l'appelant doit alors vérifier.
+func TestWildcardTarget(t *testing.T) {
+	for url, want := range map[string]string{
+		"https://a.joker.fr/x": "a.joker.fr", "https://a.joker.fr:8443": "", "https://b.fr": "", "https://a.b.joker.fr": "",
+	} {
+		if got := redirect(url, false).WildcardTarget(); got != want {
+			t.Errorf("%s : %q", url, got)
+		}
+	}
+	proxy := valid()
+	proxy.RedirectURL = "https://a.exemple.fr"
+	if got := proxy.WildcardTarget(); got != "" {
+		t.Error(got)
 	}
 }

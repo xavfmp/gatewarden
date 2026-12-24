@@ -93,3 +93,57 @@ func TestStaleUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestSnapshotIsConsistent : une lecture ne mélange pas deux états. Un hôte lu
+// désigne toujours un certificat lu.
+func TestSnapshotIsConsistent(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "gw.db"))
+	done := make(chan error, 1)
+	stop := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-stop:
+				done <- nil
+				return
+			default:
+			}
+			c := Certificate{Name: "x", CertPEM: "c", KeyPEM: "k"}
+			h := sample("a.fr")
+			h.TLS = host.TLSCustom
+			err := write(s, func(tx *sql.Tx) error {
+				if err := SaveCertificate(tx, &c); err != nil {
+					return err
+				}
+				h.CertificateID = &c.ID
+				return CreateHost(tx, h)
+			})
+			if err == nil {
+				err = write(s, func(tx *sql.Tx) error {
+					if err := DeleteHost(tx, h.ID, 1); err != nil {
+						return err
+					}
+					return DeleteCertificate(tx, c.ID)
+				})
+			}
+			if err != nil {
+				done <- err
+				return
+			}
+		}
+	}()
+	for range 2000 {
+		state, err := s.Snapshot(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(state.Hosts) != len(state.Certificates) {
+			t.Errorf("%d hôte, %d certificat", len(state.Hosts), len(state.Certificates))
+			break
+		}
+	}
+	close(stop)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

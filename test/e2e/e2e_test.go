@@ -5,7 +5,6 @@ package e2e
 import (
 	"bytes"
 	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -358,25 +357,32 @@ func TestNotFoundHost(t *testing.T) {
 	serves(t, internalRoots, "closed.test", false, 404, "HTTP/2.0")
 }
 
+// importedKey est la clé des certificats importés : jetable et fixe, pour que
+// run.sh vérifie qu'aucune de ses lignes n'atteint les journaux.
+const importedKey = `-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg6BqAfETIj9XREE95
+ucWaaJDfXSbqiNx7puoss3A8v0ShRANCAASYdwKOHOAlWQB7AizKHIcukKI2Mety
+I8NnipJz+MCcu7vr9fECLPRuBVwBEdgp6gsmHzqv+Zap0siXhEcFB368
+-----END PRIVATE KEY-----
+`
+
 // selfSigned crée un certificat autosigné pour names, sa clé et ses racines.
 func selfSigned(t *testing.T, names ...string) (cert, key string, roots func() (*x509.CertPool, error)) {
 	t.Helper()
-	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	block, _ := pem.Decode([]byte(importedKey))
+	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tpl := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: "Import e2e"}, DNSNames: names,
+	k := parsed.(*ecdsa.PrivateKey)
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: fmt.Sprintf("Import e2e %d", time.Now().UnixNano())}, DNSNames: names,
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(90 * 24 * time.Hour), IsCA: true, BasicConstraintsValid: true}
 	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
 	if err != nil {
 		t.Fatal(err)
 	}
-	keyDER, err := x509.MarshalPKCS8PrivateKey(k)
-	if err != nil {
-		t.Fatal(err)
-	}
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
-	return string(certPEM), string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})),
+	return string(certPEM), importedKey,
 		func() (*x509.CertPool, error) { return pool(certPEM, nil) }
 }
 
@@ -471,7 +477,7 @@ func TestUDPStream(t *testing.T) {
 // du conteneur.
 func TestStreamToAdminRefused(t *testing.T) {
 	s := login(t)
-	for _, target := range []string{"127.0.0.1", "gatewarden"} {
+	for _, target := range []string{"127.0.0.1", "gatewarden", "internal.test"} {
 		code, out := s.call(t, "POST", "/api/streams", map[string]any{"name": "x", "protocol": "tcp",
 			"listenPort": 20009, "targetHost": target, "targetPort": 81, "enabled": true})
 		if code != 422 || !strings.Contains(fmt.Sprint(out), "admin_target") {

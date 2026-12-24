@@ -52,17 +52,42 @@ func (h Host) redirectError() string {
 	if _, err := netip.ParseAddr(name); err != nil && (strings.HasPrefix(name, "*") || !domainRE.MatchString(name)) {
 		return "invalid_url"
 	}
-	port := u.Port()
-	if port != "" {
+	if port := u.Port(); port != "" {
 		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
 			return "invalid_url"
 		}
 	}
-	// Les ports 80 et 443 reviennent ici ; un autre port est un autre service.
-	if (port == "" || port == "80" || port == "443") && slices.ContainsFunc(h.Domains, func(d string) bool { return Covers(d, name) }) {
+	if slices.Contains(h.Domains, ownTarget(u)) {
 		return "redirect_loop"
 	}
 	return ""
+}
+
+// ownTarget renvoie le nom visé par u s'il est demandé sur le port 80 ou 443, qui
+// reviennent à Gatewarden, sinon "" : un autre port est un autre service.
+func ownTarget(u *url.URL) string {
+	if port := u.Port(); port != "" && port != "80" && port != "443" {
+		return ""
+	}
+	return strings.TrimSuffix(u.Hostname(), ".")
+}
+
+// WildcardTarget renvoie le nom visé par la redirection quand seul un joker de h
+// le couvre, sinon "". Elle boucle alors, sauf si un autre hôte déclare ce nom :
+// un nom exact l'emporte sur un joker. À l'appelant de le vérifier.
+func (h Host) WildcardTarget() string {
+	if h.Kind != KindRedirect {
+		return ""
+	}
+	u, err := url.Parse(h.RedirectURL)
+	if err != nil {
+		return ""
+	}
+	name := ownTarget(u)
+	if name == "" || slices.Contains(h.Domains, name) || !slices.ContainsFunc(h.Domains, func(d string) bool { return Covers(d, name) }) {
+		return ""
+	}
+	return name
 }
 
 // Covers dit si domain, exact ou joker « *. », vaut pour name. Un joker ne vaut

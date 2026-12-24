@@ -11,6 +11,10 @@ func Health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
+// instanceHeader porte, sur la sonde de santé, l'identifiant de ce processus (voir
+// router.reachesAdmin).
+const instanceHeader = "X-Gatewarden-Instance"
+
 // writeJSON écrit v en JSON avec le statut donné.
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

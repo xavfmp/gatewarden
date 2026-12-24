@@ -89,7 +89,10 @@ docker compose up -d
   ouvertes vont jusqu'à leur fin. Pour les couper : `docker compose restart`.
 - Réduire la plage n'efface rien : les streams concernés sont signalés « Port non
   publié ».
-- Un stream ne peut pas viser l'interface de Gatewarden.
+- Gatewarden refuse un stream qui mène à sa propre interface : il s'y connecte au
+  moment de l'enregistrement pour la reconnaître. C'est un garde-fou, pas une
+  barrière : un nom qui change d'adresse ensuite n'est pas revérifié. Si vous
+  retirez `GATEWARDEN_ADMIN_ALLOW_PROXY`, supprimez les streams qui y menaient.
 
 ## Certificats
 

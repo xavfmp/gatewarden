@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -55,8 +56,10 @@ func (rt *router) readStream(w http.ResponseWriter, r *http.Request) (stream.Str
 	}
 	x.Normalize()
 	errs := x.Validate(rt.config.StreamPorts)
-	if len(errs) == 0 && rt.reachesAdmin(r.Context(), x) {
-		errs = []host.FieldError{{Field: "targetHost", Code: "admin_target"}}
+	if len(errs) == 0 {
+		if code := rt.adminTarget(r.Context(), x); code != "" {
+			errs = []host.FieldError{{Field: "targetHost", Code: code}}
+		}
 	}
 	if len(errs) > 0 {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation", "fields": errs})
@@ -65,28 +68,73 @@ func (rt *router) readStream(w http.ResponseWriter, r *http.Request) (stream.Str
 	return x, true
 }
 
-// reachesAdmin dit si x mènerait à l'interface d'administration. Un proxy HTTP se
-// reconnaît à ses en-têtes (voir directOnly) ; un stream n'en ajoute aucun, il
-// faut donc l'arrêter à la saisie. C'est un garde-fou contre une publication par
-// mégarde : un nom qui changerait d'adresse ensuite n'est pas suivi.
-func (rt *router) reachesAdmin(ctx context.Context, x stream.Stream) bool {
-	if rt.config.AllowProxied || x.Protocol != "tcp" || x.TargetPort != rt.config.AdminPort {
-		return false
+// adminTarget renvoie un code d'erreur si x mènerait à l'interface
+// d'administration, sinon "". Un proxy HTTP se reconnaît à ses en-têtes (voir
+// directOnly) ; un stream n'en ajoute aucun, il faut donc l'arrêter à la saisie.
+// C'est un garde-fou contre une publication par mégarde : un nom qui changerait
+// d'adresse ensuite n'est pas suivi.
+func (rt *router) adminTarget(ctx context.Context, x stream.Stream) string {
+	if rt.config.AllowProxied || x.Protocol != "tcp" || !x.Enabled {
+		return ""
+	}
+	if code := rt.staticTarget(ctx, x); code != "" {
+		return code
+	}
+	if rt.reachesAdmin(ctx, x) {
+		return "admin_target"
+	}
+	return ""
+}
+
+// staticTarget reconnaît le port de l'interface sur une adresse du conteneur,
+// sans s'y connecter.
+func (rt *router) staticTarget(ctx context.Context, x stream.Stream) string {
+	if x.TargetPort != rt.config.AdminPort {
+		return ""
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	targets, err := net.DefaultResolver.LookupNetIP(ctx, "ip", x.TargetHost)
+	targets, err := rt.lookup(ctx, "ip", x.TargetHost)
 	if err != nil {
-		return false // nom inconnu : il ne mène nulle part
+		var dns *net.DNSError
+		if errors.As(err, &dns) && dns.IsNotFound {
+			return "" // il ne mène nulle part
+		}
+		return "target_unverified"
 	}
 	own, _ := net.InterfaceAddrs() // illisible : restent les adresses de bouclage
-	return slices.ContainsFunc(targets, func(ip netip.Addr) bool {
+	if slices.ContainsFunc(targets, func(ip netip.Addr) bool {
 		ip = ip.Unmap()
 		return ip.IsLoopback() || ip.IsUnspecified() || slices.ContainsFunc(own, func(a net.Addr) bool {
 			p, err := netip.ParsePrefix(a.String())
 			return err == nil && p.Addr().Unmap() == ip
 		})
-	})
+	}) {
+		return "admin_target"
+	}
+	return ""
+}
+
+// reachesAdmin interroge la sonde de santé à travers la cible : l'interface s'y
+// reconnaît quels que soient l'adresse et le port, par exemple ceux que Docker
+// publie sur la machine. Une cible muette n'est pas l'interface.
+func (rt *router) reachesAdmin(ctx context.Context, x stream.Stream) bool {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	address := net.JoinHostPort(x.TargetHost, strconv.Itoa(x.TargetPort))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+"/api/health", nil)
+	if err != nil {
+		return false
+	}
+	// Transport neuf : ni proxy de l'environnement, ni connexion conservée, ni
+	// redirection suivie.
+	transport := &http.Transport{DisableKeepAlives: true}
+	resp, err := transport.RoundTrip(req)
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.Header.Get(instanceHeader) == rt.instance
 }
 
 // createStream ajoute un stream.

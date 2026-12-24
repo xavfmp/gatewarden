@@ -260,5 +260,8 @@
   "error.certificate_expired": "Ce certificat a expiré.",
   "error.certificate_required": "Choisissez un certificat importé.",
   "error.certificate_mismatch": "Ce certificat ne couvre pas tous les noms concernés.",
-  "error.certificate_in_use": "Ce certificat est utilisé par au moins un hôte. Changez d’abord le certificat de ces hôtes."
+  "error.certificate_in_use": "Ce certificat est utilisé par au moins un hôte. Changez d’abord le certificat de ces hôtes.",
+  "error.target_unverified": "Le nom de la cible n’a pas pu être vérifié (panne de DNS). Réessayez.",
+  "error.certificate_no_names": "Ce certificat ne contient aucun nom de domaine (SAN) : les navigateurs le refuseraient.",
+  "error.certificate_not_yet_valid": "Ce certificat n’est pas encore valable. Vérifiez sa date de début et l’heure de la machine."
 }
