@@ -30,6 +30,8 @@ type Engine struct {
 	// Stderr reçoit les journaux de Caddy ; os.Stderr si nil. À régler avant
 	// Start.
 	Stderr io.Writer
+	// Env complète l'environnement de Caddy (« NOM=valeur »). À régler avant Start.
+	Env []string
 
 	bin, socket string
 	client      *http.Client
@@ -67,6 +69,7 @@ func (e *Engine) Start(ctx context.Context, initial []byte) error {
 		return err
 	}
 	e.cmd = exec.Command(e.bin, "run", "--config", file)
+	e.cmd.Env = append(os.Environ(), e.Env...)
 	e.cmd.Stdout, e.cmd.Stderr = os.Stdout, os.Stderr
 	if e.Stderr != nil {
 		// La sortie standard aussi, pour qu'aucune ligne n'échappe au masque ;

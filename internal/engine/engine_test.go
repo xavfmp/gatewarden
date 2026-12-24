@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -190,4 +191,59 @@ func TestStaleSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Stop(ctx)
+}
+
+// TestEnv : l'environnement demandé parvient à Caddy, en plus du sien.
+func TestEnv(t *testing.T) {
+	bin, _ := exec.LookPath("caddy")
+	socket, addr := filepath.Join(t.TempDir(), "admin.sock"), freeAddr(t)
+	e := New(bin, socket)
+	e.Env = []string{"GW_ESSAI=reçu"}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := e.Start(ctx, config(socket, addr, says("{env.GW_ESSAI} {env.PATH}"))); err != nil {
+		t.Fatal(err)
+	}
+	defer e.Stop(ctx)
+	if got, want := get(t, addr), "reçu "+os.Getenv("PATH"); got != want {
+		t.Fatalf("%q, attendu %q", got, want)
+	}
+}
+
+// residentMiB renvoie la mémoire résidente du processus Caddy, en Mio.
+func residentMiB(t *testing.T, e *Engine) int {
+	t.Helper()
+	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", e.cmd.Process.Pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(status), "\n") {
+		var kib int
+		if n, _ := fmt.Sscanf(line, "VmRSS: %d kB", &kib); n == 1 {
+			return kib >> 10
+		}
+	}
+	t.Fatal("VmRSS absent")
+	return 0
+}
+
+// TestWAFMemory : changer un réglage du WAF ne fait pas grossir Caddy à chaque
+// fois. La recherche de motifs de coraza-wasilibs perdait 60 Mio par changement
+// (voir caddy/wasi).
+func TestWAFMemory(t *testing.T) {
+	e, socket, addr := start(t)
+	var early int
+	for i := range 15 {
+		waf := map[string]any{"handler": "waf", "load_owasp_crs": true, "directives": fmt.Sprintf(
+			"Include @coraza.conf-recommended\nInclude @crs-setup.conf.example\nInclude @owasp_crs/*.conf\nSecRuleRemoveById %d", 942100+i)}
+		if err := apply(e, config(socket, addr, waf)); err != nil {
+			t.Fatal(err)
+		}
+		if i == 1 {
+			early = residentMiB(t, e)
+		}
+	}
+	if late := residentMiB(t, e); late-early > 150 {
+		t.Fatalf("de %d à %d Mio en 13 changements", early, late)
+	}
 }

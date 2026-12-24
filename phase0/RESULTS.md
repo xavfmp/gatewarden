@@ -190,3 +190,19 @@ trois exécutions, sans erreur. Client, service d'exemple et Caddy sur la même 
 - **Réglage à poser par Gatewarden :** `max_idle_conns_per_host` (32 par défaut). Avec 64
   requêtes en parallèle, le réglage par défaut épuisait les ports vers le service et donnait
   des erreurs 502, même sans WAF.
+
+## Mémoire du WAF avec plusieurs réglages (phase 2)
+
+Les mesures précédentes ne portaient que sur un site. Coraza garde une instance par jeu de
+réglages distinct, et la recherche de motifs (`@pm`) de coraza-wasilibs 0.3.0 ne rend jamais sa
+mémoire (`go-aho-corasick`, sous wazero) :
+
+| Caddy, WAF chargé | Tous les opérateurs WASM | Sans `@pm` en WASM |
+|---|---|---|
+| 20 sites aux réglages différents | 1,2 Gio | 128 Mio |
+| Un réglage changé 40 fois | 124 Mio → 2,4 Gio | 102 → 111 Mio |
+
+`caddy/wasi` n'enregistre donc plus que les expressions régulières et la détection de XSS.
+Suite de tests et débit repassés ensuite, sur la même machine : 1 936 GET/s et 1 146 POST JSON/s
+avec WAF (20 731 et 16 371 sans), 0,37 s pour 1 Mio de JSON. `TestWAFMemory` (`internal/engine`)
+surveille la mémoire.
