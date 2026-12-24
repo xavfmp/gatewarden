@@ -1,11 +1,14 @@
-<!-- Liste des hôtes proxy, recherche, ajout, modification et suppression. -->
+<!-- Liste des hôtes d'une variante (proxy, redirection ou 404), recherche, ajout, modification et suppression. -->
 <script lang="ts">
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import HostForm from "../components/HostForm.svelte";
-  import { ApiError, api, type Certificate, type DnsAccount, type Host } from "../lib/api";
+  import { ApiError, api, type Certificate, type DnsAccount, type Host, type HostKind } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
+  let { kind = "proxy" }: { kind?: HostKind } = $props();
   let t = $derived(translator($locale));
+  // Préfixe des textes propres à la variante.
+  let texts = $derived(({ proxy: "hosts", redirect: "redirects", notfound: "notfound" } as const)[kind]);
   let hosts = $state<Host[] | null>(null);
   let search = $state("");
   let accounts = $state<DnsAccount[]>([]);
@@ -14,9 +17,14 @@
   let deleting = $state<Host | null>(null);
   let error = $state<ApiError | null>(null);
 
-  let shown = $derived(
-    (hosts ?? []).filter((h) => `${h.domains.join(" ")} ${h.targetHost}:${h.targetPort}`.toLowerCase().includes(search.toLowerCase())),
-  );
+  let mine = $derived((hosts ?? []).filter((h) => h.kind === kind));
+  let shown = $derived(mine.filter((h) => `${h.domains.join(" ")} ${destination(h)}`.toLowerCase().includes(search.toLowerCase())));
+
+  /** Où mène l'hôte : sa cible, l'adresse de redirection, ou 404. */
+  function destination(h: Host): string {
+    if (h.kind === "redirect") return h.redirectUrl;
+    return h.kind === "notfound" ? "404" : `${h.scheme}://${h.targetHost}:${h.targetPort}`;
+  }
 
   /** Relit la liste. */
   async function load() {
@@ -60,19 +68,19 @@
 <svelte:window onfocus={loadAccounts} />
 
 {#if editing !== undefined}
-  <HostForm {accounts} host={editing} oncancel={() => { editing = undefined; load(); }} onsaved={() => { editing = undefined; load(); }} />
+  <HostForm {kind} {accounts} host={editing} oncancel={() => { editing = undefined; load(); }} onsaved={() => { editing = undefined; load(); }} />
 {:else}
   <div class="heading">
-    <h1>{t("nav.hosts")}</h1>
-    <button type="button" onclick={() => (editing = null)}>{t("hosts.add")}</button>
+    <h1>{t(`nav.${texts}`)}</h1>
+    <button type="button" onclick={() => (editing = null)}>{t(`${texts}.add`)}</button>
   </div>
   {#if error}
     <div class="alert" role="alert"><p>{t(`error.${error.code}`)}</p>{#if error.detail}<pre>{error.detail}</pre>{/if}</div>
   {/if}
   {#if hosts === null}
     <p>{t("common.loading")}</p>
-  {:else if hosts.length === 0}
-    <p class="empty">{t("hosts.empty")}</p>
+  {:else if mine.length === 0}
+    <p class="empty">{t(`${texts}.empty`)}</p>
   {:else}
     <input class="search" type="search" bind:value={search} placeholder={t("hosts.search")} aria-label={t("hosts.search")} />
     <ul class="routes">
@@ -81,8 +89,9 @@
           <div class="route">
             <strong>{h.domains.join(", ")}</strong>
             <span class={["gate", { open: h.tls === "none" }]} title={t(`tls.${h.tls}`)} aria-hidden="true"></span>
-            <span class="target">{h.scheme}://{h.targetHost}:{h.targetPort}</span>
+            <span class="target">{destination(h)}</span>
           </div>
+          {#if h.kind === "redirect"}<span class="meta">{h.redirectCode}{h.keepPath ? `, ${t("redirects.pathKept")}` : ""}</span>{/if}
           <span class="meta">{t("hosts.certificate")} : {t(`tls.${h.tls}`)}</span>
           {#if failed.has(h.id)}<a class="bad" href="#/certificates">{t("hosts.certificateProblem")}</a>{/if}
           <span class="meta">{t(h.enabled ? "hosts.enabled" : "hosts.disabled")}</span>
@@ -99,5 +108,5 @@
 {/if}
 
 {#if deleting}
-  <ConfirmDialog message={t("hosts.deleteConfirm", { name: deleting.domains[0] })} onconfirm={remove} oncancel={() => (deleting = null)} />
+  <ConfirmDialog message={t(`${texts}.deleteConfirm`, { name: deleting.domains[0] })} onconfirm={remove} oncancel={() => (deleting = null)} />
 {/if}

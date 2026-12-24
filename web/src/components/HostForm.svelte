@@ -1,19 +1,19 @@
 <!--
-  Fiche d'un hôte, en onglets. host est null pour une création. La saisie est
+  Fiche d'un hôte, en onglets. kind choisit la variante et donc les champs. host est null pour une création. La saisie est
   conservée tant que l'enregistrement n'a pas réussi.
 -->
 <script lang="ts">
   import { untrack } from "svelte";
-  import { ApiError, api, type DnsAccount, type Host } from "../lib/api";
+  import { ApiError, api, type DnsAccount, type Host, type HostKind } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
-  let { host, accounts = [], onsaved, oncancel }:
-    { host: Host | null; accounts?: DnsAccount[]; onsaved: () => void; oncancel: () => void } = $props();
+  let { kind = "proxy", host, accounts = [], onsaved, oncancel }:
+    { kind?: HostKind; host: Host | null; accounts?: DnsAccount[]; onsaved: () => void; oncancel: () => void } = $props();
   let t = $derived(translator($locale));
 
   // Copie de travail, prise à l'ouverture de la fiche.
   const start: Host = untrack(() => host) ?? {
-    id: 0, domains: [], scheme: "http", targetHost: "", targetPort: 80, tls: "acme",
+    id: 0, kind: untrack(() => kind), redirectUrl: "", redirectCode: 301, keepPath: true, domains: [], scheme: "http", targetHost: "", targetPort: 80, tls: "acme",
     forceHttps: true, hsts: false, http3: true, skipTargetVerify: false, enabled: true, version: 0, dnsAccountId: null,
   };
   let form = $state({ ...start });
@@ -23,6 +23,9 @@
   let failure = $state<ApiError | null>(null);
   let busy = $state(false);
 
+  // Textes propres à la variante.
+  let texts = $derived(({ proxy: "host", redirect: "redirect", notfound: "notfoundHost" } as const)[kind]);
+  const redirectCodes = [301, 302, 308, 307];
   const sslFields = ["tls", "dnsAccountId", "forceHttps", "hsts", "http3"];
 
   /** Envoie la fiche ; les options liées au certificat tombent sans certificat. */
@@ -66,7 +69,7 @@
 {/snippet}
 
 <form class="panel" onsubmit={save} novalidate>
-  <h2>{t(host ? "host.editTitle" : "host.new")}</h2>
+  <h2>{t(`${texts}.${host ? "editTitle" : "new"}`)}</h2>
   <div class="tabs" role="tablist">
     {#each ["details", "ssl"] as const as name}
       <button type="button" role="tab" aria-selected={tab === name} onclick={() => (tab = name)}>{t(`host.tab.${name}`)}</button>
@@ -86,28 +89,43 @@
     <p class="help">{t("host.domainsHelp")}</p>
     {@render problem("domains")}
 
-    <div class="row">
-      <div>
-        <label for="scheme">{t("host.scheme")}</label>
-        <select id="scheme" bind:value={form.scheme}><option value="http">http</option><option value="https">https</option></select>
+    {#if kind === "proxy"}
+      <div class="row">
+        <div>
+          <label for="scheme">{t("host.scheme")}</label>
+          <select id="scheme" bind:value={form.scheme}><option value="http">http</option><option value="https">https</option></select>
+        </div>
+        <div class="grow">
+          <label for="targetHost">{t("host.targetHost")}</label>
+          <input id="targetHost" bind:value={form.targetHost} placeholder="192.168.1.10" {...invalid("targetHost")} />
+        </div>
+        <div class="port">
+          <label for="targetPort">{t("host.targetPort")}</label>
+          <input id="targetPort" type="number" min="1" max="65535" bind:value={form.targetPort} {...invalid("targetPort")} />
+        </div>
       </div>
-      <div class="grow">
-        <label for="targetHost">{t("host.targetHost")}</label>
-        <input id="targetHost" bind:value={form.targetHost} placeholder="192.168.1.10" {...invalid("targetHost")} />
-      </div>
-      <div class="port">
-        <label for="targetPort">{t("host.targetPort")}</label>
-        <input id="targetPort" type="number" min="1" max="65535" bind:value={form.targetPort} {...invalid("targetPort")} />
-      </div>
-    </div>
-    {@render problem("targetHost")}
-    {@render problem("targetPort")}
+      {@render problem("targetHost")}
+      {@render problem("targetPort")}
 
-    {#if form.scheme === "https"}
-      <label class="check"><input type="checkbox" bind:checked={form.skipTargetVerify} />{t("host.skipVerify")}</label>
+      {#if form.scheme === "https"}
+        <label class="check"><input type="checkbox" bind:checked={form.skipTargetVerify} />{t("host.skipVerify")}</label>
+      {/if}
+    {:else if kind === "redirect"}
+      <label for="redirectUrl">{t("redirect.url")}</label>
+      <input id="redirectUrl" type="url" bind:value={form.redirectUrl} placeholder="https://www.exemple.fr" {...invalid("redirectUrl")} />
+      {@render problem("redirectUrl")}
+      <label for="redirectCode">{t("redirect.code")}</label>
+      <select id="redirectCode" bind:value={form.redirectCode} {...invalid("redirectCode")}>
+        {#each redirectCodes as code}<option value={code}>{t(`redirect.code.${code}`)}</option>{/each}
+      </select>
+      {@render problem("redirectCode")}
+      <label class="check"><input type="checkbox" bind:checked={form.keepPath} />{t("redirect.keepPath")}</label>
+      <p class="help">{t("redirect.keepPathHelp")}</p>
+    {:else}
+      <p class="help">{t("notfoundHost.help")}</p>
     {/if}
     <label class="check"><input type="checkbox" bind:checked={form.enabled} />{t("host.enabled")}</label>
-    <p class="help">{t("host.websocket")}</p>
+    {#if kind === "proxy"}<p class="help">{t("host.websocket")}</p>{/if}
   </div>
 
   <div hidden={tab !== "ssl"}>

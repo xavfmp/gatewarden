@@ -6,9 +6,17 @@ export interface FieldError {
   code: string;
 }
 
-/** Hôte proxy, tel que l'API le donne et l'attend. */
+/** Ce que fait un hôte : relayer, rediriger ou répondre 404. */
+export type HostKind = "proxy" | "redirect" | "notfound";
+
+/** Hôte, tel que l'API le donne et l'attend. Le serveur vide les champs
+ *  étrangers à la variante. */
 export interface Host {
   id: number;
+  kind: HostKind;
+  redirectUrl: string;
+  redirectCode: number;
+  keepPath: boolean;
   domains: string[];
   scheme: "http" | "https";
   targetHost: string;

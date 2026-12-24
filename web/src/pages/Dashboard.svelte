@@ -1,15 +1,24 @@
-<!-- Vue d'ensemble : hôtes actifs, état du serveur proxy, dernier échec. -->
+<!-- Vue d'ensemble : hôtes actifs par variante, état du serveur proxy, dernier échec. -->
 <script lang="ts">
-  import { ApiError, api, type Certificate, type Host } from "../lib/api";
+  import { ApiError, api, type Certificate, type Host, type HostKind } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
   let t = $derived(translator($locale));
-  let data = $state<{ active: number; attention: number; caddy: boolean; lastError: string } | null>(null);
+  let data = $state<{ active: Record<HostKind, number>; attention: number; caddy: boolean; lastError: string } | null>(null);
   let error = $state("");
+  // Une variante inutilisée n'encombre pas le tableau, sauf les proxys.
+  const kinds = [["proxy", "#/hosts"], ["redirect", "#/redirects"], ["notfound", "#/notfound"]] as const;
+
+  /** Nombre d'hôtes actifs de chaque variante. */
+  function count(hosts: Host[]): Record<HostKind, number> {
+    const active = { proxy: 0, redirect: 0, notfound: 0 };
+    for (const h of hosts) if (h.enabled) active[h.kind]++;
+    return active;
+  }
 
   Promise.all([api<Host[]>("GET", "/api/hosts"), api<{ caddy: boolean; lastError: string }>("GET", "/api/status"), api<Certificate[]>("GET", "/api/certificates")])
     .then(([hosts, status, certificates]) => (data = {
-      active: hosts.filter((h) => h.enabled).length,
+      active: count(hosts),
       attention: certificates.filter((c) => c.state !== "valid" && c.state !== "pending").length,
       ...status,
     }))
@@ -24,7 +33,9 @@
     <div class="alert" role="alert"><p>{t("dashboard.lastError")}</p><pre>{data.lastError}</pre></div>
   {/if}
   <dl class="facts">
-    <div><dt>{t("dashboard.hosts")}</dt><dd><a href="#/hosts">{data.active}</a></dd></div>
+    {#each kinds as [kind, href]}
+      {#if kind === "proxy" || data.active[kind]}<div><dt>{t(`dashboard.${kind}`)}</dt><dd><a {href}>{data.active[kind]}</a></dd></div>{/if}
+    {/each}
     <div><dt>{t("dashboard.certificates")}</dt><dd class={data.attention ? "bad" : "ok"}><a href="#/certificates">{data.attention}</a></dd></div>
     <div><dt>{t("dashboard.caddy")}</dt><dd class={data.caddy ? "ok" : "bad"}>{t(data.caddy ? "dashboard.running" : "dashboard.stopped")}</dd></div>
   </dl>

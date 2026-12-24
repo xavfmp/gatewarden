@@ -68,6 +68,36 @@ describe("HostForm", () => {
     expect(onsaved).not.toHaveBeenCalled();
   });
 
+  it("une redirection demande une adresse, un code et le sort du chemin, pas de cible", async () => {
+    setLocale("fr");
+    const spy = vi.fn().mockImplementation(async () =>
+      new Response(JSON.stringify({ error: "validation", fields: [{ field: "redirectUrl", code: "redirect_loop" }] }), { status: 422 }));
+    vi.stubGlobal("fetch", spy);
+    render(HostForm, { props: { kind: "redirect", host: null, onsaved: () => {}, oncancel: () => {} } });
+    expect(screen.queryByLabelText("Adresse de la cible")).toBeNull();
+    await fireEvent.input(screen.getByLabelText("Noms de domaine"), { target: { value: "a.fr" } });
+    const url = screen.getByLabelText("Rediriger vers") as HTMLInputElement;
+    await fireEvent.input(url, { target: { value: "https://a.fr" } });
+    await fireEvent.change(screen.getByLabelText("Type de redirection"), { target: { value: "302" } });
+    expect((screen.getByLabelText("Conserver le chemin demandé") as HTMLInputElement).checked).toBe(true);
+    await fireEvent.click(screen.getByRole("tab", { name: "SSL" }));
+    expect(screen.getByLabelText("Certificat")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(url.getAttribute("aria-invalid")).toBe("true"));
+    expect(document.getElementById(url.getAttribute("aria-describedby")!)!.textContent).toContain("boucle");
+    const sent = JSON.parse(spy.mock.calls[0][1].body);
+    expect(sent).toMatchObject({ kind: "redirect", redirectUrl: "https://a.fr", redirectCode: 302, keepPath: true });
+  });
+
+  it("un hôte 404 ne demande que ses noms", () => {
+    setLocale("fr");
+    render(HostForm, { props: { kind: "notfound", host: null, onsaved: () => {}, oncancel: () => {} } });
+    expect(screen.getByLabelText("Noms de domaine")).toBeTruthy();
+    expect(screen.queryByLabelText("Adresse de la cible")).toBeNull();
+    expect(screen.queryByLabelText("Rediriger vers")).toBeNull();
+    expect(screen.getByRole("tab", { name: "SSL" })).toBeTruthy();
+  });
+
   it("montre le détail d'une configuration refusée", async () => {
     await submit(422, { error: "config_rejected", detail: "listen tcp :443: bind refusé" });
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("bind refusé"));

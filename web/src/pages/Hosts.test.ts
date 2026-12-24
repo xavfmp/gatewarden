@@ -10,6 +10,25 @@ afterEach(() => {
 });
 
 describe("Hosts", () => {
+  it("ne liste que la variante demandée, avec ce qu'elle fait", async () => {
+    setLocale("fr");
+    const base = { tls: "acme", enabled: true, version: 1 };
+    const list = [
+      { ...base, id: 1, kind: "proxy", domains: ["a.fr"], scheme: "http", targetHost: "app", targetPort: 80 },
+      { ...base, id: 2, kind: "redirect", domains: ["b.fr"], redirectUrl: "https://c.fr", redirectCode: 301, keepPath: true },
+      { ...base, id: 3, kind: "notfound", domains: ["d.fr"] },
+    ];
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (path) => new Response(JSON.stringify(path === "/api/hosts" ? list : []))));
+    render(Hosts, { props: { kind: "redirect" } });
+    expect(await screen.findByText("b.fr")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Redirections" })).toBeTruthy();
+    expect(screen.getByText("https://c.fr")).toBeTruthy();
+    expect(screen.queryByText("a.fr")).toBeNull();
+    expect(screen.queryByText("d.fr")).toBeNull();
+    await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "C.fr" } });
+    expect(screen.getByText("b.fr")).toBeTruthy();
+  });
+
   it("relit les comptes DNS au retour sur la fenêtre", async () => {
     setLocale("fr");
     const spy = vi.fn().mockImplementation(async () => new Response("[]"));
@@ -23,7 +42,7 @@ describe("Hosts", () => {
 
   it("relit la liste quand on ferme la fiche sans enregistrer", async () => {
     setLocale("fr");
-    const host = { id: 1, domains: ["a.fr"], scheme: "http", targetHost: "app", targetPort: 80, tls: "acme", enabled: true, version: 1 };
+    const host = { id: 1, kind: "proxy", domains: ["a.fr"], scheme: "http", targetHost: "app", targetPort: 80, tls: "acme", enabled: true, version: 1 };
     const spy = vi.fn().mockImplementation(async () => new Response(JSON.stringify([host])));
     vi.stubGlobal("fetch", spy);
     render(Hosts);
