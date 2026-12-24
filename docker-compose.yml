@@ -2,6 +2,7 @@
 # Construire l'image soi-même : ajouter docker-compose.build.yml.
 # CrowdSec : ajouter docker-compose.crowdsec.yml (voir docs/installation.md).
 # Streams TCP/UDP : ajouter docker-compose.streams.yml (voir docs/installation.md).
+# Services distants : ajouter docker-compose.connectors.yml (voir docs/installation.md).
 services:
   gatewarden:
     # 0.4 suit les corrections de la version 0.4 ; indiquer 0.4.0 pour ne rien suivre.

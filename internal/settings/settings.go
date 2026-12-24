@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -27,6 +28,9 @@ type Settings struct {
 	// ports publiés pour les streams, un seul ou une plage (GATEWARDEN_STREAM_PORTS) ;
 	// vide : streams désactivés
 	StreamPorts PortRange
+	// port UDP publié pour les connecteurs (GATEWARDEN_WIREGUARD_PORT) ; 0 :
+	// connecteurs non proposés
+	WireGuardPort int
 	// API locale de CrowdSec et clé de lecture (GATEWARDEN_CROWDSEC_URL et
 	// GATEWARDEN_CROWDSEC_KEY) ; vides : CrowdSec n'est pas proposé
 	CrowdSecURL, CrowdSecKey string
@@ -91,5 +95,24 @@ func Load(getenv func(string) string) (Settings, error) {
 	if s.StreamPorts, err = parsePortRange(strings.TrimSpace(getenv("GATEWARDEN_STREAM_PORTS")), 80, 443, s.AdminPort()); err != nil {
 		return Settings{}, fmt.Errorf("GATEWARDEN_STREAM_PORTS : %w", err)
 	}
+	if s.WireGuardPort, err = parseUDPPort(strings.TrimSpace(getenv("GATEWARDEN_WIREGUARD_PORT")), s.StreamPorts); err != nil {
+		return Settings{}, fmt.Errorf("GATEWARDEN_WIREGUARD_PORT : %w", err)
+	}
 	return s, nil
+}
+
+// parseUDPPort lit le port des connecteurs, 0 s'il est vide. Il ne peut être ni
+// celui de HTTP/3, ni un port de stream.
+func parseUDPPort(s string, streams PortRange) (int, error) {
+	if s == "" {
+		return 0, nil
+	}
+	port, err := strconv.Atoi(s)
+	if err != nil || port < 1 || port > 65535 {
+		return 0, fmt.Errorf("port attendu, par exemple 51820, reçu %q", s)
+	}
+	if port == 443 || streams.Contains(port) {
+		return 0, fmt.Errorf("le port %d est déjà utilisé par Gatewarden", port)
+	}
+	return port, nil
 }

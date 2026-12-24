@@ -1,0 +1,15 @@
+# Ouvre le port des connecteurs, en complément de docker-compose.yml : ils servent à
+# publier des services qui se trouvent sur une autre machine, sans y ouvrir de port.
+# Dans le fichier .env, à côté de docker-compose.yml :
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.connectors.yml
+#
+# puis : docker compose up -d
+# Le port UDP doit aussi être renvoyé vers cette machine par votre routeur. Pour en
+# changer : GATEWARDEN_WIREGUARD_PORT, dans .env.
+services:
+  gatewarden:
+    environment:
+      GATEWARDEN_WIREGUARD_PORT: ${GATEWARDEN_WIREGUARD_PORT:-51820}
+    ports:
+      - "${GATEWARDEN_WIREGUARD_PORT:-51820}:${GATEWARDEN_WIREGUARD_PORT:-51820}/udp"

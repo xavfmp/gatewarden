@@ -34,7 +34,7 @@ func StreamIn(ctx context.Context, tx *sql.Tx, id int64) (stream.Stream, error) 
 // queryStreams lit les streams.
 func queryStreams(ctx context.Context, q querier) ([]stream.Stream, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT id, name, protocol, listen_port, target_host, target_port, enabled, version FROM streams ORDER BY id`)
+		SELECT id, name, protocol, listen_port, target_host, target_port, enabled, connector_id, version FROM streams ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +42,7 @@ func queryStreams(ctx context.Context, q querier) ([]stream.Stream, error) {
 	out := []stream.Stream{}
 	for rows.Next() {
 		var x stream.Stream
-		if err := rows.Scan(&x.ID, &x.Name, &x.Protocol, &x.ListenPort, &x.TargetHost, &x.TargetPort, &x.Enabled, &x.Version); err != nil {
+		if err := rows.Scan(&x.ID, &x.Name, &x.Protocol, &x.ListenPort, &x.TargetHost, &x.TargetPort, &x.Enabled, &x.ConnectorID, &x.Version); err != nil {
 			return nil, err
 		}
 		out = append(out, x)
@@ -60,9 +60,12 @@ func portError(err error) error {
 
 // CreateStream enregistre x et remplit son ID et sa version.
 func CreateStream(tx *sql.Tx, x *stream.Stream) error {
+	if err := checkConnector(tx, x.ConnectorID); err != nil {
+		return err
+	}
 	res, err := tx.Exec(`
-		INSERT INTO streams (name, protocol, listen_port, target_host, target_port, enabled) VALUES (?,?,?,?,?,?)`,
-		x.Name, x.Protocol, x.ListenPort, x.TargetHost, x.TargetPort, x.Enabled)
+		INSERT INTO streams (name, protocol, listen_port, target_host, target_port, enabled, connector_id) VALUES (?,?,?,?,?,?,?)`,
+		x.Name, x.Protocol, x.ListenPort, x.TargetHost, x.TargetPort, x.Enabled, x.ConnectorID)
 	if err != nil {
 		return portError(err)
 	}
@@ -74,10 +77,13 @@ func CreateStream(tx *sql.Tx, x *stream.Stream) error {
 // UpdateStream remplace le stream x.ID si x.Version est la version enregistrée,
 // puis incrémente la version. Sinon ErrStale ou ErrNotFound.
 func UpdateStream(tx *sql.Tx, x *stream.Stream) error {
+	if err := checkConnector(tx, x.ConnectorID); err != nil {
+		return err
+	}
 	res, err := tx.Exec(`
-		UPDATE streams SET name=?, protocol=?, listen_port=?, target_host=?, target_port=?, enabled=?, version=version+1
+		UPDATE streams SET name=?, protocol=?, listen_port=?, target_host=?, target_port=?, enabled=?, connector_id=?, version=version+1
 		WHERE id=? AND version=?`,
-		x.Name, x.Protocol, x.ListenPort, x.TargetHost, x.TargetPort, x.Enabled, x.ID, x.Version)
+		x.Name, x.Protocol, x.ListenPort, x.TargetHost, x.TargetPort, x.Enabled, x.ConnectorID, x.ID, x.Version)
 	if err != nil {
 		return portError(err)
 	}

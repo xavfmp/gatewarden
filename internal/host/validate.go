@@ -47,6 +47,7 @@ func (h *Host) Normalize() {
 	// Une variante n'enregistre pas les champs des autres.
 	if h.Kind != KindProxy {
 		h.Scheme, h.TargetHost, h.TargetPort, h.SkipTargetVerify = "", "", 0, false
+		h.ConnectorID = nil
 		crowdsec := h.CrowdSec && h.Kind == KindPortal // public, il est le plus exposé
 		h.Security, h.Protection = DefaultSecurity(), DefaultProtection()
 		h.CrowdSec = crowdsec

@@ -74,3 +74,13 @@ func TestCrowdSec(t *testing.T) {
 		}
 	}
 }
+
+// TestWireGuardPort : vide par défaut ; ni HTTP/3, ni un port de stream.
+func TestWireGuardPort(t *testing.T) {
+	for in, want := range map[string]int{"": 0, " 51820 ": 51820, "0": -1, "443": -1, "65536": -1, "x": -1, "20005": -1, "1-2": -1} {
+		s, err := Load(env(map[string]string{"GATEWARDEN_WIREGUARD_PORT": in, "GATEWARDEN_STREAM_PORTS": "20000-20009"}))
+		if want < 0 && err == nil || want >= 0 && (err != nil || s.WireGuardPort != want) {
+			t.Errorf("%q : %d %v", in, s.WireGuardPort, err)
+		}
+	}
+}

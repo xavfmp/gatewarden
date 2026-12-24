@@ -36,7 +36,7 @@ func version(t *testing.T, s *Store) (v int) {
 // TestOpenCreatesSchema : une base neuve reçoit le schéma courant.
 func TestOpenCreatesSchema(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "gw.db"))
-	if v := version(t, s); v != 8 {
+	if v := version(t, s); v != 9 {
 		t.Fatalf("version %d", v)
 	}
 	for _, table := range []string{"hosts", "host_domains", "users", "sessions", "audit", "dns_accounts", "streams", "certificates",

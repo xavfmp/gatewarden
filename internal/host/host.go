@@ -49,6 +49,9 @@ type Host struct {
 	DNSAccountID *int64 `json:"dnsAccountId"`
 	// CertificateID désigne le certificat importé, avec TLSCustom seulement.
 	CertificateID *int64 `json:"certificateId"`
+	// ConnectorID désigne le connecteur par lequel joindre la cible, qui se désigne
+	// alors vue de là-bas ; nil : le réseau de Gatewarden. Pour un proxy seulement.
+	ConnectorID *int64 `json:"connectorId"`
 	// Security : pour un proxy seulement. Ses champs sont à plat en JSON.
 	Security
 	// Log : ce qui est gardé des requêtes, quelle que soit la variante.

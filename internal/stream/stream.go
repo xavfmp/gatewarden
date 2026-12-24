@@ -23,6 +23,8 @@ type Stream struct {
 	TargetPort int    `json:"targetPort"`
 	Enabled    bool   `json:"enabled"`
 	Version    int    `json:"version"` // refuse d'écraser une modification plus récente
+	// ConnectorID désigne le connecteur par lequel joindre la cible (voir host.Host).
+	ConnectorID *int64 `json:"connectorId"`
 }
 
 // Normalize retire les espaces autour de la saisie.
@@ -72,6 +74,13 @@ func Diff(old, new Stream) string {
 	add("listenPort", old.ListenPort, new.ListenPort)
 	add("targetHost", old.TargetHost, new.TargetHost)
 	add("targetPort", old.TargetPort, new.TargetPort)
+	ref := func(id *int64) any {
+		if id == nil {
+			return "-"
+		}
+		return *id
+	}
+	add("connectorId", ref(old.ConnectorID), ref(new.ConnectorID))
 	add("enabled", old.Enabled, new.Enabled)
 	return strings.Join(out, "; ")
 }
