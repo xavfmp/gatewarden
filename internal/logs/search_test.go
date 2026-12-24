@@ -292,6 +292,42 @@ func TestStats(t *testing.T) {
 	}
 }
 
+// TestCompared : la même durée une période plus tôt, en heures entières ; rien si les
+// statistiques ne remontent pas jusque-là.
+func TestCompared(t *testing.T) {
+	clock := time.Date(2026, 6, 20, 12, 30, 0, 0, time.UTC)
+	l := start(t, temp(t), Options{Now: func() time.Time { return clock }})
+	at := func(d, h int) time.Time { return time.Date(2026, 6, d, h, 10, 0, 0, time.UTC) }
+	send(l, "a.fr", host.LogStats, at(20, 12), 1)  // heure en cours : écartée
+	send(l, "a.fr", host.LogStats, at(20, 11), 2)  // dernière heure entière
+	send(l, "a.fr", host.LogStats, at(19, 13), 4)  // première
+	send(l, "a.fr", host.LogStats, at(19, 12), 8)  // la veille de l'heure en cours : écartée
+	send(l, "b.fr", host.LogStats, at(19, 11), 16) // dernière heure de la veille
+	send(l, "a.fr", host.LogStats, at(18, 13), 32) // première heure de la veille
+	send(l, "a.fr", host.LogStats, at(18, 12), 64) // avant
+	send(l, "", host.LogStats, at(19, 11), 128)    // nom inconnu
+	l.flush(t.Context())
+	s, err := l.Stats(t.Context(), "24h", nil, time.UTC)
+	if err != nil || s.Compared == nil || s.Compared.Current.Requests != 6 || s.Compared.Previous.Requests != 48 {
+		t.Fatalf("%v %+v", err, s.Compared)
+	}
+	if s.Total.Requests != 7 || s.Others != 0 || len(s.Sites) != 1 {
+		t.Errorf("la veille est comptée avec la période : %+v, %d, %+v", s.Total, s.Others, s.Sites)
+	}
+	if b := s.Sites[0].Bars; len(b) != 24 || b[0] != 4 || b[22] != 2 || b[23] != 1 {
+		t.Error(b)
+	}
+	a := "a.fr"
+	if s, _ = l.Stats(t.Context(), "24h", &a, time.UTC); s.Compared.Previous.Requests != 32 {
+		t.Errorf("%+v", s.Compared)
+	}
+	for _, period := range []string{"7d", "30d", "12m"} {
+		if s, _ = l.Stats(t.Context(), period, nil, time.UTC); s.Compared != nil {
+			t.Errorf("%s : comparée sans données : %+v", period, s.Compared)
+		}
+	}
+}
+
 // TestTotals : classes, refus, octets et lenteur viennent des bonnes colonnes.
 func TestTotals(t *testing.T) {
 	l := start(t, temp(t), Options{Now: func() time.Time { return now }})

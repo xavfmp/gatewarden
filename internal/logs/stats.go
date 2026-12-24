@@ -61,16 +61,26 @@ type Bar struct {
 
 // SiteTotals compte les requêtes d'un site.
 type SiteTotals struct {
-	Site string `json:"site"`
+	Site string  `json:"site"`
+	Bars []int64 `json:"bars"` // requêtes de chaque barre
 	Totals
+}
+
+// Comparison met une période en regard de la précédente, sur la même durée : les heures
+// entières seulement, l'heure en cours fausserait la comparaison.
+type Comparison struct {
+	Current  Totals `json:"current"`
+	Previous Totals `json:"previous"`
 }
 
 // Stats résume une période.
 type Stats struct {
 	Bars   []Bar        `json:"bars"`
 	Total  Totals       `json:"total"`  // somme des barres
-	Sites  []SiteTotals `json:"sites"`  // les premiers, si tous les sites sont demandés
+	Sites  []SiteTotals `json:"sites"`  // le plus demandé d'abord, si tous les sites sont demandés
 	Others int64        `json:"others"` // requêtes vers des noms inconnus, hors total
+	// nil si ce qui est gardé ne remonte pas assez loin
+	Compared *Comparison `json:"compared"`
 }
 
 // starts renvoie le début de chaque barre de period, l'heure ou le jour de now
@@ -100,6 +110,16 @@ func starts(period string, now time.Time, loc *time.Location) ([]time.Time, erro
 	return out, nil
 }
 
+// before renvoie la date d'une période plus tôt. ok est faux pour 12 mois : les
+// statistiques ne sont pas gardées deux ans.
+func before(period string, t time.Time) (earlier time.Time, ok bool) {
+	days := map[string]int{"24h": 1, "7d": 7, "30d": 30}[period]
+	if period == "24h" {
+		return t.Add(-24 * time.Hour), true
+	}
+	return t.AddDate(0, 0, -days), days > 0
+}
+
 // Stats résume period pour site, ou pour tous si nil. Les noms inconnus sont comptés
 // à part. Les heures sont celles d'UTC : dans un fuseau décalé d'une demi-heure, un
 // jour commence à une demi-heure près.
@@ -110,10 +130,28 @@ func (l *Service) Stats(ctx context.Context, period string, site *string, loc *t
 	}
 	out := Stats{Bars: make([]Bar, len(begins)), Sites: []SiteTotals{}}
 	bars := make([]counts, len(begins))
-	sites := map[string]*counts{}
-	var total counts
+	type perSite struct {
+		counts
+		bars []int64
+	}
+	sites := map[string]*perSite{}
+	var total, current, previous counts
 	db := l.store.conn()
-	rows, err := db.QueryContext(ctx, "SELECT hour, site, "+strings.Join(hourColumns, ", ")+" FROM hourly WHERE hour >= ?", begins[0].Unix())
+	thisHour := time.Unix(l.options.Now().Unix()/3600*3600, 0).In(loc)
+	from, compared := before(period, begins[0])
+	until, _ := before(period, thisHour)
+	if compared {
+		var oldest sql.NullInt64
+		if err := db.QueryRowContext(ctx, "SELECT min(hour) FROM hourly").Scan(&oldest); err != nil {
+			l.checkRead(db, err)
+			return Stats{}, err
+		}
+		compared = oldest.Valid && oldest.Int64 <= from.Unix()
+	}
+	if !compared {
+		from = begins[0]
+	}
+	rows, err := db.QueryContext(ctx, "SELECT hour, site, "+strings.Join(hourColumns, ", ")+" FROM hourly WHERE hour >= ?", from.Unix())
 	if err != nil {
 		l.checkRead(db, err)
 		return Stats{}, err
@@ -125,20 +163,31 @@ func (l *Service) Stats(ctx context.Context, period string, site *string, loc *t
 		if err := rows.Scan(append([]any{&key.hour, &key.site}, c.fields()...)...); err != nil {
 			return Stats{}, err
 		}
-		if key.site == "" {
+		earlier := key.hour < begins[0].Unix()
+		if key.site == "" && !earlier {
 			out.Others += c.total()
 		}
 		if site == nil && key.site == "" || site != nil && key.site != *site {
 			continue
+		}
+		if earlier {
+			if key.hour < until.Unix() {
+				previous.merge(&c)
+			}
+			continue
+		}
+		if key.hour < thisHour.Unix() {
+			current.merge(&c)
 		}
 		// La dernière barre commencée avant cette heure.
 		i := sort.Search(len(begins), func(i int) bool { return begins[i].Unix() > key.hour }) - 1
 		bars[i].merge(&c)
 		total.merge(&c)
 		if sites[key.site] == nil {
-			sites[key.site] = &counts{}
+			sites[key.site] = &perSite{bars: make([]int64, len(begins))}
 		}
 		sites[key.site].merge(&c)
+		sites[key.site].bars[i] += c.total()
 	}
 	if err := rows.Err(); err != nil {
 		return Stats{}, err
@@ -147,14 +196,16 @@ func (l *Service) Stats(ctx context.Context, period string, site *string, loc *t
 		out.Bars[i] = Bar{begins[i].Unix(), bars[i].totals()}
 	}
 	out.Total = total.totals()
+	if compared {
+		out.Compared = &Comparison{current.totals(), previous.totals()}
+	}
 	if site == nil {
 		for name, c := range sites {
-			out.Sites = append(out.Sites, SiteTotals{name, c.totals()})
+			out.Sites = append(out.Sites, SiteTotals{name, c.bars, c.totals()})
 		}
 		slices.SortFunc(out.Sites, func(a, b SiteTotals) int {
 			return cmp.Or(cmp.Compare(b.Requests, a.Requests), cmp.Compare(a.Site, b.Site))
 		})
-		out.Sites = out.Sites[:min(len(out.Sites), topSize)]
 	}
 	return out, nil
 }
