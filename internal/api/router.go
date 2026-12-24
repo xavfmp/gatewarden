@@ -39,6 +39,8 @@ type RouterConfig struct {
 	Restart       func()                 // redémarre Gatewarden, une restauration étant prête ; ne doit pas bloquer
 	AdminPort     int                    // port de l'interface, qu'un stream ne doit pas viser
 	RequestLog    *logs.Service          // requêtes reçues par les sites ; nil si leur base n'a pas pu être ouverte
+	// ConnectorImage est l'image des connecteurs, écrite dans le fichier à lancer.
+	ConnectorImage string
 	// RequestLogError dit pourquoi, par un code d'erreur.
 	RequestLogError string
 }
@@ -74,6 +76,7 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt.directoryRoutes()
 	rt.dnsRoutes()
 	rt.streamRoutes()
+	rt.connectorRoutes()
 	rt.customCertRoutes()
 	rt.backupRoutes()
 	rt.securityRoutes()

@@ -35,13 +35,13 @@ func (s *Service) change(ctx context.Context, at time.Time, user, action string,
 
 	var sent bool // Caddy a peut-être la nouvelle configuration
 	var options caddycfg.Options
+	var state store.Snapshot
 	err := s.store.Tx(ctx, func(tx *sql.Tx) error {
 		info, err := mutate(tx)
 		if err != nil {
 			return err
 		}
-		state, err := store.SnapshotIn(ctx, tx)
-		if err != nil {
+		if state, err = store.SnapshotIn(ctx, tx); err != nil {
 			return err
 		}
 		var cfg []byte
@@ -63,6 +63,7 @@ func (s *Service) change(ctx context.Context, at time.Time, user, action string,
 	switch {
 	case err == nil:
 		s.setLastError(nil)
+		s.applyTunnels(state)
 		pruneSecretFiles(options)
 	case sent:
 		// La base n'a rien gardé mais Caddy a pu charger le changement. Le délai
@@ -70,6 +71,11 @@ func (s *Service) change(ctx context.Context, at time.Time, user, action string,
 		restore, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		s.reapplyLocked(restore)
+	default:
+		// Les portes ouvertes pour un changement refusé n'ont plus lieu d'être.
+		if before, err := s.store.Snapshot(ctx); err == nil {
+			s.applyTunnels(before)
+		}
 	}
 	return err
 }

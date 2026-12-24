@@ -237,6 +237,15 @@ func codeOf(err error) string {
 	return fmt.Sprint(err)
 }
 
+// test joint r, puis raccroche.
+func test(g *Gateway, r Route) error {
+	c, err := g.Dial(context.Background(), r)
+	if err == nil {
+		c.Close()
+	}
+	return err
+}
+
 // TestTunnel : requêtes et envois servis, états, raison de chaque échec, corps relayé
 // intact dans les deux sens.
 func TestTunnel(t *testing.T) {
@@ -256,15 +265,15 @@ func TestTunnel(t *testing.T) {
 		t.Errorf("%+v", s)
 	}
 	for target, code := range map[string]string{address: "", closedPort(t): CodeRefused, "nom-absent.invalid:80": CodeUnknownName, "sans-port": CodeProtocol, "a:99999": CodeProtocol, "a:80\n{}": CodeProtocol} {
-		if got := codeOf(b.g.Test(t.Context(), Route{1, "tcp", target})); got != code && !(code == "" && got == "<nil>") {
+		if got := codeOf(test(b.g, Route{ConnectorID: 1, Network: "tcp", Target: target})); got != code && !(code == "" && got == "<nil>") {
 			t.Errorf("%q : %q, attendu %q", target, got, code)
 		}
 	}
-	if got := codeOf(b.g.Test(t.Context(), Route{2, "tcp", address})); got != CodeOffline {
+	if got := codeOf(test(b.g, Route{ConnectorID: 2, Network: "tcp", Target: address})); got != CodeOffline {
 		t.Error(got)
 	}
 	// Une demande plus longue que permis ne bloque rien.
-	if got := codeOf(b.g.Test(t.Context(), Route{1, "tcp", strings.Repeat("a", 9000) + ":80"})); got != CodeProtocol && got != CodeOffline {
+	if got := codeOf(test(b.g, Route{ConnectorID: 1, Network: "tcp", Target: strings.Repeat("a", 9000) + ":80"})); got != CodeProtocol && got != CodeOffline {
 		t.Error(got)
 	}
 }
@@ -455,7 +464,7 @@ func TestPortTaken(t *testing.T) {
 	}
 	k := connector.NewPrivateKey()
 	s.Connectors = []connector.Connector{{ID: 1, Enabled: true, Address: netip.MustParseAddr("198.18.77.2"), Public: k.Public()}}
-	s.Routes = []Route{{1, "tcp", "a:1"}}
+	s.Routes = []Route{{ConnectorID: 1, Network: "tcp", Target: "a:1"}}
 	if _, err := g.Open(s.Routes); err != nil {
 		t.Fatal(err)
 	}
@@ -510,7 +519,7 @@ func echoUDP(t *testing.T) string {
 func TestRelayUDP(t *testing.T) {
 	t.Parallel()
 	b := newBench(t, 1)
-	r, err := b.g.listenUDP(Route{1, "udp", echoUDP(t)}, 700*time.Millisecond, 3)
+	r, err := b.g.listenUDP(Route{ConnectorID: 1, Network: "udp", Target: echoUDP(t)}, 700*time.Millisecond, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -553,7 +562,7 @@ func TestRelayUDP(t *testing.T) {
 		t.Error("nombre de sessions non borné")
 	}
 	// Cible absente : les paquets se perdent, rien ne se bloque.
-	none, err := b.g.listenUDP(Route{1, "udp", closedPort(t)}, time.Second, 3)
+	none, err := b.g.listenUDP(Route{ConnectorID: 1, Network: "udp", Target: closedPort(t)}, time.Second, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -597,7 +606,8 @@ func TestApply(t *testing.T) {
 	before := runtime.NumGoroutine()
 	for i := range 200 {
 		s := b.state
-		s.Routes = []Route{{2, "tcp", other}, {2, "udp", other}, {2, "tcp", "autre:" + strconv.Itoa(i+1)}}
+		s.Routes = []Route{{ConnectorID: 2, Network: "tcp", Target: other}, {ConnectorID: 2, Network: "udp", Target: other},
+			{ConnectorID: 2, Network: "tcp", Target: "autre:" + strconv.Itoa(i+1)}}
 		if _, err := b.g.Open(s.Routes); err != nil {
 			t.Fatal(err)
 		}
@@ -674,10 +684,10 @@ func TestAllow(t *testing.T) {
 		b := newBench(t, 1, func(a *Agent) { a.Allow = allow })
 		// localhost mène à une adresse permise, sur un autre port.
 		for target, code := range map[string]string{ok: "<nil>", other: CodeNotAllowed, "localhost:" + port: CodeNotAllowed, "exemple:" + port: CodeUnknownName} {
-			if got := codeOf(b.g.Test(t.Context(), Route{1, "tcp", target})); got != code {
+			if got := codeOf(test(b.g, Route{ConnectorID: 1, Network: "tcp", Target: target})); got != code {
 				t.Errorf("%s : %s, attendu %s", target, got, code)
 			}
-			if got := codeOf(b.g.Test(t.Context(), Route{1, "udp", target})); got != code {
+			if got := codeOf(test(b.g, Route{ConnectorID: 1, Network: "udp", Target: target})); got != code {
 				t.Errorf("%s en UDP : %s, attendu %s", target, got, code)
 			}
 		}

@@ -31,6 +31,9 @@ type Settings struct {
 	// port UDP publié pour les connecteurs (GATEWARDEN_WIREGUARD_PORT) ; 0 :
 	// connecteurs non proposés
 	WireGuardPort int
+	// image des connecteurs, écrite dans le fichier à lancer sur la machine distante
+	// (GATEWARDEN_CONNECTOR_IMAGE) ; vide : celle de cette version
+	ConnectorImage string
 	// API locale de CrowdSec et clé de lecture (GATEWARDEN_CROWDSEC_URL et
 	// GATEWARDEN_CROWDSEC_KEY) ; vides : CrowdSec n'est pas proposé
 	CrowdSecURL, CrowdSecKey string
@@ -68,6 +71,7 @@ func Load(getenv func(string) string) (Settings, error) {
 		CrowdSecKey: getenv("GATEWARDEN_CROWDSEC_KEY"),
 		AccessLog:   or("GATEWARDEN_ACCESS_LOG", "/var/log/gatewarden/access.log"),
 
+		ConnectorImage:  getenv("GATEWARDEN_CONNECTOR_IMAGE"),
 		AdminAllowProxy: getenv("GATEWARDEN_ADMIN_ALLOW_PROXY") == "true",
 	}
 	for _, r := range strings.Split(getenv("GATEWARDEN_ACME_DNS_RESOLVERS"), ",") {

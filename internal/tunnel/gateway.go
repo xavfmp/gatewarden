@@ -29,11 +29,7 @@ import (
 const patience = 30 * time.Second
 
 // Route est une cible à joindre par un connecteur.
-type Route struct {
-	ConnectorID int64
-	Network     string // tcp ou udp
-	Target      string // hôte:port, vu du connecteur
-}
+type Route = connector.Route
 
 // State est ce que la base demande aux tunnels.
 type State struct {
@@ -227,14 +223,14 @@ func (g *Gateway) dial(ctx context.Context, r Route) (*remoteConn, error) {
 	return l.dial(ctx, r.Network, r.Target)
 }
 
-// Test essaie de joindre une cible. L'erreur est une *TargetError. En UDP, seul le nom
-// est vérifié : une cible muette ne se distingue pas d'une cible absente.
-func (g *Gateway) Test(ctx context.Context, r Route) error {
+// Dial joint la cible de r. L'erreur est une *TargetError. En UDP, seul le nom est
+// vérifié : une cible muette ne se distingue pas d'une cible absente.
+func (g *Gateway) Dial(ctx context.Context, r Route) (net.Conn, error) {
 	c, err := g.dial(ctx, r)
 	if err != nil {
-		return err
+		return nil, err // surtout pas un *remoteConn nul
 	}
-	return c.Close()
+	return c, nil
 }
 
 // Status renvoie l'état de chaque connecteur activé.
@@ -423,10 +419,13 @@ func (l *link) wait(ctx context.Context) error {
 // remoteConn est une connexion acceptée par un connecteur.
 type remoteConn struct {
 	halfCloser
-	reader *bufio.Reader // à lire à la place de la connexion
+	reader *bufio.Reader // a pu lire d'avance
 	answer response
 	forget func()
 }
+
+// Read lit ce qu'envoie la cible.
+func (c *remoteConn) Read(p []byte) (int, error) { return c.reader.Read(p) }
 
 // Close ferme la connexion et l'oublie.
 func (c *remoteConn) Close() error {
@@ -511,7 +510,7 @@ func (g *Gateway) openTCP(r Route) (*relay, error) {
 					return // Caddy répond 502
 				}
 				defer remote.Close()
-				pipe(c.(*net.UnixConn), remote, remote.reader)
+				pipe(c.(*net.UnixConn), remote, remote)
 			}()
 		}
 	}()

@@ -3,17 +3,30 @@ package api
 import (
 	"context"
 	"log"
+	"net"
 	"sync"
 
 	"gatewarden/internal/caddycfg"
+	"gatewarden/internal/connector"
 	"gatewarden/internal/dnsprovider"
 	"gatewarden/internal/store"
+	"gatewarden/internal/tunnel"
 )
 
 // Engine est ce que le service attend du moteur (voir engine.Engine).
 type Engine interface {
 	Apply(ctx context.Context, cfg []byte) error
 	Running() bool
+}
+
+// Tunnels est ce que l'API attend des tunnels (voir tunnel.Gateway).
+type Tunnels interface {
+	Port() int
+	Err() error
+	Open(routes []connector.Route) (map[connector.Route]string, error)
+	Apply(tunnel.State) error
+	Status() map[int64]tunnel.Status
+	Dial(ctx context.Context, r connector.Route) (net.Conn, error)
 }
 
 // Service applique les changements : la base d'abord, puis Caddy.
@@ -23,6 +36,10 @@ type Service struct {
 	options caddycfg.Options
 	// Secrets masque les identifiants DNS, les clés privées importées et la clé de CrowdSec dans les messages et les journaux.
 	Secrets *dnsprovider.Redactor
+
+	// Tunnels mène aux connecteurs ; à régler avant le premier Reapply. Nil : aucun
+	// site ne peut passer par un connecteur.
+	Tunnels Tunnels
 
 	write sync.Mutex // un seul changement de configuration à la fois
 
@@ -70,6 +87,13 @@ func (s *Service) configuration(state store.Snapshot) ([]byte, caddycfg.Options,
 	if err != nil {
 		return nil, options, err
 	}
+	// Les nouvelles portes s'ouvrent avant que Caddy ne les emploie ; les anciennes ne se
+	// ferment qu'ensuite (applyTunnels).
+	if routes := connector.Routes(state.Hosts, state.Streams); s.Tunnels != nil && len(routes) > 0 {
+		if options.Remote, err = s.Tunnels.Open(routes); err != nil {
+			return nil, options, err
+		}
+	}
 	cfg, err := caddycfg.Build(state.Hosts, state.Streams, options)
 	return cfg, options, err
 }
@@ -84,11 +108,32 @@ func (s *Service) apply(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := s.engine.Apply(ctx, cfg); err != nil {
+	err = s.engine.Apply(ctx, cfg)
+	s.applyTunnels(state)
+	if err != nil {
 		return err
 	}
 	pruneSecretFiles(options)
 	return nil
+}
+
+// applyTunnels met les tunnels dans l'état de la base. Un échec, port déjà pris par
+// exemple, ne touche que les sites distants : l'interface le montre (voir Tunnels.Err).
+func (s *Service) applyTunnels(state store.Snapshot) {
+	if s.Tunnels == nil {
+		return
+	}
+	// Confiées au masque des journaux, sous les deux formes où un message les citerait.
+	if len(state.Connectors) > 0 {
+		s.Secrets.Add(state.ConnectorSettings.Private.Encode(), state.ConnectorSettings.Private.Hex())
+	}
+	for _, c := range state.Connectors {
+		s.Secrets.Add(c.Shared.Encode(), c.Shared.Hex())
+	}
+	if err := s.Tunnels.Apply(tunnel.State{Key: state.ConnectorSettings.Private, Connectors: state.Connectors,
+		Routes: connector.Routes(state.Hosts, state.Streams)}); err != nil {
+		log.Printf("connecteurs : %v", err)
+	}
 }
 
 // reapplyLocked est Reapply quand le verrou d'écriture est déjà tenu.

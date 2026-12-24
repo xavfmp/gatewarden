@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -29,6 +30,7 @@ import (
 	"gatewarden/internal/portal"
 	"gatewarden/internal/settings"
 	"gatewarden/internal/store"
+	"gatewarden/internal/tunnel"
 	"gatewarden/internal/version"
 	"gatewarden/internal/waf"
 	"gatewarden/web"
@@ -130,6 +132,14 @@ func run(ctx context.Context) (restart bool, err error) {
 	// comme tout ce qui est sensible, et non dans la couche du conteneur.
 	caddy.Env = []string{"TMPDIR=" + tmp}
 	service := api.NewService(db, caddy, options)
+	// Les connecteurs appellent Gatewarden sur ce port ; Caddy joint leurs cibles par
+	// des sockets, à côté de la sienne.
+	tunnels, err := tunnel.NewGateway(cfg.WireGuardPort, filepath.Join(filepath.Dir(cfg.CaddySocket), "remote"))
+	if err != nil {
+		return false, fmt.Errorf("connecteurs : %w", err)
+	}
+	defer tunnels.Close()
+	service.Tunnels = tunnels
 	// Les journaux de Caddy passent par le masque des secrets, puis par le relevé
 	// du WAF, qui retire ce que les visiteurs ont envoyé, avant d'aller sur la
 	// sortie d'erreur et au relevé des échecs de certificat.
@@ -191,7 +201,8 @@ func run(ctx context.Context) (restart bool, err error) {
 		FreeDisk:   func() (uint64, error) { return freeDisk(cfg.DataDir) },
 		RequestLog: requestLog, RequestLogError: requestLogError,
 		DataDir: cfg.DataDir, Restart: sync.OnceFunc(func() { close(restarting) }),
-		StreamPorts: cfg.StreamPorts, AdminPort: cfg.AdminPort()})
+		ConnectorImage: cmp.Or(cfg.ConnectorImage, version.ConnectorImage()),
+		StreamPorts:    cfg.StreamPorts, AdminPort: cfg.AdminPort()})
 	srv := &http.Server{Addr: cfg.AdminAddr, Handler: handler,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}
 

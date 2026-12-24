@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"gatewarden/internal/host"
 )
@@ -69,7 +70,8 @@ func (c Connector) Validate() []host.FieldError {
 	if c.Name == "" {
 		return []host.FieldError{{Field: "name", Code: "required"}}
 	}
-	if len(c.Name) > maxName {
+	// Le nom est écrit dans un commentaire du fichier Compose.
+	if len(c.Name) > maxName || strings.ContainsFunc(c.Name, unicode.IsControl) {
 		return []host.FieldError{{Field: "name", Code: "invalid"}}
 	}
 	return nil

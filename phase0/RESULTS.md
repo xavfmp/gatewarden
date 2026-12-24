@@ -236,3 +236,17 @@ base sur disque local. Reproduire : `BENCH=1`, `go test -run TestLogThroughput
 Objectif (`full` ≥ 60 % de `off`) atteint, sans une requête perdue. C'est le pire cas :
 la cible répond aussitôt, et tout se partage les mêmes processeurs. Non mesuré :
 disque lent, ARM64.
+
+## Site joint par un connecteur (phase 5)
+
+`TestRemoteThroughput` (`internal/caddycfg`, avec `BENCH=1`) : vrai Caddy, vrai tunnel WireGuard,
+client, Gatewarden, connecteur et cible sur la même machine ; cible vide, 32 connexions, 5 s,
+deux exécutions.
+
+| Site | Requêtes/s | p50 | p99 | Débit gardé |
+|---|---|---|---|---|
+| direct | 55 000 à 55 100 | 0,45 ms | 2,5 ms | 100 % |
+| par un connecteur | 23 500 à 23 700 | 1,23 ms | 3,7 ms | 43 % |
+
+Objectif (≥ 35 % du direct) atteint. C'est le pire cas : le chiffrement des deux bouts se partage
+les mêmes processeurs, et la cible répond aussitôt. Non mesuré : une vraie ligne Internet, ARM64.

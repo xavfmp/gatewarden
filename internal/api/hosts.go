@@ -37,6 +37,9 @@ func hostError(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrNoAccount):
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation",
 			"fields": []host.FieldError{{Field: "dnsAccountId", Code: "invalid"}}})
+	case errors.Is(err, store.ErrNoConnector):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation",
+			"fields": []host.FieldError{{Field: "connectorId", Code: "invalid"}}})
 	case errors.As(err, &rejected):
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "config_rejected", "detail": rejected.Message})
 	case errors.Is(err, store.ErrNotFound):

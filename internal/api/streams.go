@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"gatewarden/internal/connector"
 	"gatewarden/internal/host"
 	"gatewarden/internal/settings"
 	"gatewarden/internal/store"
@@ -77,8 +78,11 @@ func (rt *router) adminTarget(ctx context.Context, x stream.Stream) string {
 	if rt.config.AllowProxied || x.Protocol != "tcp" || !x.Enabled {
 		return ""
 	}
-	if code := rt.staticTarget(ctx, x); code != "" {
-		return code
+	// L'adresse du port d'administration ne se reconnaît que de ce côté du tunnel.
+	if x.ConnectorID == nil {
+		if code := rt.staticTarget(ctx, x); code != "" {
+			return code
+		}
 	}
 	if rt.reachesAdmin(ctx, x) {
 		return "admin_target"
@@ -129,6 +133,12 @@ func (rt *router) reachesAdmin(ctx context.Context, x stream.Stream) bool {
 	// Transport neuf : ni proxy de l'environnement, ni connexion conservée, ni
 	// redirection suivie.
 	transport := &http.Transport{DisableKeepAlives: true}
+	if route, ok := connector.StreamRoute(x); ok {
+		if rt.service.Tunnels == nil {
+			return false
+		}
+		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) { return rt.service.Tunnels.Dial(ctx, route) }
+	}
 	resp, err := transport.RoundTrip(req)
 	if err != nil {
 		return false

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"gatewarden/internal/connector"
 	"gatewarden/internal/host"
 	"gatewarden/internal/portal"
 	"gatewarden/internal/stream"
@@ -32,7 +33,9 @@ type Options struct {
 	CrowdSec          *CrowdSec             // nil : aucun hôte n'est protégé par CrowdSec
 	DNSResolvers      []string              // vérification de propagation ; vide : ceux du système
 	PortalSocket      string                // socket Unix du portail ; vide : aucun site réservé
-	RequestLog        bool                  // écrit une ligne par requête, selon le niveau de chaque hôte
+	// Remote donne l'adresse locale de chaque cible à joindre par un connecteur.
+	Remote     map[connector.Route]string
+	RequestLog bool // écrit une ligne par requête, selon le niveau de chaque hôte
 }
 
 // DNSAccount est le fournisseur DNS à configurer pour un compte.
@@ -246,7 +249,12 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 		"tls":  tlsApp,
 		"http": object{"servers": servers},
 	}
-	if servers := streamServers(streams); len(servers) > 0 {
+	for _, r := range connector.Routes(sorted, streams) {
+		if o.Remote[r] == "" {
+			return nil, fmt.Errorf("cible %s : aucun chemin vers le connecteur %d", r.Target, r.ConnectorID)
+		}
+	}
+	if servers := streamServers(streams, o); len(servers) > 0 {
 		apps["layer4"] = object{"servers": servers}
 	}
 	if o.CrowdSec != nil {
@@ -267,13 +275,16 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 
 // streamServers renvoie un serveur layer4 par stream activé. La base garantit
 // qu'un port n'a qu'un stream par protocole : Caddy, lui, ne le vérifie pas.
-func streamServers(streams []stream.Stream) object {
+func streamServers(streams []stream.Stream, o Options) object {
 	servers := object{}
 	for _, s := range streams {
 		if !s.Enabled {
 			continue
 		}
 		target := s.Protocol + "/" + net.JoinHostPort(s.TargetHost, strconv.Itoa(s.TargetPort))
+		if r, ok := connector.StreamRoute(s); ok {
+			target = o.Remote[r]
+		}
 		servers[fmt.Sprintf("%s-%d", s.Protocol, s.ListenPort)] = object{
 			"listen": []string{fmt.Sprintf("%s/:%d", s.Protocol, s.ListenPort)},
 			"routes": []any{object{"handle": []any{object{
@@ -438,6 +449,10 @@ func proxy(h host.Host, o Options) object {
 		if h.SkipTargetVerify {
 			tls["insecure_skip_verify"] = true
 		}
+		if h.ConnectorID != nil {
+			// Sinon Caddy annoncerait, et vérifierait, le nom de la socket locale.
+			tls["server_name"] = h.TargetHost
+		}
 		transport["tls"] = tls
 	}
 	// La cible voit le nom demandé, en HTTPS aussi (Caddy le remplacerait par
@@ -453,10 +468,14 @@ func proxy(h host.Host, o Options) object {
 	if hidden != nil {
 		request["replace"] = object{"Cookie": append(hidden, object{"search_regexp": leftoverRE, "replace": ""})}
 	}
+	dial := net.JoinHostPort(h.TargetHost, strconv.Itoa(h.TargetPort))
+	if r, ok := connector.HostRoute(h); ok {
+		dial = o.Remote[r]
+	}
 	out := object{
 		"handler":   "reverse_proxy",
 		"headers":   object{"request": request},
-		"upstreams": []any{object{"dial": net.JoinHostPort(h.TargetHost, strconv.Itoa(h.TargetPort))}},
+		"upstreams": []any{object{"dial": dial}},
 		"transport": transport,
 		// Les WebSocket survivent 24 h à un changement de configuration.
 		"stream_close_delay": "24h",
