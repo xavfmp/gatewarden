@@ -1,4 +1,4 @@
-<!-- Cadre de l'application : navigation latérale, rangée par usage. -->
+<!-- Cadre de l'application : navigation latérale rangée par usage, page, pied de page. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import Logo from "./Logo.svelte";
@@ -36,8 +36,15 @@
         </select>
         <button type="button" class="quiet" onclick={onlogout}>{t("nav.logout")}</button>
       </div>
-      <small>{t("nav.version", { version })} {#if source}<a href={source} target="_blank" rel="noreferrer">{t("nav.source")}</a>{/if}</small>
     </div>
   </nav>
   <main>{@render children()}</main>
+  <!-- L'adresse du code vient du serveur : qui publie une version modifiée y met la
+       sienne (AGPL, article 13). Le lien GitHub mène toujours au projet d'origine. -->
+  <footer>
+    <span>{t("app.name")} {version}</span>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">{t("footer.licence")}</a>
+    {#if source}<a href={source} target="_blank" rel="noreferrer">{t("footer.source")}</a>{/if}
+    <a href="https://github.com/xavfmp/gatewarden" target="_blank" rel="noreferrer">GitHub</a>
+  </footer>
 </div>

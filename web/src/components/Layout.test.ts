@@ -1,4 +1,4 @@
-/** Menu : pages rangées par usage ; pied : version, licence et adresse du code. */
+/** Menu : pages rangées par usage ; pied de page : version, licence et liens. */
 import { cleanup, render, screen, within } from "@testing-library/svelte";
 import { createRawSnippet } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,18 +9,24 @@ afterEach(cleanup);
 const props = { route: "#/", email: "a@b.fr", onlogout: () => {}, children: createRawSnippet(() => ({ render: () => "<p></p>" })) };
 
 describe("Layout", () => {
-  it("donne la version, la licence et le lien vers le code", () => {
+  it("donne en pied de page la version, la licence, son code et le projet", () => {
     setLocale("fr");
     render(Layout, { ...props, version: "0.1.0", source: "https://exemple.fr/code" });
-    expect(screen.getByText(/0\.1\.0/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Code source/ }).getAttribute("href")).toBe("https://exemple.fr/code");
+    const footer = within(screen.getByRole("contentinfo"));
+    expect(footer.getByText("Gatewarden 0.1.0")).toBeTruthy();
+    const links = footer.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")]);
+    expect(links).toEqual([
+      ["Licence AGPL-3.0", "https://www.gnu.org/licenses/agpl-3.0.html"],
+      ["Code source de cette version", "https://exemple.fr/code"],
+      ["GitHub", "https://github.com/xavfmp/gatewarden"],
+    ]);
   });
 
-  it("n'invente pas de lien quand l'adresse du code est inconnue", () => {
+  it("n'invente pas l'adresse du code quand elle est inconnue", () => {
     setLocale("fr");
     render(Layout, { ...props, version: "dev", source: "" });
-    expect(screen.getByText(/AGPL-3\.0/)).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Code source/ })).toBeNull();
+    const footer = within(screen.getByRole("contentinfo"));
+    expect(footer.getAllByRole("link").map((a) => a.textContent)).toEqual(["Licence AGPL-3.0", "GitHub"]);
   });
 
   it("range chaque page sous un titre, et montre celle qui est ouverte", () => {

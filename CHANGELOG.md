@@ -12,6 +12,7 @@ demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 - Hôtes, streams, connecteurs, membres et autres listes en tableaux. Celle des hôtes
   proxy montre protection, trafic, erreurs et certificat de chaque site.
 - Statistiques sur deux colonnes, menu rangé par usage, logo et icône d'onglet.
+- Pied de page : version, licence, code source et lien vers le projet sur GitHub.
 - L'administration vise maintenant un ordinateur (fenêtre d'au moins 1024 pixels). Sur
   téléphone, elle s'affiche en réduction. Les pages de vos membres ne changent pas.
 
