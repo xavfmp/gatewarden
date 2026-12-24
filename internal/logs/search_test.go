@@ -3,7 +3,9 @@ package logs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
+	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -311,4 +313,38 @@ func TestTop(t *testing.T) {
 	if top, err = l.Top(t.Context(), "7d", &b, time.UTC); err != nil || len(top.IPs) != 1 || len(top.NotFound) != 0 || top.NotFound == nil {
 		t.Fatalf("%v %+v", err, top)
 	}
+}
+
+// TestSearchSpeed mesure les recherches les plus longues sur une base au maximum,
+// avec BENCH=1 seulement.
+func TestSearchSpeed(t *testing.T) {
+	if os.Getenv("BENCH") == "" {
+		t.Skip("mesure : BENCH=1")
+	}
+	l := start(t, temp(t), Options{Now: func() time.Time { return now }})
+	l.budget = time.Minute
+	const total, size = 1_500_000, 50_000
+	for i := range total / size {
+		rs := make([]Request, size)
+		for j := range rs {
+			n := i*size + j
+			rs[j] = Request{At: now.UnixMilli() - int64(total-n)*1000, Site: "a.fr", Host: "a.fr", IP: netip.AddrFrom4([4]byte{10, byte(n % 251), byte(n % 241), 1}).String(),
+				Method: "GET", Path: fmt.Sprintf("/articles/%d/voir", n%20011), Status: 200 + 204*(n%7/6), Agent: "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", Proto: "HTTP/2.0"}
+		}
+		fill(t, l, rs...)
+	}
+	size64, _, _ := l.store.size(t.Context())
+	t.Logf("%d requêtes, %d Mio", total, size64>>20)
+	measure := func(name string, f func() error) {
+		start := time.Now()
+		err := f()
+		t.Logf("%s : %v %v", name, time.Since(start).Round(time.Millisecond), err)
+	}
+	for name, f := range map[string]Filter{"texte absent": {Text: "introuvable"}, "adresse absente": {IP: netip.MustParsePrefix("192.0.2.1/32")},
+		"réseau absent": {IP: netip.MustParsePrefix("192.0.2.0/24")}, "première page": {}, "une heure ancienne": {From: now.UnixMilli() - 15*86400_000, To: now.UnixMilli() - 15*86400_000 + 3600_000}} {
+		measure(name, func() error { _, err := l.Search(t.Context(), f); return err })
+	}
+	measure("classements 12 mois", func() error { _, err := l.Top(t.Context(), "12m", nil, time.UTC); return err })
+	measure("état", func() error { _, err := l.Status(t.Context()); return err })
+	measure("tout effacer", func() error { return l.Clear(t.Context()) })
 }
