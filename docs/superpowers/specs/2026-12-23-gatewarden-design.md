@@ -118,7 +118,7 @@ Présenté clairement dans l'interface :
 
 ## Ce qui est laissé au builder
 
-Framework de l'interface et bibliothèque de composants ; schéma de la base ; format de stockage des logs (SQLite avec index plein texte, ou un moteur plus adapté si les volumes l'exigent) ; stratégie de mise à jour de Caddy ; format d'import / export de la configuration ; tests (au minimum : génération de config, API, parcours principaux de l'interface).
+Framework de l'interface et bibliothèque de composants ; schéma de la base ; format de stockage des logs (tranché en phase 4 : une base SQLite à part, sans index plein texte, voir son plan) ; stratégie de mise à jour de Caddy ; format d'import / export de la configuration ; tests (au minimum : génération de config, API, parcours principaux de l'interface).
 
 ## Décisions prises par moi après relecture « builder » (à contester si besoin)
 
