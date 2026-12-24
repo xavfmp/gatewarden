@@ -1,18 +1,25 @@
-<!-- Vue d'ensemble : hôtes actifs par variante, état du serveur proxy, dernier échec. -->
+<!-- Vue d'ensemble : trafic du jour, hôtes actifs par variante, état du serveur proxy, dernier échec. -->
 <script lang="ts">
-  import { ApiError, api, type Certificate, type Host, type HostKind, type SecurityStatus } from "../lib/api";
+  import { ApiError, api, type Certificate, type Host, type HostKind, type LogSettings, type SecurityStatus, type Stats } from "../lib/api";
+  import { integer, timeZone } from "../lib/format";
   import { locale, translator } from "../lib/i18n";
+  import { logWarnings, requestsLink } from "../lib/requests";
   import { warnings } from "../lib/security";
 
   let t = $derived(translator($locale));
   let data = $state<{ active: Record<HostKind, number>; attention: number; caddy: boolean; lastError: string } | null>(null);
   let security = $state<SecurityStatus | null>(null);
+  let log = $state<LogSettings | null>(null);
+  let traffic = $state<Stats | null>(null);
   let error = $state("");
 
   // À part : CrowdSec en panne met trois secondes à ne pas répondre.
   api<SecurityStatus>("GET", "/api/security/status")
     .then((s) => (security = s))
     .catch(() => {});
+  // Sans journal, le reste du tableau de bord vaut toujours.
+  api<LogSettings>("GET", "/api/logs/settings").then((s) => (log = s)).catch(() => {});
+  api<Stats>("GET", `/api/stats?period=24h&tz=${encodeURIComponent(timeZone())}`).then((s) => (traffic = s)).catch(() => {});
   // Une variante inutilisée n'encombre pas le tableau, sauf les proxys.
   const kinds = [["proxy", "#/hosts"], ["redirect", "#/redirects"], ["notfound", "#/notfound"]] as const;
 
@@ -44,7 +51,16 @@
       <div class="alert" role="alert"><p>{t(key, { address: security.crowdsec.sharedAddress })}</p></div>
     {/each}
   {/if}
+  {#if log}
+    {#each logWarnings(log) as w}
+      <div class="alert" role="alert"><p>{t(w.key, { ...w.params })}</p></div>
+    {/each}
+  {/if}
   <dl class="facts">
+    {#if traffic}
+      <div><dt>{t("dashboard.requests")}</dt><dd><a href="#/stats">{integer(traffic.total.requests, $locale)}</a></dd></div>
+      <div><dt>{t("dashboard.serverErrors")}</dt><dd class={{ bad: traffic.total.serverErrors }}><a href={requestsLink({ status: "5xx", from: String(traffic.bars[0].at * 1000) })}>{integer(traffic.total.serverErrors, $locale)}</a></dd></div>
+    {/if}
     {#each kinds as [kind, href]}
       {#if kind === "proxy" || data.active[kind]}<div><dt>{t(`dashboard.${kind}`)}</dt><dd><a {href}>{data.active[kind]}</a></dd></div>{/if}
     {/each}

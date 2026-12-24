@@ -150,7 +150,7 @@ describe("Initialisation", () => {
     render(Setup, { ondone });
     await fireEvent.click(button("Restaurer une sauvegarde"));
     expect(screen.queryByLabelText("Mot de passe")).toBeNull();
-    await type("Jeton d'initialisation", " jeton ");
+    await type("Jeton d’initialisation", " jeton ");
     await pick(file());
     await type("Phrase secrète de la sauvegarde", "une phrase secrète");
     await fireEvent.click(button("Restaurer")); // rien à remplacer : pas de confirmation

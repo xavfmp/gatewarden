@@ -27,6 +27,7 @@
   let error = $state<ApiError | null>(null);
   let busy = $state(false);
   let live = $state(false), waiting = $state(false), skipped = $state(false);
+  let rows = $state<HTMLElement>();
   let opened = $state(0); // requête dépliée
   let detail = $state<RequestDetail | null>(null);
   let detailError = $state("");
@@ -103,7 +104,8 @@
 
   /** Ajoute au direct ce qui est arrivé, sauf si l'on est en train de lire. */
   async function follow() {
-    waiting = document.hidden || window.scrollY > 200;
+    // Le haut de la liste est sorti de l'écran : on lit plus bas, rien ne doit bouger.
+    waiting = document.hidden || (rows?.getBoundingClientRect().top ?? 0) < -100;
     if (waiting || busy) return;
     const mine = generation;
     try {
@@ -224,7 +226,7 @@
     </div>
     <div class="wide">
       <label for="f-text">{t("requests.text")}</label>
-      <input id="f-text" type="search" bind:value={form.text} maxlength="200" />
+      <input id="f-text" type="search" bind:value={form.text} maxlength="200" placeholder={t("requests.textHint")} />
     </div>
     <details bind:open={more}>
       <summary>{t("requests.more")}</summary>
@@ -249,7 +251,7 @@
   </p>
 
   {#if list?.length}
-    <ul class="requests">
+    <ul class="requests" bind:this={rows}>
       {#each list as r (r.id)}
         <li>
           <div class="request">

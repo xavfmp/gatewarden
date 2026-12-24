@@ -50,7 +50,7 @@ describe("Requests", () => {
     expect(list[0]).toContain("Adresse bannie");
     expect(list[1]).toContain("Connexion demandée");
     expect(list[2]).toContain("Pare-feu");
-    expect(list[3]).toContain("Contrôle d'accès en échec");
+    expect(list[3]).toContain("Contrôle d’accès en échec");
   });
 
   it("cherche ce que dit l'adresse de la page, et la met à jour", async () => {
@@ -58,7 +58,7 @@ describe("Requests", () => {
     await screen.findByText("/page-1");
     expect(searches()).toEqual(["/api/requests?site=a.fr&status=5xx"]);
     expect((screen.getByLabelText("Site") as HTMLSelectElement).value).toBe("a.fr");
-    await fireEvent.input(screen.getByLabelText("Chemin, navigateur, provenance ou référence"), { target: { value: " a&b " } });
+    await fireEvent.input(screen.getByLabelText("Contient"), { target: { value: " a&b " } });
     await fireEvent.click(screen.getByRole("button", { name: "Chercher" }));
     expect(location.hash).toBe("#/requests?site=a.fr&status=5xx&text=a%26b");
   });
@@ -77,7 +77,7 @@ describe("Requests", () => {
     open(() => page([request(1, { status: 502 })]), "", { "GET /api/requests/1": { ...request(1, { status: 502, query: "jeton=…", ref: "abc" }), rules: [{ id: 942100, message: "SQL", target: "ARGS:q" }] } });
     const button = await screen.findByRole("button", { name: "Détail de GET /page-1" });
     await fireEvent.click(button);
-    expect(await screen.findByText(/cible qui n'a pas répondu/)).toBeTruthy();
+    expect(await screen.findByText(/cible qui n’a pas répondu/)).toBeTruthy();
     expect(screen.getByText("a.fr/page-1?jeton=…")).toBeTruthy();
     expect(screen.getByText("2 Kio")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Voir dans la page Sécurité" }).getAttribute("href")).toBe("#/security?ref=abc");
@@ -94,7 +94,7 @@ describe("Requests", () => {
   it("continue plus loin sans doublon", async () => {
     const { searches } = open((q) => (q.get("before") === "5" ? page([request(4)]) : page([request(5)], { next: 5 })));
     await screen.findByText("/page-5");
-    expect(screen.getByText(/la recherche n'est pas finie/)).toBeTruthy();
+    expect(screen.getByText(/la recherche n’est pas finie/)).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Chercher plus loin" }));
     expect(await screen.findByText("/page-4")).toBeTruthy();
     expect(screen.getByText("/page-5")).toBeTruthy();
@@ -121,11 +121,11 @@ describe("Requests", () => {
     expect(screen.getAllByRole("listitem").length).toBe(200);
     expect(screen.getByText(/trop rapide/)).toBeTruthy();
     const before = searches().length;
-    vi.stubGlobal("scrollY", 500);
+    const place = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: -500 } as DOMRect);
     await vi.advanceTimersByTimeAsync(6000);
     expect(searches().length).toBe(before);
     expect(screen.getByText(/en pause/)).toBeTruthy();
-    vi.stubGlobal("scrollY", 0);
+    place.mockRestore();
     await vi.advanceTimersByTimeAsync(2000);
     expect(searches().length).toBe(before + 1);
     await fireEvent.click(screen.getByRole("button", { name: "Arrêter le direct" }));
@@ -141,7 +141,7 @@ describe("Requests", () => {
 
   it("règle la durée, et prévient que l'existant reste", async () => {
     const { spy } = open(() => page([]), "", { "PUT /api/logs/settings": { ...settings, maskIp: true, version: 2, keepsAddresses: true } });
-    await screen.findByText(/Aucune requête pour l'instant/);
+    await screen.findByText(/Aucune requête pour l’instant/);
     await fireEvent.click(screen.getByRole("button", { name: "Réglages" }));
     await fireEvent.input(screen.getByLabelText("Jours gardés"), { target: { value: "7" } });
     await fireEvent.click(screen.getByLabelText("Effacer la fin des adresses des visiteurs"));

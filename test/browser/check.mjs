@@ -1,6 +1,7 @@
 /** Parcours d'un membre dans un vrai navigateur. Lancé par run.sh. */
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
+import { request } from "node:https";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const ADMIN = "http://gatewarden:81", PORTAL = "https://auth.portal.test", SITE = "https://photos.site.test/headers";
@@ -127,7 +128,7 @@ try {
   const press = async (label, row = "") => {
     const key = (key, code, more) => Promise.all(["keyDown", "keyUp"].map((type) => cdp("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code, ...more })));
     for (let i = 0; !(await run(`(() => { const e = document.activeElement; return e.innerText.trim() === ${JSON.stringify(label)} && (e.closest("tr, li, article")?.innerText ?? "").includes(${JSON.stringify(row)}); })()`)); i++) {
-      if (i > 60) throw new Error(`${label} hors de portée du clavier`);
+      if (i > 80) throw new Error(`${label} hors de portée du clavier`);
       await key("Tab", 9);
     }
     await key("Enter", 13, { text: "\r" });
@@ -138,6 +139,35 @@ try {
   await sees("Exiger une passkey");
   await shot("admin-acces");
   console.log("administration, au clavier aussi : ok");
+
+  // --- Requêtes et statistiques, avec un peu de trafic.
+  const hit = (path) => new Promise((ok, no) => request({ host: "photos.site.test", path, rejectUnauthorized: false, headers: { "User-Agent": "robot <b>curieux</b>" } }, (r) => r.resume().on("end", ok)).on("error", no).end());
+  for (let i = 0; i < 30; i++) await hit(`/dossier-${i}/un-chemin-assez-long-pour-ne-pas-tenir-sur-un-telephone/index.html?jeton=secret`);
+  await until("requêtes enregistrées", async () => (await api("GET", "/api/requests?text=dossier-29")).requests.length);
+  await open(`${ADMIN}/?3#/requests`);
+  await sees("Connexion demandée");
+  await sees("jeton=…");
+  if ((await text()).includes("secret")) problems.push("valeur d'un paramètre affichée");
+  await shot("admin-requetes");
+  await press("GET /dossier-29/un-chemin-assez-long-pour-ne-pas-tenir-sur-un-telephone/index.html?jeton=…");
+  await sees("réservé aux membres");
+  await shot("admin-requete");
+  await run("scrollTo(0, 0)"); // plus bas, le direct attend la fin de la lecture
+  await button("Suivre en direct");
+  await hit("/en-direct");
+  await sees("/en-direct");
+  await button("Réglages");
+  await sees("Effacer la fin des adresses");
+  await shot("admin-journal");
+  await open(`${ADMIN}/?4#/stats`);
+  await sees("Navigateurs et robots");
+  await shot("admin-statistiques");
+  await run("document.querySelector('.tops').scrollIntoView()");
+  await shot("admin-classements");
+  await open(`${ADMIN}/?5#/`);
+  await sees("Requêtes en 24 h");
+  await shot("admin-tableau");
+  console.log("requêtes, direct et statistiques : ok");
 
   if (problems.length) throw new Error(problems.join("\n"));
   console.log("aucune erreur de script ni de politique de contenu");

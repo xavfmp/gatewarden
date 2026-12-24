@@ -20,6 +20,8 @@ function server(logout: () => Promise<Response>) {
     if (path === "/api/security/status") {
       return reply({ waf: { protected: 0, observing: 0, blocked: 0, observed: 0, diskLow: false }, crowdsec: { state: "disabled", protected: 0, active: 0, populated: false, sharedAddress: "" } });
     }
+    if (path === "/api/logs/settings") return reply({ unavailable: "", status: { lost: 0, paused: false, failing: false, damaged: 0, oldest: 0, size: 0 } });
+    if (path.startsWith("/api/stats")) return new Response('{"error":"logs_unavailable"}', { status: 503 });
     return reply([]);
   }));
 }
