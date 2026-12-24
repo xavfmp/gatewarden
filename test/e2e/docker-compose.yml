@@ -6,7 +6,7 @@ services:
   gatewarden:
     build: ../..
     image: gatewarden:e2e
-    environment:
+    environment: &settings
       GATEWARDEN_ACME_EMAIL: e2e@exemple.test
       GATEWARDEN_ACME_CA: https://pebble:14000/dir
       GATEWARDEN_ACME_CA_ROOT: /certs/pebble.minica.pem
@@ -18,7 +18,17 @@ services:
       - ./certs:/certs:ro
     networks:
       e2e:
-        aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test, app.dns01.test, old.test, closed.test, app.import.test, own.import.test]
+        aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test, app.dns01.test, old.test, closed.test, app.import.test, own.import.test, later.test]
+
+  # Machine neuve, pour la restauration depuis l'écran d'initialisation. Les mêmes
+  # réglages : elle ne doit s'adresser qu'à Pebble.
+  fresh:
+    image: gatewarden:e2e
+    profiles: [test]
+    environment: *settings
+    volumes:
+      - ./certs:/certs:ro
+    networks: [e2e]
 
   upstream:
     build: ../../phase0/upstream
@@ -51,6 +61,7 @@ services:
       - gomod:/go/pkg/mod
       # Racine de l'autorité interne, créée par Caddy.
       - data:/gwdata:ro
+      - scratch:/scratch
     networks: [e2e]
 
 networks:
@@ -58,4 +69,5 @@ networks:
 
 volumes:
   data:
+  scratch:
   gomod:

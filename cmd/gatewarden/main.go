@@ -13,11 +13,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
 	"gatewarden/internal/api"
 	"gatewarden/internal/auth"
+	"gatewarden/internal/backup"
 	"gatewarden/internal/caddycfg"
 	"gatewarden/internal/certs"
 	"gatewarden/internal/engine"
@@ -28,38 +30,61 @@ import (
 
 // main lance le serveur, ou la commande demandée, et quitte avec un code non nul en cas d'erreur.
 func main() {
-	command := run
-	if len(os.Args) > 1 {
-		command = func() error {
-			if os.Args[1] != "reset-password" {
-				return fmt.Errorf("commande inconnue %q ; commande disponible : reset-password <adresse>", os.Args[1])
-			}
-			syscall.Umask(0o077)
-			return runReset(os.Args[2:], os.Stdin, os.Stdout, os.Getenv)
-		}
-	}
-	if err := command(); err != nil {
+	syscall.Umask(0o077) // tout fichier créé (base, certificats, clés) reste privé
+	if err := dispatch(os.Args[1:]); err != nil {
 		log.Fatal(err)
 	}
 }
 
-// run ouvre la base, lance Caddy et sert l'interface jusqu'à un signal d'arrêt.
-func run() error {
-	// Tout fichier créé ensuite (base, certificats, clés) reste privé.
-	syscall.Umask(0o077)
+// dispatch exécute la commande args, ou le serveur si elle est vide.
+func dispatch(args []string) error {
+	if len(args) == 0 {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return serve(ctx, run)
+	}
+	switch args[0] {
+	case "reset-password":
+		return runReset(args[1:], os.Stdin, os.Stdout, os.Getenv)
+	case "backup":
+		return runBackup(args[1:], os.Stdin, os.Stdout, os.Stderr, os.Getenv)
+	}
+	return fmt.Errorf("commande inconnue %q ; commandes disponibles : reset-password <adresse>, backup", args[0])
+}
+
+// serve lance run, et le relance tant qu'il le demande. Rester dans le même
+// processus évite de dépendre de la politique de redémarrage de Docker.
+func serve(ctx context.Context, run func(context.Context) (restart bool, err error)) error {
+	for {
+		restart, err := run(ctx)
+		if err != nil || !restart || ctx.Err() != nil {
+			return err
+		}
+	}
+}
+
+// run ouvre la base, lance Caddy et sert l'interface jusqu'à la fin de ctx.
+// restart est vrai si une restauration est prête à être mise en place : rien
+// n'est plus ouvert, il suffit de rappeler run.
+func run(ctx context.Context) (restart bool, err error) {
 	cfg, err := settings.Load(os.Getenv)
 	if err != nil {
-		return err
+		return false, err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
-		return err
+		return false, err
+	}
+	if err := os.RemoveAll(backup.TempDir(cfg.DataDir)); err != nil {
+		return false, err
+	}
+	if restored, err := backup.Apply(cfg.DataDir); err != nil {
+		return false, fmt.Errorf("restauration : %w", err)
+	} else if restored {
+		log.Printf("sauvegarde restaurée ; état précédent dans %s", filepath.Join(cfg.DataDir, backup.PreviousName))
 	}
 	db, err := store.Open(filepath.Join(cfg.DataDir, "gatewarden.db"))
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer db.Close()
 
@@ -73,7 +98,7 @@ func run() error {
 	// refusée, l'interface reste disponible pour la corriger.
 	empty, err := caddycfg.Build(nil, nil, options)
 	if err != nil {
-		return err
+		return false, err
 	}
 	caddy := engine.New(cfg.CaddyBin, cfg.CaddySocket)
 	service := api.NewService(db, caddy, options)
@@ -84,7 +109,7 @@ func run() error {
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := caddy.Start(startup, empty); err != nil {
-		return err
+		return false, err
 	}
 	defer func() {
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -96,18 +121,20 @@ func run() error {
 	// Tant qu'aucun compte n'existe, un jeton affiché ici permet de le créer.
 	setupToken := ""
 	if has, err := db.HasUsers(ctx); err != nil {
-		return err
+		return false, err
 	} else if !has {
 		setupToken = auth.NewToken()
 		log.Printf("aucun compte : jeton d'initialisation %s", setupToken)
 	}
 	ui, err := fs.Sub(web.Dist, "dist")
 	if err != nil {
-		return err
+		return false, err
 	}
+	restarting := make(chan struct{}) // fermé quand une restauration est prête
 	handler := api.NewRouter(service, api.RouterConfig{SetupToken: setupToken, Static: ui,
 		AllowProxied: cfg.AdminAllowProxy,
 		CertDir:      filepath.Join(cfg.DataDir, "caddy", "certificates"), CertErrors: failures,
+		DataDir: cfg.DataDir, Restart: sync.OnceFunc(func() { close(restarting) }),
 		StreamPorts: cfg.StreamPorts, AdminPort: cfg.AdminPort()})
 	srv := &http.Server{Addr: cfg.AdminAddr, Handler: handler,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}
@@ -119,6 +146,8 @@ func run() error {
 		defer close(stopped)
 		select {
 		case <-ctx.Done():
+		case <-restarting:
+			restart = true
 		case <-caddy.Done():
 			if ctx.Err() == nil {
 				crashed = errors.New("caddy s'est arrêté")
@@ -130,10 +159,10 @@ func run() error {
 	}()
 	log.Printf("interface sur %s", cfg.AdminAddr)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		return err
+		return false, err
 	}
 	// ListenAndServe rend la main dès le début de l'arrêt : on attend sa fin
 	// avant de fermer Caddy et la base.
 	<-stopped
-	return crashed
+	return restart, crashed
 }

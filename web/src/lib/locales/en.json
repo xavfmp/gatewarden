@@ -263,5 +263,13 @@
   "error.certificate_in_use": "This certificate is used by at least one host. Change those hosts’ certificate first.",
   "error.target_unverified": "The target name could not be checked (DNS failure). Try again.",
   "error.certificate_no_names": "This certificate contains no domain name (SAN): browsers would refuse it.",
-  "error.certificate_not_yet_valid": "This certificate is not valid yet. Check its start date and the machine’s clock."
+  "error.certificate_not_yet_valid": "This certificate is not valid yet. Check its start date and the machine’s clock.",
+  "error.weak_passphrase": "Passphrase too short: at least 12 characters.",
+  "error.backup_passphrase": "Wrong passphrase for this file.",
+  "error.backup_invalid": "This file is not a Gatewarden backup, or it is damaged.",
+  "error.backup_too_new": "This backup comes from a newer version. Update Gatewarden first.",
+  "error.backup_too_large": "File too large: 64 MiB at most.",
+  "error.backup_busy": "A backup or restore is already in progress.",
+  "action.backup.create": "Backup",
+  "action.backup.restore": "Restore"
 }

@@ -3,7 +3,6 @@ package api
 import (
 	"database/sql"
 	"errors"
-	"net"
 	"net/http"
 
 	"gatewarden/internal/auth"
@@ -21,26 +20,13 @@ func (rt *router) changePassword(w http.ResponseWriter, r *http.Request, s store
 		fail(w, http.StatusUnprocessableEntity, "weak_password")
 		return
 	}
-	// Même limite qu'à la connexion : une session volée ne permet pas de deviner
-	// le mot de passe.
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if !rt.throttle.Allow(ip) {
-		fail(w, http.StatusTooManyRequests, "throttled")
+	id, hash, ok := rt.checkPassword(w, r, s, in.Current)
+	if !ok {
 		return
 	}
-	id, hash, err := rt.service.store.Credentials(r.Context(), s.Email)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	if len(in.Current) > auth.MaxPassword || !auth.VerifyPassword(hash, in.Current) {
-		fail(w, http.StatusUnauthorized, "invalid_credentials")
-		return
-	}
-	rt.throttle.Reset(ip)
 	cookie, _ := r.Cookie(cookieName) // présent : requireUser l'a lu
 	newHash := auth.HashPassword(in.New)
-	err = rt.service.store.Tx(r.Context(), func(tx *sql.Tx) error {
+	err := rt.service.store.Tx(r.Context(), func(tx *sql.Tx) error {
 		if err := store.PasswordUnchanged(tx, id, hash); err != nil {
 			return err
 		}

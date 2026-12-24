@@ -74,26 +74,35 @@ func (rt *router) setupNeeded(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"needed": !has})
 }
 
-// setup crée le premier compte. Il faut le jeton des journaux et une adresse
-// locale ; X-Forwarded-For est ignoré, il est falsifiable.
+// setupAllowed dit si une installation neuve peut être initialisée : aucun
+// compte, une adresse locale et le jeton des journaux. X-Forwarded-For est
+// ignoré, il est falsifiable. En cas de refus, la réponse est écrite.
+func (rt *router) setupAllowed(w http.ResponseWriter, r *http.Request, token string) bool {
+	if has, err := rt.service.store.HasUsers(r.Context()); err != nil {
+		internalError(w, err)
+		return false
+	} else if has {
+		fail(w, http.StatusConflict, "setup_done")
+		return false
+	}
+	if !auth.IsLocal(r.RemoteAddr) {
+		fail(w, http.StatusForbidden, "not_local")
+		return false
+	}
+	if rt.config.SetupToken == "" || subtle.ConstantTimeCompare([]byte(token), []byte(rt.config.SetupToken)) != 1 {
+		fail(w, http.StatusForbidden, "bad_token")
+		return false
+	}
+	return true
+}
+
+// setup crée le premier compte, si setupAllowed le permet.
 func (rt *router) setup(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Token, Email, Password string }
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if has, err := rt.service.store.HasUsers(r.Context()); err != nil {
-		internalError(w, err)
-		return
-	} else if has {
-		fail(w, http.StatusConflict, "setup_done")
-		return
-	}
-	if !auth.IsLocal(r.RemoteAddr) {
-		fail(w, http.StatusForbidden, "not_local")
-		return
-	}
-	if rt.config.SetupToken == "" || subtle.ConstantTimeCompare([]byte(in.Token), []byte(rt.config.SetupToken)) != 1 {
-		fail(w, http.StatusForbidden, "bad_token")
+	if !rt.setupAllowed(w, r, in.Token) {
 		return
 	}
 	email, ok := parseEmail(in.Email)

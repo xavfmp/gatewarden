@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"sync"
 	"time"
 
 	"gatewarden/internal/auth"
@@ -25,6 +26,8 @@ type RouterConfig struct {
 	CertDir      string             // dossier « certificates » de Caddy
 	CertErrors   CertErrors         // échecs d'obtention ; aucun si nil
 	StreamPorts  settings.PortRange // ports ouverts aux streams ; aucun si vide
+	DataDir      string             // dossier de données, pour les sauvegardes
+	Restart      func()             // redémarre Gatewarden, une restauration étant prête ; ne doit pas bloquer
 	AdminPort    int                // port de l'interface, qu'un stream ne doit pas viser
 }
 
@@ -33,6 +36,7 @@ type router struct {
 	service  *Service
 	config   RouterConfig
 	throttle *auth.Throttle
+	backup   sync.Mutex // une seule sauvegarde ou restauration à la fois
 	mux      *http.ServeMux
 	// lookup résout un nom ; remplacé par les tests.
 	lookup func(ctx context.Context, network, host string) ([]netip.Addr, error)
@@ -57,6 +61,7 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt.dnsRoutes()
 	rt.streamRoutes()
 	rt.customCertRoutes()
+	rt.backupRoutes()
 	rt.mux.HandleFunc("GET /api/certificates", rt.requireUser(rt.certificates))
 	rt.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusNotFound, "not_found") })
 	if cfg.Static != nil {

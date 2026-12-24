@@ -263,5 +263,13 @@
   "error.certificate_in_use": "Ce certificat est utilisé par au moins un hôte. Changez d’abord le certificat de ces hôtes.",
   "error.target_unverified": "Le nom de la cible n’a pas pu être vérifié (panne de DNS). Réessayez.",
   "error.certificate_no_names": "Ce certificat ne contient aucun nom de domaine (SAN) : les navigateurs le refuseraient.",
-  "error.certificate_not_yet_valid": "Ce certificat n’est pas encore valable. Vérifiez sa date de début et l’heure de la machine."
+  "error.certificate_not_yet_valid": "Ce certificat n’est pas encore valable. Vérifiez sa date de début et l’heure de la machine.",
+  "error.weak_passphrase": "Phrase secrète trop courte : 12 caractères au moins.",
+  "error.backup_passphrase": "Phrase secrète incorrecte pour ce fichier.",
+  "error.backup_invalid": "Ce fichier n’est pas une sauvegarde de Gatewarden, ou il est abîmé.",
+  "error.backup_too_new": "Cette sauvegarde vient d’une version plus récente. Mettez d’abord Gatewarden à jour.",
+  "error.backup_too_large": "Fichier trop gros : 64 Mio au plus.",
+  "error.backup_busy": "Une sauvegarde ou une restauration est déjà en cours.",
+  "action.backup.create": "Sauvegarde",
+  "action.backup.restore": "Restauration"
 }

@@ -18,22 +18,32 @@ docker compose up -d upstream dnsserver pebble
 docker compose cp pebble:/test/certs/pebble.minica.pem certs/
 docker compose up -d gatewarden
 
-SETUP_TOKEN=""
-for _ in $(seq 30); do
-  SETUP_TOKEN=$(docker compose logs gatewarden 2>&1 | sed -n "s/.*jeton d'initialisation \([A-Za-z0-9_-]*\).*/\1/p" | tail -1)
-  [ -n "$SETUP_TOKEN" ] && break
-  sleep 1
-done
-[ -n "$SETUP_TOKEN" ] || { echo "jeton d'initialisation introuvable" >&2; exit 1; }
+# setup_token attend le jeton d'initialisation du service $1.
+setup_token() {
+  for _ in $(seq 30); do
+    token=$(docker compose --profile test logs "$1" 2>&1 | sed -n "s/.*jeton d'initialisation \([A-Za-z0-9_-]*\).*/\1/p" | tail -1)
+    [ -n "$token" ] && { echo "$token"; return; }
+    sleep 1
+  done
+  echo "jeton d'initialisation introuvable" >&2
+  exit 1
+}
+SETUP_TOKEN=$(setup_token gatewarden)
 export SETUP_TOKEN
 
 docker compose run --rm tests go test -v -count=1 ./...
-# La clé TSIG du compte DNS ne doit apparaître dans aucun journal.
-if docker compose logs gatewarden 2>&1 | grep -q "Z2F0ZXdhcmRlbi1lMmUtdHNpZy1rZXktMDEyMzQ1Njc="; then
-  echo "secret DNS présent dans les journaux" >&2; exit 1
-fi
-if docker compose logs gatewarden 2>&1 | grep -qE "PRIVATE KEY|MIGHAgEAMBMGByqG|ucWaaJDfXSbqiNx7|I8NnipJz"; then
-  echo "clé privée présente dans les journaux" >&2; exit 1
-fi
 docker compose restart gatewarden
 E2E_PHASE=restart docker compose run --rm tests go test -v -count=1 -run TestRestartRestoresHosts ./...
+
+E2E_PHASE=backup docker compose run --rm tests go test -v -count=1 -run TestBackupRestore ./...
+docker compose up -d fresh
+SETUP_TOKEN=$(setup_token fresh)
+E2E_PHASE=fresh docker compose run --rm tests go test -v -count=1 -run TestRestoreOnFreshInstall ./...
+
+# La clé TSIG du compte DNS ne doit apparaître dans aucun journal.
+if docker compose --profile test logs gatewarden fresh 2>&1 | grep -q "Z2F0ZXdhcmRlbi1lMmUtdHNpZy1rZXktMDEyMzQ1Njc="; then
+  echo "secret DNS présent dans les journaux" >&2; exit 1
+fi
+if docker compose --profile test logs gatewarden fresh 2>&1 | grep -qE "PRIVATE KEY|MIGHAgEAMBMGByqG|ucWaaJDfXSbqiNx7|I8NnipJz|phrase secrète des tests"; then
+  echo "clé privée ou phrase secrète présente dans les journaux" >&2; exit 1
+fi
