@@ -16,9 +16,10 @@ docker compose up -d --build
 |---------|---------|
 | `cmd/gatewarden` | Démarrage : base, Caddy, serveur de l'interface |
 | `internal/store` | SQLite et migrations (`migrations/`) |
-| `internal/host` | Modèle d'hôte et validation |
+| `internal/host` | Modèle d'hôte (proxy, redirection, 404) et validation |
 | `internal/stream` | Modèle de stream TCP/UDP et validation |
 | `internal/caddycfg` | Configuration Caddy générée depuis les hôtes et les streams |
+| `internal/certs` | État des certificats, lecture des certificats importés |
 | `internal/engine` | Processus Caddy et chargement par socket Unix |
 | `internal/auth` | Mots de passe, jetons, limitation |
 | `internal/api` | API JSON ; `changes.go` applique un changement en tout ou rien |
@@ -40,12 +41,14 @@ docker compose up -d --build
 
 ## Règles
 
-- Aucun secret (mot de passe, identifiant DNS) dans une réponse de l'API, le
+- Aucun secret (mot de passe, identifiant DNS, clé privée) dans une réponse de l'API, le
   journal ou les traces : les messages de Caddy passent par
   `dnsprovider.Redactor`.
 
 - La base fait foi : si Caddy refuse une configuration, rien n'est enregistré.
+- Caddy accepte sans erreur deux streams sur un même port, ou une variable
+  `{env.X}` dans une cible : c'est à Gatewarden de les refuser.
 - Tout texte affiché passe par `web/src/lib/locales/` (français et anglais) ; un
-  test vérifie que chaque code d'erreur du serveur est traduit.
+  test vérifie que chaque code d'erreur et chaque action du journal sont traduits.
 - Tout est documenté, dans le code aussi.
 - Une migration publiée ne change plus ; on en ajoute une.

@@ -49,6 +49,17 @@ connaissez, cliquez sur votre adresse dans l'interface.
 cible, certificat (onglet SSL). Si la cible est un autre conteneur, mettez-le sur
 le même réseau Docker que Gatewarden et indiquez son nom.
 
+## Rediriger ou fermer un domaine
+
+- « Redirections » : le domaine renvoie vers une autre adresse. « Conserver le
+  chemin demandé » ajoute le chemin et les paramètres : `ancien.fr/a?b=1` mène à
+  `nouveau.fr/a?b=1`. Les navigateurs retiennent longtemps une redirection
+  permanente (301 ou 308) : essayez d'abord avec une temporaire. Avec 301 et 302,
+  un formulaire envoyé devient une simple lecture ; 307 et 308 gardent la méthode.
+- « Domaines en 404 » : le domaine répond 404, avec un certificat valide.
+
+Un nom n'appartient qu'à une seule fiche, quelle que soit la page.
+
 ## Streams TCP et UDP
 
 Un stream relaie un port tel quel vers un service qui n'est pas un site web : base
@@ -133,6 +144,32 @@ le secret. Les accolades sont refusées dans les identifiants.
 Si votre réseau intercepte les requêtes DNS et que la vérification de propagation
 échoue, indiquez des résolveurs avec `GATEWARDEN_ACME_DNS_RESOLVERS`.
 
+## Importer un certificat
+
+Page « Certificats », « Importer un certificat » : collez ou choisissez le
+certificat avec sa chaîne (`fullchain.pem`) et sa clé privée, au format PEM. La clé
+ne doit pas avoir de mot de passe. Puis, dans la fiche d'un hôte, onglet SSL :
+« Certificat importé ».
+
+- Le certificat doit couvrir tous les noms de l'hôte ; `*.exemple.fr` couvre
+  `app.exemple.fr`, mais ni `exemple.fr` ni `a.b.exemple.fr`.
+- Gatewarden **ne le renouvelle pas**. La page signale son échéance 14 jours avant ;
+  « Remplacer » met le nouveau en service sans coupure.
+- La clé privée est enregistrée **en clair** dans `/data`, comme les identifiants
+  DNS. Elle n'est jamais réaffichée et est masquée dans les journaux.
+- Si un certificat importé cite aussi un nom servi par Let’s Encrypt sur un autre
+  hôte, l'un ou l'autre peut être présenté pour ce nom.
+
+## HTTP/3 sous forte charge
+
+Si les journaux indiquent « failed to sufficiently increase receive buffer size »,
+HTTP/3 fonctionne mais plafonne. Agrandissez les tampons UDP de la machine (pas du
+conteneur), puis redémarrez Gatewarden :
+
+```sh
+printf 'net.core.rmem_max=7500000\nnet.core.wmem_max=7500000\n' | sudo tee /etc/sysctl.d/60-gatewarden.conf && sudo sysctl --system
+```
+
 ## Réglages
 
 | Variable | Rôle |
@@ -194,6 +231,10 @@ git pull && docker compose up -d --build
 La base est migrée au démarrage, après copie dans `gatewarden.db.vN.bak`. Une
 version plus ancienne refuse de démarrer sur une base plus récente.
 
+Depuis la version 1B : rien à faire. La base est migrée (copie
+`gatewarden.db.v2.bak`) et vos hôtes restent des hôtes proxy. Les streams restent
+fermés tant que vous n'ouvrez pas de ports.
+
 Depuis la version 1A : rien à faire. La base est migrée (copie
 `gatewarden.db.v1.bak`), les fichiers de données deviennent privés, et vos hôtes
 sont conservés. La première construction de l'image est plus longue.
@@ -201,7 +242,9 @@ sont conservés. La première construction de l'image est plus longue.
 ## Limites connues
 
 - Pas encore dans l'interface : WAF, CrowdSec, authentification des sites,
-  redirections, streams, certificats importés, statistiques.
+  statistiques, sauvegarde.
+- Streams : pas de TLS terminé par Gatewarden, ni d'adresse du client transmise à
+  la cible.
 - Après un changement de configuration, les WebSocket ouverts sont coupés au
   bout de 24 h ; un redémarrage du conteneur les coupe aussitôt.
 - La création du premier compte et la limite des essais de connexion s'appuient
