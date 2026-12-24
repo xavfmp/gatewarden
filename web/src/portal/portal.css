@@ -1,0 +1,18 @@
+/* Portail des membres : une colonne au milieu de la page, aux couleurs de
+   l'administration. */
+body { display: grid; justify-items: center; align-content: start; min-height: 100vh; }
+main { width: 100%; max-width: 27rem; padding: 12vh 1.25rem 3rem; }
+main h1 { margin-bottom: 0.5rem; }
+main h2 { font-size: 1.05rem; margin: 2.25rem 0 0.5rem; }
+.site { margin: 0 0 1.5rem; color: var(--muted); overflow-wrap: anywhere; }
+.site strong { color: var(--ink); }
+button.wide { width: 100%; padding: 0.7rem; margin-top: 1.25rem; }
+.or { display: flex; align-items: center; gap: 0.75rem; margin: 1.5rem 0 0; color: var(--muted); }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.lines { list-style: none; margin: 0; padding: 0; }
+.lines li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.6rem 0; border-top: 1px solid var(--line); }
+.lines .buttons { display: flex; gap: 0.5rem; flex: none; }
+.lines form { flex: 1; }
+.lines small { display: block; color: var(--muted); }
+.done { color: var(--accent); }
+@media (max-width: 700px) { main { padding-top: 2.5rem; } }

@@ -471,5 +471,9 @@
   "error.portal_one_domain": "La page de connexion a un seul nom, sans « * ».",
   "error.access_needs_https": "Une connexion exige HTTPS : gardez la redirection de HTTP vers HTTPS.",
   "error.member_disabled": "Ce membre est désactivé. Réactivez-le d’abord.",
-  "error.ldap_member": "Ce membre se connecte avec son mot de passe de l’annuaire LDAP."
+  "error.ldap_member": "Ce membre se connecte avec son mot de passe de l’annuaire LDAP.",
+  "action.member.password": "Mot de passe d’un membre changé",
+  "action.member.passkey_add": "Passkey ajoutée",
+  "action.member.passkey_rename": "Passkey renommée",
+  "action.member.passkey_counter": "Compteur de passkey en recul : copie possible"
 }

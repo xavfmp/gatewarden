@@ -31,7 +31,7 @@ setup_token() {
 SETUP_TOKEN=$(setup_token gatewarden)
 export SETUP_TOKEN
 
-docker compose run --rm tests go test -v -count=1 ./...
+docker compose run --rm tests go test -v -count=1 ${RUN:+-run "$RUN"} ./...
 
 # CrowdSec : adresses bannies à la main (tout le réseau du banc), puis panne. Le
 # redémarrage vide les bannissements que Caddy connaissait.

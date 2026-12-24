@@ -3,3 +3,5 @@ phase0/certs/
 web/node_modules/
 web/dist/*
 !web/dist/.gitkeep
+web/dist-portal/*
+!web/dist-portal/.gitkeep

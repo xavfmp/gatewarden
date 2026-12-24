@@ -132,7 +132,11 @@ func run(ctx context.Context) (restart bool, err error) {
 	events := waf.NewCollector(maxEvents, io.MultiWriter(os.Stderr, failures))
 	caddy.Stderr = service.Secrets.Writer(events)
 	// Le portail répond avant que Caddy ne serve un site réservé.
-	members := portal.New(db, portal.Config{})
+	pages, err := fs.Sub(web.Portal, "dist-portal")
+	if err != nil {
+		return false, err
+	}
+	members := portal.New(db, portal.Config{Static: pages})
 	defer members.Close()
 	portalDown := make(chan error, 1)
 	go func() { portalDown <- members.Serve(cfg.PortalSocket()) }()

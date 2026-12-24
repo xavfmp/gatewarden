@@ -7,3 +7,9 @@ import "embed"
 //
 //go:embed all:dist
 var Dist embed.FS
+
+// Portal contient dist-portal/, la page du portail des membres. À part : le portail
+// est public et ne doit rien servir de l'administration.
+//
+//go:embed all:dist-portal
+var Portal embed.FS

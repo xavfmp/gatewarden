@@ -18,6 +18,7 @@ package portal
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -55,20 +56,22 @@ const (
 
 // Config rassemble ce dont le portail dépend.
 type Config struct {
-	Now func() time.Time // nil : l'heure réelle
+	Now    func() time.Time // nil : l'heure réelle
+	Static fs.FS            // page du portail et ses fichiers ; nil : aucun
 }
 
 // Portal est le portail, un http.Handler.
 type Portal struct {
-	store     *store.Store
-	now       func() time.Time
-	byAddress *auth.Throttle
-	byAccount *auth.Throttle
-	passwords *auth.Pool
-	codes     *codes
-	recent    atomic.Pointer[view]
-	mux       *http.ServeMux // rôle RolePortal
-	server    *http.Server
+	store      *store.Store
+	now        func() time.Time
+	byAddress  *auth.Throttle
+	byAccount  *auth.Throttle
+	passwords  *auth.Pool
+	codes      *codes
+	challenges *challenges
+	recent     atomic.Pointer[view]
+	mux        *http.ServeMux // rôle RolePortal
+	server     *http.Server
 }
 
 // New crée un portail sur la base s.
@@ -81,15 +84,28 @@ func New(s *store.Store, c Config) *Portal {
 		byAddress: auth.NewLimiter(c.Now, 5, 15*time.Minute),
 		byAccount: auth.NewLimiter(c.Now, 20, time.Hour),
 		// À part de l'administration : un portail assailli ne la bloque pas.
-		passwords: auth.NewPool(2, 16),
-		codes:     newCodes(c.Now),
-		mux:       http.NewServeMux(),
+		passwords:  auth.NewPool(2, 16),
+		codes:      newCodes(c.Now),
+		challenges: newChallenges(c.Now),
+		mux:        http.NewServeMux(),
 	}
 	p.server = &http.Server{Handler: p, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}
 	p.mux.HandleFunc("GET /go", p.goTo)
 	p.mux.HandleFunc("POST /api/login", p.login)
 	p.mux.HandleFunc("POST /api/logout", p.withSession(p.logout))
 	p.mux.HandleFunc("GET /api/me", p.withSession(p.me))
+	p.mux.HandleFunc("GET /api/account", p.withSession(p.account))
+	p.mux.HandleFunc("POST /api/account/password", p.withRecent(p.changePassword))
+	p.mux.HandleFunc("POST /api/account/sessions/close", p.withSession(p.closeOthers))
+	p.mux.HandleFunc("POST /api/invite", p.invite)
+	p.mux.HandleFunc("POST /api/invite/password", p.invitePassword)
+	p.mux.HandleFunc("POST /api/passkeys/register/begin", p.enroll(p.registerBegin))
+	p.mux.HandleFunc("POST /api/passkeys/register/finish", p.enroll(p.registerFinish))
+	p.mux.HandleFunc("POST /api/passkeys/login/begin", p.loginBegin)
+	p.mux.HandleFunc("POST /api/passkeys/login/finish", p.loginFinish)
+	p.mux.HandleFunc("PATCH /api/passkeys/{id}", p.withRecent(p.renamePasskey))
+	p.mux.HandleFunc("DELETE /api/passkeys/{id}", p.withRecent(p.deletePasskey))
+	p.mux.HandleFunc("GET /", static(c.Static))
 	return p
 }
 
@@ -125,6 +141,7 @@ func (p *Portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case RoleSite:
 		p.site(w, r)
 	case RolePortal:
+		secure(w.Header())
 		p.mux.ServeHTTP(w, r)
 	default:
 		http.NotFound(w, r)

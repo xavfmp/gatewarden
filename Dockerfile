@@ -80,6 +80,7 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY web/embed.go ./web/
 COPY --from=web /web/dist ./web/dist
+COPY --from=web /web/dist-portal ./web/dist-portal
 COPY scripts/licences.sh /licences.sh
 # Version affichée, et adresse du code de cette version (AGPL, article 13). Qui
 # publie une version modifiée doit y mettre l'adresse de son propre code.

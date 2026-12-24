@@ -471,5 +471,9 @@
   "error.portal_one_domain": "The sign-in page has a single name, without “*”.",
   "error.access_needs_https": "Signing in requires HTTPS: keep the redirection from HTTP to HTTPS.",
   "error.member_disabled": "This member is disabled. Enable them first.",
-  "error.ldap_member": "This member signs in with their LDAP directory password."
+  "error.ldap_member": "This member signs in with their LDAP directory password.",
+  "action.member.password": "Member password changed",
+  "action.member.passkey_add": "Passkey added",
+  "action.member.passkey_rename": "Passkey renamed",
+  "action.member.passkey_counter": "Passkey counter went back: possible copy"
 }

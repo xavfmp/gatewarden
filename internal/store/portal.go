@@ -154,14 +154,7 @@ func MemberUnchanged(tx *sql.Tx, id int64, hash string) error {
 
 // SetMemberPassword remplace l'empreinte du mot de passe du membre.
 func SetMemberPassword(tx *sql.Tx, id int64, hash string) error {
-	res, err := tx.Exec("UPDATE members SET password_hash=? WHERE id=?", hash, id)
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return cmpErr(err, ErrNotFound)
-	}
-	return nil
+	return oneRow(tx, "UPDATE members SET password_hash=? WHERE id=?", hash, id)
 }
 
 // CloseSessionToken ferme la session dont le cookie du portail a cette empreinte.
@@ -247,12 +240,83 @@ func (s *Store) Passkeys(ctx context.Context, memberID int64, rpID string) ([]Pa
 // DeletePasskey retire la passkey id du membre, et ferme ses sessions sauf keep
 // (0 : toutes) : l'une d'elles a pu être ouverte avec elle.
 func DeletePasskey(tx *sql.Tx, memberID, id, keep int64) error {
-	res, err := tx.Exec("DELETE FROM member_passkeys WHERE id=? AND member_id=?", id, memberID)
+	if err := oneRow(tx, "DELETE FROM member_passkeys WHERE id=? AND member_id=?", id, memberID); err != nil {
+		return err
+	}
+	return CloseMemberSessions(tx, memberID, keep)
+}
+
+// ListMemberSessions renvoie les sessions du membre ouvertes à now, la dernière
+// utilisée d'abord.
+func (s *Store) ListMemberSessions(ctx context.Context, memberID int64, now time.Time) ([]MemberSession, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.created_at, s.last_seen, s.agent FROM member_sessions s
+		WHERE s.member_id = ?2 AND `+sessionValid+" ORDER BY s.last_seen DESC, s.id DESC", now.Unix(), memberID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MemberSession
+	for rows.Next() {
+		var m MemberSession
+		if err := rows.Scan(&m.ID, &m.CreatedAt, &m.LastSeen, &m.Agent); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// SessionOpen vérifie, dans la transaction qui va s'y fier, que la session id n'a
+// pas été fermée ; sinon ErrNotFound.
+func SessionOpen(tx *sql.Tx, id int64) error {
+	var n int
+	if err := tx.QueryRow("SELECT count(*) FROM member_sessions WHERE id=?", id).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// CountPasskeys compte les passkeys du membre pour le portail rpID.
+func CountPasskeys(tx *sql.Tx, memberID int64, rpID string) (n int, err error) {
+	err = tx.QueryRow("SELECT count(*) FROM member_passkeys WHERE member_id=? AND rp_id=?", memberID, rpID).Scan(&n)
+	return n, err
+}
+
+// oneRow exécute une écriture qui doit toucher une ligne ; sinon ErrNotFound.
+func oneRow(tx *sql.Tx, query string, args ...any) error {
+	res, err := tx.Exec(query, args...)
 	if err != nil {
 		return err
 	}
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return cmpErr(err, ErrNotFound)
 	}
-	return CloseMemberSessions(tx, memberID, keep)
+	return nil
+}
+
+// UsePasskey note une connexion par la passkey credentialID et son nouvel état, si
+// elle existe encore et que son membre est actif ; sinon ErrNotFound.
+func UsePasskey(tx *sql.Tx, memberID int64, credentialID, data string, now time.Time) error {
+	return oneRow(tx, `UPDATE member_passkeys SET data=?, last_used=? WHERE credential_id=? AND member_id=?
+		AND EXISTS (SELECT 1 FROM members m WHERE m.id = member_id AND m.enabled)`, data, now.Unix(), credentialID, memberID)
+}
+
+// RenamePasskey change le nom de la passkey id du membre.
+func RenamePasskey(tx *sql.Tx, memberID, id int64, name string) error {
+	return oneRow(tx, "UPDATE member_passkeys SET name=? WHERE id=? AND member_id=?", name, id, memberID)
+}
+
+// MemberHandle renvoie l'identifiant aléatoire que les passkeys donnent au membre :
+// un appareil ne garde ni son nom ni son numéro d'ici.
+func (s *Store) MemberHandle(ctx context.Context, id int64) (handle string, err error) {
+	err = s.db.QueryRowContext(ctx, "SELECT handle FROM members WHERE id=?", id).Scan(&handle)
+	return handle, err
+}
+
+// MemberByHandle renvoie le membre à qui appartient cet identifiant, ou ErrNotFound.
+func (s *Store) MemberByHandle(ctx context.Context, handle string) (Member, error) {
+	return oneMember(queryMembers(ctx, s.db, "WHERE m.handle = ?", handle))
 }
