@@ -136,7 +136,7 @@
 - [ ] **Step 1 :** `test/image/check.sh <image> <version>` : version affichée, modules Caddy attendus (liste de `phase0/check-image.sh`), licences présentes, `/api/health` répond. Le voir échouer sur l'image actuelle, puis passer sur la nouvelle.
 - [ ] **Step 2 :** `tests.yml` : à chaque poussée et demande de fusion, `scripts/test.sh` et `test/e2e/run.sh` sur `ubuntu-24.04` **et** `ubuntu-24.04-arm` : première exécution réelle en ARM64. Permissions `contents: read`.
 - [ ] **Step 3 :** `release.yml` sur une étiquette `v*.*.*` : mêmes tests, puis `docker buildx build --push` pour les deux plateformes avec provenance et SBOM, étiquettes `X.Y.Z` et `X.Y` (pas de `latest`), puis `check.sh` sur l'image publiée, sur les deux architectures. `packages: write` pour ce seul travail. L'étiquette doit avoir sa section dans `CHANGELOG.md`. Seule action tierce : `actions/checkout`, figée au commit `3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1).
-- [ ] **Step 4 :** `docker-compose.yml` utilise `ghcr.io/<compte>/gatewarden:${GATEWARDEN_VERSION:-0.1}` ; `docker-compose.build.yml` garde la construction sur place. Vérifier que passer de l'un à l'autre conserve le volume. **Il faut le nom du compte GitHub** ; sans lui, cette étape attend et `docker-compose.yml` ne change pas.
+- [ ] **Step 4 :** `docker-compose.yml` utilise `ghcr.io/xavfmp/gatewarden:${GATEWARDEN_VERSION:-0.1}` ; `docker-compose.build.yml` garde la construction sur place. Vérifier que passer de l'un à l'autre conserve le volume. Tant que la première image n'est pas publiée, la documentation indique `docker-compose.build.yml`.
 - [ ] **Step 5 :** contrôler les workflows avec `actionlint` en conteneur. Commit `ci: test on both architectures and publish versioned images`.
 
 ### Tâche 7 : documentation et vérification d'ensemble
@@ -149,7 +149,7 @@
 
 ## Ce qui restera à faire par l'auteur
 
-Créer le dépôt GitHub (public, sinon pas de runner ARM64), pousser, vérifier que les tests passent, pousser l'étiquette `v0.1.0`, puis rendre l'image publique dans les réglages du paquet.
+Créer le dépôt GitHub `xavfmp/gatewarden` (public, sinon pas de runner ARM64), pousser, vérifier que les tests passent, pousser l'étiquette `v0.1.0`, puis rendre l'image publique dans les réglages du paquet.
 
 ## Hors de ce plan
 
