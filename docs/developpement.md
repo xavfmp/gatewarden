@@ -8,6 +8,7 @@ sh scripts/test.sh go     # Go seul (avec le vrai binaire Caddy)
 sh scripts/test.sh web    # interface : tests et vérification des types
 sh test/e2e/run.sh        # bout en bout : image complète, ACME de test, restauration
 sh test/image/check.sh gatewarden:e2e dev   # contenu de l'image
+sh test/crowdsec/check.sh gatewarden:e2e    # CrowdSec réel (Internet requis, absent de la CI)
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
@@ -26,6 +27,9 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 | `internal/version` | Version et adresse du code, fixées à la compilation |
 | `internal/auth` | Mots de passe, jetons, limitation |
 | `internal/api` | API JSON ; `changes.go` applique un changement en tout ou rien |
+| `internal/waf` | Événements du pare-feu, lus dans les journaux de Caddy |
+| `internal/caddylog` | Découpe des journaux de Caddy en lignes |
+| `internal/crowdsec` | État de CrowdSec et bannissements ; Caddy applique les refus |
 | `internal/dnsprovider` | Catalogue des fournisseurs DNS |
 | `web` | Interface Svelte, embarquée dans le binaire |
 | `caddy/dns` | Fournisseurs DNS dont le module d'origine n'a pas de licence |

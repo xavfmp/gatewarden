@@ -28,7 +28,7 @@
 5. **Exceptions par règle, pour un site entier**, ajoutées d'un clic depuis un blocage. Pas d'exception par chemin dans ce lot.
 6. **Événements en mémoire** : les 500 derniers, perdus au redémarrage. L'historique et la recherche viennent en phase 4.
 7. **CrowdSec est facultatif**, dans `docker-compose.crowdsec.yml`, comme les streams. L'embarquer dans l'image la rendrait bien plus lourde et lierait les deux mises à jour.
-8. **Le service en ligne de CrowdSec est coupé par défaut.** Activé, il donne la liste communautaire d'adresses malveillantes, mais envoie à CrowdSec les adresses des attaquants repérés : c'est à l'utilisateur de choisir (`GATEWARDEN_CROWDSEC_ONLINE=true`).
+8. **Le service en ligne de CrowdSec est coupé par défaut.** Activé, il donne la liste communautaire d'adresses malveillantes, mais envoie à CrowdSec les adresses des attaquants repérés : c'est à l'utilisateur de choisir (`GATEWARDEN_CROWDSEC_OFFLINE=false`).
 9. **Lever un bannissement passe par une commande** (`cscli`), que l'interface affiche : la clé confiée à Gatewarden ne permet que la lecture.
 10. Version prévue : `v0.2.0`.
 
@@ -152,7 +152,7 @@ Rien de propre au site (nom, identifiant) dans les directives : c'est ce qui per
 - `GATEWARDEN_CROWDSEC_URL` et `GATEWARDEN_CROWDSEC_KEY` (les deux ou aucune, clé de 16 caractères au moins ; sinon erreur au démarrage) ; `GATEWARDEN_ACCESS_LOG`, défaut `/var/log/gatewarden/access.log`.
 - `caddycfg.Options.CrowdSec *CrowdSec{URL, Key, LogFile string}` ; `nil` : aucun handler, même si un hôte le demande.
 - Handler `crowdsec` en **premier** : une adresse bannie ne coûte ni WAF ni cible. `ticker_interval` 15 s. Journal d'accès des seuls hôtes concernés, 3 fichiers de 10 Mio, dans un volume à part : CrowdSec ne voit jamais `/data`.
-- Compose : clé exigée par `${GATEWARDEN_CROWDSEC_KEY:?…}` ; service en ligne coupé sauf `GATEWARDEN_CROWDSEC_ONLINE=true` ; aucun port publié.
+- Compose : clé exigée par `${GATEWARDEN_CROWDSEC_KEY:?…}` ; service en ligne coupé sauf `GATEWARDEN_CROWDSEC_OFFLINE=false` ; aucun port publié.
 
 - [ ] **Step 1 :** `TestSettingsCrowdSec`, `TestCrowdSecHandler` (absent sans réglage ; premier de la chaîne ; journal des seuls hôtes concernés) ; la clé passe par `Secrets.Add` et n'apparaît dans aucun journal, même si CrowdSec la refuse.
 - [ ] **Step 2 :** E2E `TestCrowdSec`, en trois phases de `run.sh` : adresse libre, bannie par `cscli` (403 en moins de 30 s sur le site protégé, 200 sur l'autre), puis CrowdSec arrêté et Gatewarden redémarré (200, avec avertissement).

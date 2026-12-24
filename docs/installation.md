@@ -1,6 +1,6 @@
 # Installer Gatewarden
 
-Version 0.1, jeune : à réserver aux essais.
+Version 0.2, jeune : à réserver aux essais.
 
 ## Prérequis
 
@@ -56,6 +56,74 @@ connaissez, cliquez sur votre adresse dans l'interface.
 « Hôtes proxy » puis « Ajouter un hôte » : noms de domaine, adresse et port de la
 cible, certificat (onglet SSL). Si la cible est un autre conteneur, mettez-le sur
 le même réseau Docker que Gatewarden et indiquez son nom.
+
+## Protéger un site
+
+Deux protections, désactivées par défaut, se règlent dans la fiche de chaque site,
+onglet « Sécurité ».
+
+### Pare-feu applicatif (WAF)
+
+Il compare chaque requête aux règles OWASP CRS : injections SQL, scripts, accès aux
+fichiers du serveur… Il peut se tromper : commencez en observation.
+
+1. Choisissez « Observer sans bloquer » et utilisez le site normalement quelques jours. Rien n'est
+   refusé.
+2. La page « Sécurité » montre ce qui aurait été bloqué. Si la requête était normale,
+   « Ne plus appliquer cette règle » l'écarte, pour ce site seulement.
+3. Quand il ne reste que de vraies attaques, passez à « Bloquer ». Un visiteur bloqué
+   voit une référence : cherchez-la dans la page « Sécurité ».
+
+Avant d'activer :
+
+- **Débit :** une requête analysée coûte environ dix fois plus de processeur au
+  proxy. Sur la machine d'essai, il passe de 20 000 à 1 900 requêtes par seconde.
+  Laissez-le désactivé sur un site à très fort trafic.
+- **API, Nextcloud, WebDAV, registre d'images :** cochez « Autoriser PUT, PATCH et
+  DELETE » et « Autoriser les envois binaires bruts ». S'il reste des blocages, gardez
+  l'observation.
+- **Fichiers :** 100 Mio au plus par envoi au départ, 1024 Mio au maximum. Ils passent
+  par le disque de Gatewarden (`/data/tmp`) le temps de l'analyse.
+
+### CrowdSec
+
+CrowdSec lit le journal d'accès des sites protégés, repère les attaques répétées et
+bannit leurs adresses. Il tourne dans un second conteneur. Dans le fichier `.env`, à
+côté de `docker-compose.yml` :
+
+```
+COMPOSE_FILE=docker-compose.yml:docker-compose.crowdsec.yml
+GATEWARDEN_CROWDSEC_KEY=collez-ici-la-clé
+```
+
+Pour créer la clé :
+
+```sh
+openssl rand -hex 32
+```
+
+Puis `docker compose up -d`, et cochez « Refuser les adresses bannies par CrowdSec »
+dans la fiche des sites. Le premier démarrage télécharge les règles de CrowdSec. Si
+vous utilisez déjà un autre fichier Compose, par exemple pour les streams, ajoutez-le
+à la même ligne, séparé par `:`.
+
+- **Service en ligne :** coupé par défaut. Avec `GATEWARDEN_CROWDSEC_OFFLINE=false`,
+  vous recevez la liste d'adresses de la communauté ; en échange, CrowdSec (la
+  société) reçoit les adresses des attaquants repérés chez vous.
+- **Lever un bannissement :** la page « Sécurité » donne la commande à copier pour
+  chaque adresse. L'effet prend jusqu'à 15 secondes.
+- **En panne :** vos sites restent accessibles et le tableau de bord prévient. Les
+  adresses déjà bannies restent refusées jusqu'au prochain changement de
+  configuration ou redémarrage.
+- **Adresses des visiteurs :** derrière un autre proxy ou un CDN, tous les visiteurs
+  ont la même adresse et seraient bannis ensemble : n'activez pas CrowdSec. Le tableau
+  de bord prévient s'il ne voit qu'une seule adresse privée, mais pas pour un CDN.
+- **Changer la clé :** CrowdSec garde l'ancienne. Après l'avoir changée dans `.env`,
+  lancez `docker compose up -d`, puis
+  `docker compose exec crowdsec cscli bouncers delete gatewarden`, puis
+  `docker compose restart crowdsec`.
+- **Journal d'accès :** adresses et pages demandées, dans le volume `logs`, pour les
+  seuls sites protégés par CrowdSec.
 
 ## Rediriger ou fermer un domaine
 
@@ -276,8 +344,8 @@ Faites une sauvegarde, puis :
 docker compose pull && docker compose up -d
 ```
 
-`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.1`, par défaut, suit les
-corrections de la version 0.1 ; `0.1.0` ne suit rien. Lisez `CHANGELOG.md` avant de
+`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.2`, par défaut, suit les
+corrections de la version 0.2 ; `0.2.0` ne suit rien. Lisez `CHANGELOG.md` avant de
 changer le deuxième nombre. Si vous construisez l'image :
 
 ```sh
@@ -288,6 +356,9 @@ La base est migrée au démarrage, après copie dans `gatewarden.db.vN.bak`. Une
 version plus ancienne refuse de démarrer sur une base plus récente. Pour revenir à
 une ancienne version, il faut donc repartir d'un volume `data` vide et y restaurer
 la sauvegarde faite avant la mise à jour.
+
+Depuis la version 0.1 : rien à faire. La base est migrée ; le pare-feu et CrowdSec
+sont désactivés sur vos sites.
 
 Depuis la version 1C : `docker-compose.yml` ne construit plus l'image, il la
 télécharge. Vos données sont conservées.
@@ -302,8 +373,11 @@ sont conservés. La première construction de l'image est plus longue.
 
 ## Limites connues
 
-- Pas encore dans l'interface : WAF, CrowdSec, authentification des sites,
-  statistiques.
+- Pas encore dans l'interface : authentification des sites, statistiques.
+- Pare-feu : les réponses des sites ne sont pas analysées, ni les messages
+  WebSocket. Les 500 derniers événements sont gardés en mémoire et disparaissent au
+  redémarrage ; les journaux du conteneur les conservent.
+- Derrière un autre proxy ou un CDN, Gatewarden ne voit que l'adresse de celui-ci.
 - Streams : pas de TLS terminé par Gatewarden, ni d'adresse du client transmise à
   la cible.
 - Après un changement de configuration, les WebSocket ouverts sont coupés au

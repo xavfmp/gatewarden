@@ -101,7 +101,8 @@ L'auteur veut un projet publié, utilisable par d'autres. Ce que cela implique d
 ## Comportement en cas de panne
 
 Présenté clairement dans l'interface :
-- **CrowdSec ou WAF indisponible :** le trafic continue de passer et un avertissement visible est affiché. L'option « bloquer si indisponible » est retirée : le bouncer 0.15.2 ne le permet pas. Elle pourra revenir si le module évolue.
+- **CrowdSec indisponible :** le trafic continue de passer et un avertissement visible est affiché ; les bannissements connus restent appliqués jusqu'au prochain changement de configuration. L'option « bloquer si indisponible » est retirée : le bouncer 0.15.2 ne le permet pas. Elle pourra revenir si le module évolue.
+- **WAF :** il tourne dans Caddy même et ne peut pas tomber seul. Si ses règles ne se chargent pas, la configuration est refusée et l'ancienne reste en place.
 - **Portail d'authentification ou LDAP indisponible :** l'accès aux sites protégés est refusé (on ne laisse jamais passer sans authentification) ; les sessions déjà ouvertes continuent jusqu'à leur expiration.
 
 ## Phases
