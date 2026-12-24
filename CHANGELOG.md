@@ -3,7 +3,7 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
-## 0.6.0 (à venir)
+## 0.6.0 (2026-12-24)
 
 - Tableau de bord refait : grand graphique du trafic sur 24 heures, 7 ou 30 jours, comparé à
   la période d'avant ; erreurs, refus, lenteurs et données envoyées, avec leur tendance ;
