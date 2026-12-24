@@ -15,7 +15,7 @@ Un gestionnaire de reverse proxy avec interface web, dans l'esprit de Nginx Prox
 - Certificats : Let's Encrypt (HTTP-01, DNS-01 avec wildcard), certificats personnalisés, renouvellement automatique, vue d'ensemble des expirations.
 - TLS moderne : TLS 1.2/1.3, échange de clés hybride ML-KEM (X25519MLKEM768), OCSP stapling (pour les autorités qui publient encore OCSP : Let's Encrypt l'a arrêté en 2025).
 - WAF (règles compatibles ModSecurity / OWASP CRS) et CrowdSec, activables par site.
-- Portail d'authentification type Authelia : connexion unique, LDAP, règles d'accès par domaine et par groupe.
+- Portail d'authentification type Authelia : connexion unique, utilisateurs gérés dans Gatewarden, passkeys, LDAP facultatif, règles d'accès par domaine et par groupe.
 - Recherche et consultation des logs d'accès ; tableau de bord de statistiques.
 - Tunnels WireGuard, en dernière phase.
 - Chaque phase livre quelque chose d'utilisable seul.
@@ -23,7 +23,7 @@ Un gestionnaire de reverse proxy avec interface web, dans l'esprit de Nginx Prox
 ## Hors objectifs
 
 - Être un clone ou une migration automatique de la base NPM (un import peut venir plus tard, ce n'est pas un objectif).
-- Remplacer un fournisseur d'identité complet (pas de gestion d'utilisateurs avancée, MFA, SSO fédéré en phase 1 à 3 au-delà de LDAP et d'un annuaire local).
+- Remplacer un fournisseur d'identité complet (pas de gestion d'utilisateurs avancée ni de SSO fédéré en phase 1 à 3 au-delà d'un annuaire local, des passkeys et de LDAP).
 - Répartition de charge avancée, service mesh, orchestration Kubernetes.
 - Gestion multi-nœuds ou haute disponibilité (un seul nœud au départ).
 
@@ -69,7 +69,7 @@ Choix techniques (mes choix, que l'auteur n'a pas tranchés) :
 - **Base :** SQLite, avec sauvegarde simple (un fichier). PostgreSQL n'est pas prévu.
 - **Interface :** application web monopage en TypeScript, servie par le backend. Framework au choix du builder, à condition de produire une interface rapide et sobre, sans dépendre d'un service externe.
 - **Config :** à chaque modification, le backend régénère la config complète depuis la base et la charge dans Caddy ; en cas d'erreur, l'ancienne config reste active et l'erreur est affichée à l'utilisateur.
-- **Portail d'authentification :** composant intégré à Gatewarden (pas Authelia lui-même), pour garder une seule interface et une seule base. Protocoles : cookie de session pour `forward_auth`, OIDC en phase ultérieure.
+- **Portail d'authentification :** composant intégré à Gatewarden (pas Authelia lui-même), pour garder une seule interface et une seule base. Protocoles : cookie de session pour `forward_auth`, OIDC en phase ultérieure. L'annuaire local suffit : LDAP n'est jamais nécessaire (demande de l'auteur, 2026-12-24).
 
 ## Interface (« à la mode NPM »)
 
@@ -81,7 +81,7 @@ L'esprit : un tableau de bord simple, des listes avec un bouton « Ajouter », d
 - **WAF, au choix pour chaque site** (onglet *Sécurité*) : un interrupteur l'active ou non. Désactivé, le WAF est absent de la configuration du site et ne coûte rien. Proposé désactivé à la création d'un site (mon choix, à contester) ; la liste des hôtes montre quels sites sont protégés. Quand il est activé, l'interface permet aussi de régler la taille maximale des corps hors fichiers (1 Mio par défaut) et d'autoriser `PUT` / `DELETE` pour les API.
 - **Redirections, hôtes 404, streams :** même modèle.
 - **Certificats :** liste avec échéances, création Let's Encrypt (HTTP-01 ou DNS-01 avec choix du fournisseur), import d'un certificat personnalisé.
-- **Authentification :** annuaire local, connexion LDAP (test de connexion intégré), groupes, règles d'accès par domaine.
+- **Authentification :** annuaire local, invitations par lien, passkeys, connexion LDAP facultative (test de connexion intégré), groupes, règles d'accès par domaine.
 - **Logs :** recherche plein texte et filtres (hôte, IP, code, méthode, période), affichage en direct, détail d'une requête, lien vers l'événement WAF ou CrowdSec correspondant.
 - **Statistiques :** trafic, codes de réponse, top hôtes, top IP, blocages, avec choix de période.
 - **Utilisateurs d'administration et journal d'audit :** qui a changé quoi, et quand.
@@ -110,7 +110,7 @@ Présenté clairement dans l'interface :
 0. **Prototype de validation (court) :** Caddy compilé avec Coraza, bouncer CrowdSec et le module DNS choisi ; vérifier HTTP/3, ML-KEM, OCSP stapling, chargement à chaud, et que Coraza tient la charge avec les règles OWASP CRS. Si un point bloque, on revoit l'approche avant d'aller plus loin.
 1. **Proxy et certificats :** backend, base, interface (hôtes, redirections, 404, streams, certificats, utilisateurs, audit), HTTP/3, TLS moderne.
 2. **Sécurité :** WAF et CrowdSec par site, tableau de bord de l'état.
-3. **Authentification :** portail, annuaire local, LDAP, règles par domaine.
+3. **Authentification :** portail, annuaire local, passkeys, LDAP facultatif, règles par domaine.
 4. **Logs et statistiques :** ingestion, recherche, tableau de bord.
 5. **Tunnels WireGuard.**
 
@@ -123,7 +123,7 @@ Framework de l'interface et bibliothèque de composants ; schéma de la base ; f
 ## Décisions prises par moi après relecture « builder » (à contester si besoin)
 
 - **Streams TCP/UDP :** nécessitent le module `caddy-l4` dans la build de Caddy.
-- **Portail d'authentification et domaines multiples :** comme Authelia, un cookie de session n'est valable que pour un domaine parent. Gatewarden permet donc plusieurs « domaines de session », chacun avec sa propre adresse de portail (ex. `auth.exemple.fr` pour `*.exemple.fr`). Un site hors de tout domaine de session ne peut pas être protégé par le portail ; l'interface le signale.
+- **Portail d'authentification et domaines multiples :** un seul portail (ex. `auth.exemple.fr`) sert tous les sites, quel que soit leur domaine. Après la connexion, chaque site reçoit son propre cookie en échange d'un code à usage unique. Remplace, avec le plan de la phase 3, l'idée d'un cookie par domaine parent : un site compromis n'obtient ainsi rien qui vaille ailleurs, et une passkey ne s'enregistre qu'une fois.
 - **Premier démarrage :** création du compte administrateur par une page d'initialisation, accessible uniquement depuis le réseau local, jamais de mot de passe par défaut.
 - **Compilation de Caddy :** l'image de Gatewarden embarque une build de Caddy avec les modules nécessaires (Coraza, CrowdSec, caddy-l4, fournisseurs DNS) ; l'utilisateur n'a rien à compiler.
 
