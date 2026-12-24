@@ -5,7 +5,7 @@
 # Usage : sh test/upgrade/check.sh <image> [version publiée]
 set -eu
 new=$1
-old=ghcr.io/xavfmp/gatewarden:${2:-0.3.0}
+old=ghcr.io/xavfmp/gatewarden:${2:-0.4.0}
 name=gatewarden-upgrade-$$
 dir=$(mktemp -d)
 trap 'docker rm -fv $name $name-restored >/dev/null 2>&1 || true; docker volume rm $name >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
@@ -38,8 +38,9 @@ settings() {
     const hosts = JSON.parse(require("fs").readFileSync(0));
     for (const h of hosts) {
       if (h.access !== undefined && h.access !== "public") { console.log("site fermé", h.domains); }
+      if (h.connectorId !== undefined && h.connectorId !== null) { console.log("connecteur inattendu", h.domains); }
       if (h.log !== undefined && h.log !== "full") { console.log("requêtes non gardées", h.domains); }
-      for (const k of Object.keys(h)) if (k.startsWith("access") || k === "log") delete h[k];
+      for (const k of Object.keys(h)) if (k.startsWith("access") || k === "log" || k === "connectorId") delete h[k];
       console.log(JSON.stringify(h));
     }'
 }

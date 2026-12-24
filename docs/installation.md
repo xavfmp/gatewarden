@@ -1,6 +1,6 @@
 # Installer Gatewarden
 
-Version 0.4, jeune : à réserver aux essais.
+Version 0.5, jeune : à réserver aux essais.
 
 ## Prérequis
 
@@ -326,6 +326,103 @@ docker compose up -d
   barrière : un nom qui change d'adresse ensuite n'est pas revérifié. Si vous
   retirez `GATEWARDEN_ADMIN_ALLOW_PROXY`, supprimez les streams qui y menaient.
 
+## Publier un service d'une autre machine
+
+Le service tourne ailleurs : chez vous alors que Gatewarden est sur un serveur loué, dans
+un autre bureau, derrière une box sans adresse fixe. Un **connecteur** le relie : un petit
+conteneur lancé près du service, qui appelle Gatewarden par un tunnel WireGuard. Il n'ouvre
+aucun port, n'a besoin d'aucun droit et n'a pas accès à Docker.
+
+### Une fois : ouvrir le port des connecteurs
+
+Sur la machine de Gatewarden, dans `.env` à côté de `docker-compose.yml` (si
+`COMPOSE_FILE` y est déjà, complétez-la : les fichiers se séparent par « : ») :
+
+```sh
+COMPOSE_FILE=docker-compose.yml:docker-compose.connectors.yml
+GATEWARDEN_WIREGUARD_PORT=51820
+```
+
+```sh
+docker compose up -d
+```
+
+Le port 51820/**UDP** doit être joignable depuis Internet : renvoyez-le vers cette machine
+sur votre routeur, et ouvrez-le chez votre hébergeur s'il a un pare-feu. Il ne répond à
+personne d'autre qu'à vos connecteurs.
+
+### Pour chaque machine : lancer un connecteur
+
+1. Page « Connecteurs », « Ajouter un connecteur » : un nom, et la première fois l'adresse
+   publique de Gatewarden.
+2. Enregistrez le fichier affiché sur la machine distante, sous le nom
+   `docker-compose.yml`, dans un dossier vide. Il contient un secret et n'est montré
+   qu'une fois.
+3. Dans ce dossier : `docker compose up -d`. La page passe à « Connecté ».
+
+Ensuite, dans la fiche d'un site ou d'un stream : « Où est la cible ? », puis
+« Derrière le connecteur … ». **L'adresse de la cible est celle que voit le connecteur.**
+« Essayer » dit s'il la joint, et sinon pourquoi.
+
+**Exemple 1 : un conteneur de la même machine.** Le connecteur doit être sur son réseau
+Docker. Pour un Jellyfin lancé dans un dossier `jellyfin`, ce réseau s'appelle en général
+`jellyfin_default` (`docker network ls`). À la fin du fichier du connecteur, retirez les
+`#` des lignes prévues :
+
+```yaml
+    networks: [default, services]
+
+networks:
+  services:
+    name: jellyfin_default
+    external: true
+```
+
+puis `docker compose up -d`. Cible : `jellyfin`, port `8096`. Jellyfin n'a plus besoin de
+publier son port.
+
+**Exemple 2 : un autre appareil du réseau distant.** Rien à changer. Cible :
+`192.168.1.10`, port `5000`.
+
+**Exemple 3 : un service de la machine elle-même**, hors de Docker. Cible :
+`host.docker.internal` et son port. Le service doit écouter ailleurs que sur `127.0.0.1`.
+
+### À savoir
+
+- Le service voit l'adresse du connecteur. Celle du visiteur est dans l'en-tête
+  `X-Forwarded-For`, comme pour les autres sites ; pour un stream, elle est perdue.
+- Pare-feu, CrowdSec, accès réservé et certificats fonctionnent comme pour les autres
+  sites. Les certificats restent sur Gatewarden.
+- **Qui administre Gatewarden peut joindre tout ce que le connecteur peut joindre**, donc
+  par défaut tout son réseau. Pour le limiter, `GATEWARDEN_ALLOW` dans le fichier du
+  connecteur, par exemple `"jellyfin:8096, 192.168.1.10:*"` : la limite est posée là-bas, et
+  Gatewarden ne peut pas la lever.
+- Un jeton par connecteur. Le même lancé à deux endroits est signalé : les deux se coupent
+  l'un l'autre. Jeton perdu ou divulgué : « Nouveau jeton », l'ancien ne vaut plus rien.
+- Si l'adresse publique de Gatewarden change : avec un nom de domaine, mettez seulement ce
+  nom à jour ; avec une adresse IP, changez-la dans la page, puis donnez un nouveau jeton à
+  chaque connecteur.
+- Quand un connecteur se tait, ses sites patientent quelques secondes, puis répondent 502 ;
+  le tableau de bord prévient. Tout repart seul à son retour. Un service coupé pendant un
+  téléchargement ne le reprend pas.
+- Mettre à jour un connecteur : quand la page le demande, écrivez l'image indiquée dans son
+  fichier, puis `docker compose up -d`. Pour une simple correction :
+  `docker compose pull && docker compose up -d`.
+- Un connecteur entretient sa connexion en permanence : une dizaine de Mo par jour.
+
+### Il ne se connecte pas
+
+Sur la machine distante, `docker compose logs connector` dit ce qui manque. Le plus
+souvent :
+
+- « ne répond pas » : le port UDP n'arrive pas jusqu'à Gatewarden (routeur, pare-feu de
+  l'hébergeur), ou le réseau distant interdit l'UDP, comme certains réseaux d'entreprise.
+- Rien ne va plus après un changement d'heure de la machine distante : si son horloge a
+  reculé, Gatewarden l'ignore, par sécurité, jusqu'à ce qu'elle ait rattrapé l'ancienne
+  heure. Remettez-la à l'heure, ou redémarrez Gatewarden.
+- Le port est déjà pris sur la machine de Gatewarden, par un autre WireGuard : la page le
+  dit. Changez `GATEWARDEN_WIREGUARD_PORT`, puis l'adresse publique (`vpn.exemple.fr:51821`).
+
 ## Certificats
 
 La page « Certificats » donne l'état et l'échéance de chaque nom. « Échec
@@ -415,7 +512,9 @@ printf 'net.core.rmem_max=7500000\nnet.core.wmem_max=7500000\n' | sudo tee /etc/
 | `GATEWARDEN_ACME_CA` | Autre serveur ACME (HTTPS), par exemple celui d'essai de Let’s Encrypt : `https://acme-staging-v02.api.letsencrypt.org/directory` |
 | `GATEWARDEN_ACME_DNS_RESOLVERS` | Résolveurs (séparés par des virgules) vérifiant la propagation DNS-01 |
 | `GATEWARDEN_STREAM_PORTS` | Port ou plage pour les streams, avec `docker-compose.streams.yml` |
-| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.4`) |
+| `GATEWARDEN_WIREGUARD_PORT` | Port UDP des connecteurs, avec `docker-compose.connectors.yml` (défaut 51820) |
+| `GATEWARDEN_CONNECTOR_IMAGE` | Image écrite dans le fichier des connecteurs, si vous construisez la vôtre (`docker build --target connector`) |
+| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.5`) |
 | `GATEWARDEN_ACME_CA_ROOT` | Certificat racine de ce serveur, s'il est privé : chemin dans le conteneur, où il faut monter le fichier |
 
 ## Exposer l'interface au réseau local
@@ -503,8 +602,8 @@ Faites une sauvegarde, puis :
 docker compose pull && docker compose up -d
 ```
 
-`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.4`, par défaut, suit les
-corrections de la version 0.4 ; `0.4.0` ne suit rien. Lisez `CHANGELOG.md` avant de
+`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.5`, par défaut, suit les
+corrections de la version 0.5 ; `0.5.0` ne suit rien. Lisez `CHANGELOG.md` avant de
 changer le deuxième nombre. Si vous construisez l'image :
 
 ```sh
@@ -515,6 +614,8 @@ La base est migrée au démarrage, après copie dans `gatewarden.db.vN.bak`. Une
 version plus ancienne refuse de démarrer sur une base plus récente. Pour revenir à
 une ancienne version, il faut donc repartir d'un volume `data` vide et y restaurer
 la sauvegarde faite avant la mise à jour.
+
+Depuis la version 0.4 : rien à faire. Aucun port de plus n'est ouvert.
 
 Depuis la version 0.3 : les requêtes de tous vos sites sont désormais
 [enregistrées](#ce-qui-est-gardé), adresse des visiteurs comprise. Réglez-le site par site
@@ -547,6 +648,8 @@ sont conservés. La première construction de l'image est plus longue.
 - Derrière un autre proxy ou un CDN, Gatewarden ne voit que l'adresse de celui-ci.
 - Streams : pas de TLS terminé par Gatewarden, ni d'adresse du client transmise à
   la cible.
+- Connecteurs : UDP seulement ; un réseau qui le bloque ne peut pas en héberger. Un
+  certificat ou un annuaire LDAP ne se joint pas à travers un connecteur.
 - Après un changement de configuration, les WebSocket ouverts sont coupés au
   bout de 24 h ; un redémarrage du conteneur les coupe aussitôt.
 - La création du premier compte et la limite des essais de connexion s'appuient

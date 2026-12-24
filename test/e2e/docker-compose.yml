@@ -1,5 +1,5 @@
 # Suite de bout en bout : l'image publiée, un service cible et un serveur ACME de
-# test. Lancée par run.sh ; aucun port n'est publié sur la machine.
+# test. Lancée par run.sh. Seul port publié, sur le pont de Docker : celui des connecteurs.
 name: gatewarden-e2e
 
 services:
@@ -15,13 +15,17 @@ services:
       GATEWARDEN_STREAM_PORTS: 20000-20009
       GATEWARDEN_CROWDSEC_URL: http://crowdsec:8080
       GATEWARDEN_CROWDSEC_KEY: cle-crowdsec-e2e-0123456789
+      GATEWARDEN_WIREGUARD_PORT: 51820
+      GATEWARDEN_CONNECTOR_IMAGE: gatewarden-connector:e2e
+    # Les connecteurs sont sur d'autres réseaux : ils appellent la machine, comme en vrai.
+    ports: ["${BRIDGE:?lancer par run.sh}:51871:51820/udp"]
     volumes:
       - data:/data
       - logs:/var/log/gatewarden
       - ./certs:/certs:ro
     networks:
       e2e:
-        aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test, app.dns01.test, old.test, closed.test, app.import.test, own.import.test, later.test, waf.test, observe.test, crowdsec.test, free.test, auth.portal.test, photos.site-a.test, files.site-b.test, ldap.site-c.test, traffic.test]
+        aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test, app.dns01.test, old.test, closed.test, app.import.test, own.import.test, later.test, waf.test, observe.test, crowdsec.test, free.test, auth.portal.test, photos.site-a.test, files.site-b.test, ldap.site-c.test, traffic.test, direct.test, maison.test, maison-tls.test, sni.test, bureau.test, machine.test]
 
   # Machine neuve, pour la restauration depuis l'écran d'initialisation. Les mêmes
   # réglages : elle ne doit s'adresser qu'à Pebble.
@@ -33,7 +37,16 @@ services:
       - ./certs:/certs:ro
     networks: [e2e]
 
+  # Construit seulement : run.sh lance les connecteurs avec les fichiers de l'API.
+  connector:
+    build:
+      context: ../..
+      target: connector
+    image: gatewarden-connector:e2e
+    profiles: [test]
+
   upstream:
+    image: gatewarden-upstream
     build: ../../phase0/upstream
     networks: [e2e]
 
@@ -81,6 +94,7 @@ services:
       SETUP_TOKEN: ${SETUP_TOKEN:-}
       E2E_PHASE: ${E2E_PHASE:-}
       BANNED: ${BANNED:-}
+      HOST_PORT: ${HOST_PORT:-}
     volumes:
       - .:/src
       - gomod:/go/pkg/mod

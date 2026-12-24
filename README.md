@@ -2,7 +2,7 @@
 
 Gestionnaire de reverse proxy avec interface web, sur une base Caddy.
 
-**Statut : version 0.4, jeune.** À réserver aux essais pour l'instant.
+**Statut : version 0.5, jeune.** À réserver aux essais pour l'instant.
 
 Ce qui marche aujourd'hui :
 
@@ -13,12 +13,12 @@ Ce qui marche aujourd'hui :
 - pare-feu applicatif (WAF, règles OWASP CRS) et CrowdSec, au choix pour chaque site ;
 - sites réservés à vos membres : passkeys ou mots de passe, groupes, une seule connexion
   pour tous les domaines ; annuaire LDAP facultatif ;
+- services d'autres machines, sans y ouvrir de port : un petit conteneur, le connecteur, y
+  appelle Gatewarden par un tunnel WireGuard ;
 - recherche dans les requêtes reçues, suivi en direct et statistiques par site ;
 - sauvegarde chiffrée et restauration ;
 - plusieurs administrateurs et journal des changements ;
 - interface en français et en anglais.
-
-Prévu ensuite : tunnels WireGuard.
 
 - [Installer](docs/installation.md) (Docker requis)
 - [Développer](docs/developpement.md)

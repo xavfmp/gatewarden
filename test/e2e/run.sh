@@ -3,8 +3,24 @@
 set -eu
 cd "$(dirname "$0")"
 
+# Adresse de la machine sur le pont de Docker : « host.docker.internal » des connecteurs.
+BRIDGE=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
+export BRIDGE
+# remote pilote le connecteur $1, avec le fichier donné par l'API.
+remote() { name=$1; shift; docker compose -p "gatewarden-e2e-$name" -f "certs/$name.yml" "$@"; }
+
 cleanup() {
   status=$?
+  for name in maison bureau; do
+    [ -f "certs/$name.yml" ] || continue
+    [ "$status" -eq 0 ] || remote $name logs 2>&1 | tail -20
+  done
+  docker rm -fv gatewarden-e2e-cible-maison gatewarden-e2e-cible-bureau gatewarden-e2e-machine >/dev/null 2>&1 || true
+  for name in maison bureau; do
+    [ ! -f "certs/$name.yml" ] || remote $name down -v >/dev/null 2>&1 || true
+  done
+  docker network rm gatewarden-e2e-services >/dev/null 2>&1 || true
+  rm -f certs/maison.yml certs/bureau.yml
   [ "$status" -eq 0 ] || docker compose --profile test logs gatewarden fresh 2>&1 | tail -60
   docker compose --profile test down -v --remove-orphans >/dev/null 2>&1
   exit "$status"
@@ -12,7 +28,7 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p certs
-docker compose build
+docker compose --profile test build
 docker compose up -d upstream dnsserver pebble crowdsec lldap
 # Racine qui signe le certificat HTTPS de l'API de Pebble.
 docker compose cp pebble:/test/certs/pebble.minica.pem certs/
@@ -33,6 +49,29 @@ export SETUP_TOKEN
 
 docker compose run --rm tests go test -v -count=1 ${RUN:+-run "$RUN"} ./...
 
+# Connecteurs. Le fichier de « maison » sert sans retouche ; celui de « bureau » rejoint le
+# réseau Docker de sa cible, comme ses commentaires l'expliquent.
+phase() { E2E_PHASE=$1 docker compose run --rm tests go test -v -count=1 -run "$2" ./...; }
+phase connector-create TestConnectorCreate
+docker network create gatewarden-e2e-services >/dev/null
+sed -i -e '/^#    networks: /s/^#//' -e '/^#networks:/,$s/^#//' -e 's/name: jellyfin_default/name: gatewarden-e2e-services/' certs/bureau.yml
+remote maison up -d
+remote bureau up -d
+docker run -d --name gatewarden-e2e-cible-maison --hostname maison --network gatewarden-e2e-maison_default --network-alias cible gatewarden-upstream >/dev/null
+docker run -d --name gatewarden-e2e-cible-bureau --hostname bureau --network gatewarden-e2e-services --network-alias cible gatewarden-upstream >/dev/null
+docker run -d --name gatewarden-e2e-machine --hostname machine -p "$BRIDGE::8080" gatewarden-upstream >/dev/null
+HOST_PORT=$(docker port gatewarden-e2e-machine 8080/tcp | sed 's/.*://')
+export HOST_PORT
+phase connector TestConnector\$
+for name in maison bureau; do
+  ports=$(docker inspect -f '{{len .NetworkSettings.Ports}}' "$(remote $name ps -q connector)")
+  [ "$ports" = 0 ] || { echo "le connecteur $name ouvre un port" >&2; exit 1; }
+done
+remote maison stop
+phase connector-down TestConnectorDown
+remote maison start
+phase connector-back TestConnectorBack
+
 # CrowdSec : adresses bannies à la main (tout le réseau du banc), puis panne. Le
 # redémarrage vide les bannissements que Caddy connaissait.
 subnet=$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' gatewarden-e2e_e2e)
@@ -44,7 +83,10 @@ E2E_PHASE=crowdsec-down docker compose run --rm tests go test -v -count=1 -run T
 E2E_PHASE=ldap-down docker compose run --rm tests go test -v -count=1 -run TestLDAPDown ./...
 E2E_PHASE=restart docker compose run --rm tests go test -v -count=1 -run TestRestartRestoresHosts ./...
 
+phase connector-back TestConnectorBack
+
 E2E_PHASE=backup docker compose run --rm tests go test -v -count=1 -run TestBackupRestore ./...
+phase connector-back TestConnectorBack
 docker compose up -d fresh
 SETUP_TOKEN=$(setup_token fresh)
 E2E_PHASE=fresh docker compose run --rm tests go test -v -count=1 -run TestRestoreOnFreshInstall ./...
@@ -62,6 +104,6 @@ rm certs/logs.db
 if docker compose --profile test logs gatewarden fresh 2>&1 | grep -q "Z2F0ZXdhcmRlbi1lMmUtdHNpZy1rZXktMDEyMzQ1Njc="; then
   echo "secret DNS présent dans les journaux" >&2; exit 1
 fi
-if docker compose --profile test logs gatewarden fresh 2>&1 | grep -qE "PRIVATE KEY|MIGHAgEAMBMGByqG|ucWaaJDfXSbqiNx7|I8NnipJz|phrase secrète des tests|cle-crowdsec-e2e|mot-de-passe-lldap-e2e|#invite=|ne-pas-garder"; then
+if docker compose --profile test logs gatewarden fresh 2>&1 | grep -qE "PRIVATE KEY|MIGHAgEAMBMGByqG|ucWaaJDfXSbqiNx7|I8NnipJz|phrase secrète des tests|cle-crowdsec-e2e|mot-de-passe-lldap-e2e|gwc1_|#invite=|ne-pas-garder"; then
   echo "clé ou phrase secrète présente dans les journaux" >&2; exit 1
 fi

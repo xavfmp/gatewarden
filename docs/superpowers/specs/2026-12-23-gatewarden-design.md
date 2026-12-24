@@ -112,7 +112,7 @@ Présenté clairement dans l'interface :
 2. **Sécurité :** WAF et CrowdSec par site, tableau de bord de l'état.
 3. **Authentification :** portail, annuaire local, passkeys, LDAP facultatif, règles par domaine.
 4. **Logs et statistiques :** ingestion, recherche, tableau de bord.
-5. **Tunnels WireGuard.**
+5. **Tunnels WireGuard** : services distants publiés par un connecteur, conteneur lancé là-bas et qui n'ouvre aucun port.
 
 (L'ordre phases 3 et 4 est interchangeable ; la phase 5 est détaillée dans son plan, `docs/superpowers/plans/2026-12-24-gatewarden-phase5.md`, qui lui tient lieu de design.)
 

@@ -4,23 +4,32 @@ package main
 
 import (
 	"bufio"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha1"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"fmt"
 	"io"
 	"log"
+	"math/big"
 	"net"
 	"net/http"
+	"os"
 	"time"
 )
 
 // websocketGUID est la constante de la RFC 6455 pour calculer Sec-WebSocket-Accept.
 const websocketGUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
-// main démarre le serveur HTTP sur :8080, l'écho TCP sur :9000 et l'écho UDP sur :9001.
+// main démarre le serveur HTTP sur :8080, l'écho TCP sur :9000, l'écho UDP sur :9001
+// et les mêmes pages en HTTPS, certificat autosigné, sur :8443.
 func main() {
 	go serveTCPEcho(":9000")
 	go serveUDPEcho(":9001")
+	go serveTLS(":8443")
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
@@ -37,7 +46,33 @@ func main() {
 	})
 	mux.HandleFunc("GET /slow", slow)
 	mux.HandleFunc("GET /ws", websocket)
-	log.Fatal(http.ListenAndServe(":8080", mux))
+	// Quelle machine répond, et sous quel nom elle a été demandée en TLS.
+	mux.HandleFunc("GET /name", func(w http.ResponseWriter, _ *http.Request) {
+		name, _ := os.Hostname()
+		io.WriteString(w, name)
+	})
+	mux.HandleFunc("GET /sni", func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS != nil {
+			io.WriteString(w, r.TLS.ServerName)
+		}
+	})
+	http.Handle("/", mux)
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}
+
+// serveTLS sert les mêmes pages avec un certificat créé au démarrage.
+func serveTLS(addr string) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		log.Fatal(err)
+	}
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{"cible"}, NotAfter: time.Now().Add(24 * time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, key.Public(), key)
+	if err != nil {
+		log.Fatal(err)
+	}
+	server := &http.Server{Addr: addr, TLSConfig: &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}}
+	log.Fatal(server.ListenAndServeTLS("", ""))
 }
 
 // upload répond le nombre d'octets reçus.

@@ -8,8 +8,9 @@ sh scripts/test.sh go     # Go seul (avec le vrai binaire Caddy)
 sh scripts/test.sh web    # interface : tests et vérification des types
 sh test/e2e/run.sh        # bout en bout : image complète, ACME de test, restauration
 sh test/image/check.sh gatewarden:e2e dev   # contenu de l'image
+sh test/image/connector.sh gatewarden-connector:e2e dev   # image du connecteur
 sh test/crowdsec/check.sh gatewarden:e2e    # CrowdSec réel (Internet requis, absent de la CI)
-sh test/browser/run.sh gatewarden:e2e       # portail, passkeys et suivi du trafic dans un vrai Chromium
+sh test/browser/run.sh gatewarden:e2e       # portail, passkeys, suivi du trafic et connecteur dans un vrai Chromium
 sh test/upgrade/check.sh gatewarden:e2e     # mise à jour depuis la dernière version publiée
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
@@ -19,6 +20,9 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 | Dossier | Contenu |
 |---------|---------|
 | `cmd/gatewarden` | Démarrage : base, Caddy, serveur de l'interface |
+| `cmd/connector` | Connecteur, lancé près des services distants ; image à part |
+| `internal/connector` | Modèle de connecteur : clés, jeton, fichier Compose, routes. Sans réseau |
+| `internal/tunnel` | Les deux bouts du tunnel : `gateway.go` ici, `agent.go` là-bas |
 | `internal/store` | SQLite et migrations (`migrations/`) |
 | `internal/host` | Modèle d'hôte (proxy, redirection, 404) et validation |
 | `internal/stream` | Modèle de stream TCP/UDP et validation |
@@ -80,10 +84,30 @@ sauvegardes.
   tranches de temps bornées. `TestSearchSpeed` et `TestLogThroughput` mesurent les débits
   (`BENCH=1`, voir `phase0/RESULTS.md`).
 
+## Connecteurs
+
+WireGuard tourne en mémoire aux deux bouts (`wireguard-go` et `netstack`) : ni carte réseau,
+ni droit particulier. Caddy n'en sait rien : pour chaque cible distante, `gateway.go` ouvre
+une porte locale (socket Unix en TCP, port de `127.0.0.1` en UDP) et y relaie ce qui passe.
+
+- Par connexion, une ligne JSON demande la cible, une autre répond (`protocol.go`). Ce que dit
+  l'autre bout est hostile dans les deux sens : tailles bornées, `FuzzProtocol`.
+- Le connecteur seul applique `GATEWARDEN_ALLOW`, sur l'adresse obtenue et pas seulement sur
+  le nom.
+- Une connexion de contrôle, avec un échange toutes les 5 s, dit s'il est là. Quand elle
+  tombe, tout ce qui passait par le tunnel est fermé.
+- Ordre d'un changement : ouvrir les portes, charger Caddy, valider la base, puis fermer les
+  anciennes portes. Un échec ramène les tunnels à l'état de la base.
+- La base garde la clé privée de Gatewarden et, pour chaque connecteur, sa clé publique et
+  la clé partagée. La clé privée du connecteur n'est que dans son jeton, jamais gardée.
+- Changer `protocol.go` : augmentez `protocolVersion`, et gardez la réponse lisible par
+  l'ancien bout. Un connecteur se met à jour après Gatewarden.
+- `TestRemoteThroughput` mesure le débit (`BENCH=1`, voir `phase0/RESULTS.md`).
+
 ## Règles
 
 - Aucun secret (mot de passe, phrase secrète, identifiant DNS ou LDAP, clé privée, lien
-  d'invitation) dans une
+  d'invitation, jeton de connecteur) dans une
   réponse de l'API, le journal ou les traces : les messages de Caddy passent par
   `dnsprovider.Redactor`.
 - La base fait foi : si Caddy refuse une configuration, rien n'est enregistré.
@@ -106,10 +130,10 @@ sauvegardes.
 3. Une fois les tests passés sur GitHub, poussez l'étiquette :
    `git tag v0.1.0 && git push origin v0.1.0`.
 
-`release.yml` rejoue tous les tests, publie `X.Y.Z`, essaie l'image sur les deux
+`release.yml` rejoue tous les tests, publie `X.Y.Z` des deux images, les essaie sur les deux
 architectures, puis fait avancer `X.Y`. Il n'y a pas d'étiquette `latest` : une
 installation ne change pas de version mineure sans le vouloir.
 
 La première fois : le dépôt doit être public (les machines ARM64 de GitHub ne sont
-gratuites que là), et l'image est privée tant qu'on ne la rend pas publique dans
-les réglages du paquet sur GitHub.
+gratuites que là), et chaque image est privée tant qu'on ne la rend pas publique dans
+les réglages de son paquet sur GitHub.

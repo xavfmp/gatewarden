@@ -3,6 +3,21 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
+## 0.5.0 (à venir)
+
+- Services d'autres machines : un **connecteur**, petit conteneur lancé là-bas, appelle
+  Gatewarden et joint les services à sa demande. Aucun port à ouvrir sur la machine
+  distante, aucun droit particulier. Le fichier à lancer est donné par la page
+  « Connecteurs ». Voir [Publier un service d'une autre
+  machine](docs/installation.md#publier-un-service-dune-autre-machine).
+- Sites et streams : « Où est la cible ? », et un bouton pour essayer la cible à travers le
+  connecteur.
+- Seconde image publiée : `ghcr.io/xavfmp/gatewarden-connector`.
+
+Rien à faire pour mettre à jour depuis 0.4 : aucun port de plus n'est ouvert tant que vous
+n'ajoutez pas `docker-compose.connectors.yml`. Revenir en 0.4 ensuite demande de restaurer
+une sauvegarde faite avant la mise à jour.
+
 ## 0.4.0 (2026-12-24)
 
 - **Les requêtes de tous les sites sont maintenant enregistrées**, adresse du visiteur
