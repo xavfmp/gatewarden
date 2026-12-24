@@ -1,4 +1,4 @@
-// Package host décrit un hôte proxy et vérifie sa saisie.
+// Package host décrit un hôte (proxy, redirection ou 404) et vérifie sa saisie.
 package host
 
 // TLSMode dit comment un hôte est servi.
@@ -11,9 +11,22 @@ const (
 	TLSInternal TLSMode = "internal" // autorité interne de Caddy
 )
 
-// ProxyHost relaie un ou plusieurs noms de domaine vers une cible.
-type ProxyHost struct {
+// Kind dit ce que fait un hôte des requêtes qu'il reçoit.
+type Kind string
+
+// Variantes d'hôte.
+const (
+	KindProxy    Kind = "proxy"    // relaie vers une cible
+	KindRedirect Kind = "redirect" // redirige vers une autre adresse
+	KindNotFound Kind = "notfound" // répond 404
+)
+
+// Host sert un ou plusieurs noms de domaine. Scheme, TargetHost, TargetPort et
+// SkipTargetVerify ne valent que pour un proxy ; RedirectURL, RedirectCode et
+// KeepPath que pour une redirection.
+type Host struct {
 	ID               int64    `json:"id"`
+	Kind             Kind     `json:"kind"`
 	Domains          []string `json:"domains"`
 	Scheme           string   `json:"scheme"` // http ou https, vers la cible
 	TargetHost       string   `json:"targetHost"`
@@ -25,6 +38,9 @@ type ProxyHost struct {
 	SkipTargetVerify bool     `json:"skipTargetVerify"` // cible https au certificat non vérifié
 	Enabled          bool     `json:"enabled"`
 	Version          int      `json:"version"` // refuse d'écraser une modification plus récente
+	RedirectURL      string   `json:"redirectUrl"`
+	RedirectCode     int      `json:"redirectCode"` // 301, 302, 307 ou 308
+	KeepPath         bool     `json:"keepPath"`     // ajoute le chemin demandé à RedirectURL
 	// DNSAccountID désigne le compte DNS utilisé pour le certificat (DNS-01) ;
 	// nil : validation par HTTP.
 	DNSAccountID *int64 `json:"dnsAccountId"`

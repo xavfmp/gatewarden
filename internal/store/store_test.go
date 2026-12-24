@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"testing/fstest"
+
+	"gatewarden/internal/host"
 )
 
 // open ouvre une base et la ferme en fin de test.
@@ -32,7 +34,7 @@ func version(t *testing.T, s *Store) (v int) {
 // TestOpenCreatesSchema : une base neuve reçoit le schéma courant.
 func TestOpenCreatesSchema(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "gw.db"))
-	if v := version(t, s); v != 2 {
+	if v := version(t, s); v != 3 {
 		t.Fatalf("version %d", v)
 	}
 	for _, table := range []string{"hosts", "host_domains", "users", "sessions", "audit", "dns_accounts"} {
@@ -169,6 +171,43 @@ func TestMigrateFrom1A(t *testing.T) {
 		t.Fatal(hosts, err)
 	}
 	if _, err := os.Stat(path + ".v1.bak"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestMigrateFrom1B : les hôtes d'une base 1B restent des hôtes proxy, avec leurs
+// domaines et leur compte DNS, et la base est copiée avant.
+func TestMigrateFrom1B(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gw.db")
+	scripts := fstest.MapFS{}
+	for _, name := range []string{"0001_init.sql", "0002_dns.sql"} {
+		data, err := os.ReadFile("migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scripts[name] = &fstest.MapFile{Data: data}
+	}
+	old, err := openWith(path, scripts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = old.db.Exec(`INSERT INTO dns_accounts (name,provider,settings) VALUES ('ovh','ovh','{}');
+		INSERT INTO hosts (scheme,target_host,target_port,tls,force_https,hsts,http3,skip_target_verify,enabled,dns_account_id)
+		VALUES ('http','app',80,'acme',0,0,0,0,1,1); INSERT INTO host_domains VALUES ('a.fr',1,0), ('*.a.fr',1,1)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	s := open(t, path)
+	hosts, err := s.ListHosts(t.Context())
+	if err != nil || len(hosts) != 1 {
+		t.Fatal(hosts, err)
+	}
+	h := hosts[0]
+	if h.Kind != host.KindProxy || len(h.Domains) != 2 || h.TargetHost != "app" || h.DNSAccountID == nil || *h.DNSAccountID != 1 {
+		t.Fatalf("%+v", h)
+	}
+	if _, err := os.Stat(path + ".v2.bak"); err != nil {
 		t.Fatal(err)
 	}
 }

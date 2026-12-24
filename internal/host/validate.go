@@ -21,7 +21,7 @@ var (
 
 // Normalize met la saisie sous sa forme canonique : espaces retirés, domaines en
 // minuscules, sans point final, les noms internationaux en punycode.
-func (h *ProxyHost) Normalize() {
+func (h *Host) Normalize() {
 	for i, d := range h.Domains {
 		d = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d)), ".")
 		rest, wildcard := strings.CutPrefix(d, "*.")
@@ -34,25 +34,49 @@ func (h *ProxyHost) Normalize() {
 		h.Domains[i] = rest
 	}
 	h.TargetHost = strings.TrimSpace(h.TargetHost)
+	h.RedirectURL = normalizeURL(h.RedirectURL)
+	if h.Kind == "" {
+		h.Kind = KindProxy
+	}
+	// Une variante n'enregistre pas les champs des autres.
+	if h.Kind != KindProxy {
+		h.Scheme, h.TargetHost, h.TargetPort, h.SkipTargetVerify = "", "", 0, false
+	}
+	if h.Kind != KindRedirect {
+		h.RedirectURL, h.RedirectCode, h.KeepPath = "", 0, false
+	}
 }
 
 // Validate renvoie les saisies refusées, au plus une par champ. L'hôte doit
 // avoir été normalisé.
-func (h ProxyHost) Validate() []FieldError {
+func (h Host) Validate() []FieldError {
 	var errs []FieldError
 	add := func(field, code string) { errs = append(errs, FieldError{field, code}) }
 
 	if code := h.domainsError(); code != "" {
 		add("domains", code)
 	}
-	if h.Scheme != "http" && h.Scheme != "https" {
-		add("scheme", "invalid")
-	}
-	if _, err := netip.ParseAddr(h.TargetHost); (err != nil && !targetRE.MatchString(h.TargetHost)) || strings.ContainsAny(h.TargetHost, "%{}") {
-		add("targetHost", "invalid_target")
-	}
-	if h.TargetPort < 1 || h.TargetPort > 65535 {
-		add("targetPort", "invalid_port")
+	switch h.Kind {
+	case KindProxy:
+		if h.Scheme != "http" && h.Scheme != "https" {
+			add("scheme", "invalid")
+		}
+		if !ValidTarget(h.TargetHost) {
+			add("targetHost", "invalid_target")
+		}
+		if h.TargetPort < 1 || h.TargetPort > 65535 {
+			add("targetPort", "invalid_port")
+		}
+	case KindRedirect:
+		if code := h.redirectError(); code != "" {
+			add("redirectUrl", code)
+		}
+		if !slices.Contains(redirectCodes, h.RedirectCode) {
+			add("redirectCode", "invalid")
+		}
+	case KindNotFound:
+	default:
+		add("kind", "invalid")
 	}
 	if h.DNSAccountID != nil && h.TLS != TLSACME {
 		add("dnsAccountId", "dns_needs_acme")
@@ -74,8 +98,15 @@ func (h ProxyHost) Validate() []FieldError {
 	return errs
 }
 
+// ValidTarget dit si s est une adresse IP ou un nom de machine ou de conteneur.
+func ValidTarget(s string) bool {
+	// Une adresse IPv6 peut porter une zone (%eth0), qui n'a pas de sens ici.
+	_, err := netip.ParseAddr(s)
+	return (err == nil || targetRE.MatchString(s)) && !strings.ContainsAny(s, "%{}")
+}
+
 // domainsError renvoie le code du premier problème des domaines, ou "".
-func (h ProxyHost) domainsError() string {
+func (h Host) domainsError() string {
 	if len(h.Domains) == 0 {
 		return "required"
 	}

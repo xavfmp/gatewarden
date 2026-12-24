@@ -322,6 +322,36 @@ func TestWildcardWithDNS01(t *testing.T) {
 	serves(t, pebbleRoots, "app.dns01.test", false, 200, "HTTP/2.0")
 }
 
+// TestRedirectHost : la redirection garde le chemin demandé, sans le décoder.
+func TestRedirectHost(t *testing.T) {
+	login(t).create(t, map[string]any{"kind": "redirect", "domains": []string{"old.test"}, "tls": "internal", "enabled": true,
+		"redirectUrl": "https://new.test", "redirectCode": 301, "keepPath": true})
+	eventually(t, 60*time.Second, func() error {
+		ca, err := internalRoots()
+		if err != nil {
+			return err
+		}
+		tr := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: ca}, DisableKeepAlives: true}
+		// RoundTrip ne suit pas les redirections.
+		req, _ := http.NewRequest("GET", "https://old.test/a%2Fb?x=1", nil)
+		resp, err := tr.RoundTrip(req)
+		if err != nil {
+			return err
+		}
+		resp.Body.Close()
+		if got := resp.Header.Get("Location"); resp.StatusCode != 301 || got != "https://new.test/a%2Fb?x=1" {
+			return fmt.Errorf("%d %q", resp.StatusCode, got)
+		}
+		return nil
+	})
+}
+
+// TestNotFoundHost : un domaine fermé répond 404 avec un certificat valide.
+func TestNotFoundHost(t *testing.T) {
+	login(t).create(t, map[string]any{"kind": "notfound", "domains": []string{"closed.test"}, "tls": "internal", "enabled": true})
+	serves(t, internalRoots, "closed.test", false, 404, "HTTP/2.0")
+}
+
 // TestRestartRestoresHosts : après un redémarrage, les sites sont servis sans
 // aucune action (second passage de run.sh).
 func TestRestartRestoresHosts(t *testing.T) {

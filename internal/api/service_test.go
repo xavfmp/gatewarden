@@ -68,7 +68,7 @@ func TestReapplyFromStore(t *testing.T) {
 	s, f := newService(t)
 	ctx := context.Background()
 	err := s.store.Tx(ctx, func(tx *sql.Tx) error {
-		return store.CreateHost(tx, &host.ProxyHost{Domains: []string{"a.fr"}, Scheme: "http", TargetHost: "app", TargetPort: 80, TLS: host.TLSInternal, Enabled: true})
+		return store.CreateHost(tx, &host.Host{Kind: host.KindProxy, Domains: []string{"a.fr"}, Scheme: "http", TargetHost: "app", TargetPort: 80, TLS: host.TLSInternal, Enabled: true})
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -17,7 +17,7 @@ services:
       - ./certs:/certs:ro
     networks:
       e2e:
-        aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test, app.dns01.test]
+        aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test, app.dns01.test, old.test, closed.test]
 
   upstream:
     build: ../../phase0/upstream

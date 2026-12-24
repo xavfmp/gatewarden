@@ -176,3 +176,20 @@ func TestAuditShowsWhatChanged(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// TestDomainTakenAcrossKinds : un nom n'appartient qu'à un hôte, quelle que soit
+// sa variante et l'ordre de création.
+func TestDomainTakenAcrossKinds(t *testing.T) {
+	c, _, _, _ := signedIn(t)
+	redirect := func(domain string) string {
+		return fmt.Sprintf(`{"kind":"redirect","domains":[%q],"redirectUrl":"https://z.fr","redirectCode":301,"tls":"internal","enabled":true}`, domain)
+	}
+	if out := c.expect(t, "POST", "/api/hosts", hostBody("a.fr", 0), 201, ""); out["kind"] != "proxy" {
+		t.Fatal(out)
+	}
+	c.expect(t, "POST", "/api/hosts", redirect("a.fr"), 409, "domain_taken")
+	if out := c.expect(t, "POST", "/api/hosts", redirect("b.fr"), 201, ""); out["kind"] != "redirect" || out["redirectUrl"] != "https://z.fr" {
+		t.Fatal(out)
+	}
+	c.expect(t, "POST", "/api/hosts", hostBody("b.fr", 0), 409, "domain_taken")
+}

@@ -12,8 +12,8 @@ import (
 )
 
 // sample renvoie un hôte valide pour les noms donnés.
-func sample(domains ...string) *host.ProxyHost {
-	return &host.ProxyHost{Domains: domains, Scheme: "http", TargetHost: "app", TargetPort: 80, TLS: host.TLSACME, HTTP3: true, Enabled: true}
+func sample(domains ...string) *host.Host {
+	return &host.Host{Kind: host.KindProxy, Domains: domains, Scheme: "http", TargetHost: "app", TargetPort: 80, TLS: host.TLSACME, HTTP3: true, Enabled: true}
 }
 
 // write exécute fn dans une transaction et renvoie son erreur.
@@ -32,11 +32,12 @@ func TestHostRoundTrip(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	h.TargetPort = 9000
+	h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath = host.KindRedirect, "https://c.fr", 302, true
 	if err := write(s, func(tx *sql.Tx) error { return UpdateHost(tx, h) }); err != nil {
 		t.Fatal(err)
 	}
 	all, err := s.ListHosts(ctx)
-	if err != nil || len(all) != 1 || all[0].TargetPort != 9000 || all[0].Version != 2 {
+	if err != nil || len(all) != 1 || all[0].TargetPort != 9000 || all[0].Version != 2 || !reflect.DeepEqual(all[0], *h) {
 		t.Fatalf("%+v %v", all, err)
 	}
 	if err := write(s, func(tx *sql.Tx) error { return DeleteHost(tx, h.ID, h.Version) }); err != nil {
@@ -55,7 +56,7 @@ func TestHostRoundTrip(t *testing.T) {
 func TestDomainTaken(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "gw.db"))
 	first, second := sample("a.fr"), sample("b.fr")
-	for _, h := range []*host.ProxyHost{first, second} {
+	for _, h := range []*host.Host{first, second} {
 		if err := write(s, func(tx *sql.Tx) error { return CreateHost(tx, h) }); err != nil {
 			t.Fatal(err)
 		}

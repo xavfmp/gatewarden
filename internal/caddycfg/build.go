@@ -52,9 +52,9 @@ type object = map[string]any
 
 // Build renvoie la configuration servant les hôtes activés. Même entrée, même
 // sortie, quel que soit l'ordre des hôtes.
-func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
+func Build(hosts []host.Host, o Options) ([]byte, error) {
 	sorted := slices.Clone(hosts)
-	slices.SortFunc(sorted, func(a, b host.ProxyHost) int { return cmp.Compare(a.ID, b.ID) })
+	slices.SortFunc(sorted, func(a, b host.Host) int { return cmp.Compare(a.ID, b.ID) })
 
 	// Les noms exacts sont routés avant les jokers : sinon « *.a.fr », créé avant
 	// « app.a.fr », lui prendrait ses requêtes. D'où deux listes par serveur.
@@ -95,7 +95,7 @@ func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
 			}
 		}
 		if h.TLS == host.TLSNone {
-			add(&plain, &plainWild, proxy(h, o))
+			add(&plain, &plainWild, handler(h, o))
 			continue
 		}
 		wildcards = append(wildcards, wild...)
@@ -103,14 +103,14 @@ func Build(hosts []host.ProxyHost, o Options) ([]byte, error) {
 		if headers := responseHeaders(h, http3); headers != nil {
 			chain = append(chain, headers)
 		}
-		add(&secure, &secureWild, append(chain, proxy(h, o))...)
+		add(&secure, &secureWild, append(chain, handler(h, o))...)
 		if h.ForceHTTPS {
 			add(&plain, &plainWild, object{
 				"handler": "static_response", "status_code": 308,
 				"headers": object{"Location": []string{"https://{http.request.host}{http.request.uri}"}},
 			})
 		} else {
-			add(&plain, &plainWild, proxy(h, o))
+			add(&plain, &plainWild, handler(h, o))
 		}
 	}
 	secure, plain = append(secure, secureWild...), append(plain, plainWild...)
@@ -238,7 +238,7 @@ func route(domains []string, chain ...any) object {
 }
 
 // responseHeaders renvoie le handler qui ajuste les en-têtes HTTPS de h, ou nil.
-func responseHeaders(h host.ProxyHost, serverHasHTTP3 bool) any {
+func responseHeaders(h host.Host, serverHasHTTP3 bool) any {
 	// deferred : appliqué à l'écriture de la réponse, après la cible.
 	response := object{"deferred": true}
 	if h.HSTS {
@@ -255,8 +255,26 @@ func responseHeaders(h host.ProxyHost, serverHasHTTP3 bool) any {
 	return object{"handler": "headers", "response": response}
 }
 
+// handler renvoie ce que h fait d'une requête, selon sa variante.
+func handler(h host.Host, o Options) object {
+	switch h.Kind {
+	case host.KindRedirect:
+		location := h.RedirectURL
+		if h.KeepPath {
+			// L'URI demandée commence par / ; elle est transmise sans décodage.
+			location = strings.TrimSuffix(location, "/") + "{http.request.uri}"
+		}
+		return object{"handler": "static_response", "status_code": h.RedirectCode,
+			"headers": object{"Location": []string{location}}}
+	case host.KindNotFound:
+		return object{"handler": "static_response", "status_code": 404}
+	default:
+		return proxy(h, o)
+	}
+}
+
 // proxy renvoie le handler qui relaie vers la cible de h.
-func proxy(h host.ProxyHost, o Options) object {
+func proxy(h host.Host, o Options) object {
 	transport := object{
 		"protocol": "http",
 		// 32 par défaut : sous charge, les ports vers la cible s'épuisent (502).

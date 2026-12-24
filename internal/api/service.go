@@ -62,7 +62,7 @@ func (s *Service) Reapply(ctx context.Context) {
 }
 
 // apply génère la configuration de hosts et la charge dans Caddy.
-func (s *Service) apply(ctx context.Context, hosts []host.ProxyHost) error {
+func (s *Service) apply(ctx context.Context, hosts []host.Host) error {
 	accounts, err := s.store.ListDNSAccounts(ctx)
 	if err != nil {
 		return err

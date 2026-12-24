@@ -17,7 +17,7 @@ import (
 type auditInfo struct{ Object, Detail string }
 
 // hostInfo nomme h par ses domaines.
-func hostInfo(h host.ProxyHost, detail string) auditInfo {
+func hostInfo(h host.Host, detail string) auditInfo {
 	return auditInfo{Object: strings.Join(h.Domains, ", "), Detail: detail}
 }
 

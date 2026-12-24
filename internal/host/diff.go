@@ -8,7 +8,7 @@ import (
 // Diff décrit ce qui change de old à new, pour le journal : « champ: avant →
 // après », les champs portant leur nom JSON. L'identifiant et la version ne sont
 // pas des changements.
-func Diff(old, new ProxyHost) string {
+func Diff(old, new Host) string {
 	var out []string
 	add := func(field string, before, after any) {
 		a, b := fmt.Sprint(before), fmt.Sprint(after)
@@ -17,6 +17,10 @@ func Diff(old, new ProxyHost) string {
 		}
 	}
 	add("domains", strings.Join(old.Domains, ", "), strings.Join(new.Domains, ", "))
+	add("kind", old.Kind, new.Kind)
+	add("redirectUrl", old.RedirectURL, new.RedirectURL)
+	add("redirectCode", old.RedirectCode, new.RedirectCode)
+	add("keepPath", old.KeepPath, new.KeepPath)
 	add("scheme", old.Scheme, new.Scheme)
 	add("targetHost", old.TargetHost, new.TargetHost)
 	add("targetPort", old.TargetPort, new.TargetPort)

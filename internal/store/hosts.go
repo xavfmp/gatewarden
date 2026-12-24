@@ -23,43 +23,44 @@ type querier interface {
 }
 
 // ListHosts renvoie tous les hôtes, par identifiant.
-func (s *Store) ListHosts(ctx context.Context) ([]host.ProxyHost, error) {
+func (s *Store) ListHosts(ctx context.Context) ([]host.Host, error) {
 	return queryHosts(ctx, s.db, 0)
 }
 
 // HostsIn est ListHosts à l'intérieur d'une transaction : il voit ses écritures.
-func HostsIn(ctx context.Context, tx *sql.Tx) ([]host.ProxyHost, error) {
+func HostsIn(ctx context.Context, tx *sql.Tx) ([]host.Host, error) {
 	return queryHosts(ctx, tx, 0)
 }
 
 // HostIn est GetHost à l'intérieur d'une transaction.
-func HostIn(ctx context.Context, tx *sql.Tx, id int64) (host.ProxyHost, error) {
+func HostIn(ctx context.Context, tx *sql.Tx, id int64) (host.Host, error) {
 	return queryHost(ctx, tx, id)
 }
 
 // GetHost renvoie l'hôte id, ou ErrNotFound.
-func (s *Store) GetHost(ctx context.Context, id int64) (host.ProxyHost, error) {
+func (s *Store) GetHost(ctx context.Context, id int64) (host.Host, error) {
 	return queryHost(ctx, s.db, id)
 }
 
 // queryHost lit un seul hôte.
-func queryHost(ctx context.Context, q querier, id int64) (host.ProxyHost, error) {
+func queryHost(ctx context.Context, q querier, id int64) (host.Host, error) {
 	hosts, err := queryHosts(ctx, q, id)
 	if err != nil {
-		return host.ProxyHost{}, err
+		return host.Host{}, err
 	}
 	if len(hosts) == 0 || id == 0 {
-		return host.ProxyHost{}, ErrNotFound
+		return host.Host{}, ErrNotFound
 	}
 	return hosts[0], nil
 }
 
 // queryHosts lit les hôtes et leurs domaines ; id 0 les prend tous. Une seule
 // requête, pour une vue cohérente.
-func queryHosts(ctx context.Context, q querier, id int64) ([]host.ProxyHost, error) {
+func queryHosts(ctx context.Context, q querier, id int64) ([]host.Host, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT h.id, h.scheme, h.target_host, h.target_port, h.tls, h.force_https, h.hsts,
-		       h.http3, h.skip_target_verify, h.enabled, h.version, h.dns_account_id, d.domain
+		       h.http3, h.skip_target_verify, h.enabled, h.version, h.dns_account_id,
+		       h.kind, h.redirect_url, h.redirect_code, h.keep_path, d.domain
 		FROM hosts h JOIN host_domains d ON d.host_id = h.id
 		WHERE ?1 = 0 OR h.id = ?1
 		ORDER BY h.id, d.position`, id)
@@ -67,12 +68,13 @@ func queryHosts(ctx context.Context, q querier, id int64) ([]host.ProxyHost, err
 		return nil, err
 	}
 	defer rows.Close()
-	hosts := []host.ProxyHost{}
+	hosts := []host.Host{}
 	for rows.Next() {
-		var h host.ProxyHost
+		var h host.Host
 		var domain string
 		if err := rows.Scan(&h.ID, &h.Scheme, &h.TargetHost, &h.TargetPort, &h.TLS, &h.ForceHTTPS, &h.HSTS,
-			&h.HTTP3, &h.SkipTargetVerify, &h.Enabled, &h.Version, &h.DNSAccountID, &domain); err != nil {
+			&h.HTTP3, &h.SkipTargetVerify, &h.Enabled, &h.Version, &h.DNSAccountID,
+			&h.Kind, &h.RedirectURL, &h.RedirectCode, &h.KeepPath, &domain); err != nil {
 			return nil, err
 		}
 		if n := len(hosts); n == 0 || hosts[n-1].ID != h.ID {
@@ -84,14 +86,16 @@ func queryHosts(ctx context.Context, q querier, id int64) ([]host.ProxyHost, err
 }
 
 // CreateHost enregistre h et remplit son ID et sa version.
-func CreateHost(tx *sql.Tx, h *host.ProxyHost) error {
+func CreateHost(tx *sql.Tx, h *host.Host) error {
 	if err := checkAccount(tx, h.DNSAccountID); err != nil {
 		return err
 	}
 	res, err := tx.Exec(`
-		INSERT INTO hosts (scheme, target_host, target_port, tls, force_https, hsts, http3, skip_target_verify, enabled, dns_account_id)
-		VALUES (?,?,?,?,?,?,?,?,?,?)`,
-		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled, h.DNSAccountID)
+		INSERT INTO hosts (scheme, target_host, target_port, tls, force_https, hsts, http3, skip_target_verify, enabled, dns_account_id,
+		                   kind, redirect_url, redirect_code, keep_path)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled, h.DNSAccountID,
+		h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath)
 	if err != nil {
 		return err
 	}
@@ -104,16 +108,17 @@ func CreateHost(tx *sql.Tx, h *host.ProxyHost) error {
 
 // UpdateHost remplace l'hôte h.ID si h.Version est la version enregistrée, puis
 // incrémente la version. Sinon ErrStale ou ErrNotFound.
-func UpdateHost(tx *sql.Tx, h *host.ProxyHost) error {
+func UpdateHost(tx *sql.Tx, h *host.Host) error {
 	if err := checkAccount(tx, h.DNSAccountID); err != nil {
 		return err
 	}
 	res, err := tx.Exec(`
 		UPDATE hosts SET scheme=?, target_host=?, target_port=?, tls=?, force_https=?, hsts=?,
-		       http3=?, skip_target_verify=?, enabled=?, dns_account_id=?, version=version+1
+		       http3=?, skip_target_verify=?, enabled=?, dns_account_id=?,
+		       kind=?, redirect_url=?, redirect_code=?, keep_path=?, version=version+1
 		WHERE id=? AND version=?`,
 		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled, h.DNSAccountID,
-		h.ID, h.Version)
+		h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath, h.ID, h.Version)
 	if err != nil {
 		return err
 	}
@@ -137,7 +142,7 @@ func UpdateHost(tx *sql.Tx, h *host.ProxyHost) error {
 }
 
 // insertDomains enregistre les noms de h, dans l'ordre saisi.
-func insertDomains(tx *sql.Tx, h *host.ProxyHost) error {
+func insertDomains(tx *sql.Tx, h *host.Host) error {
 	for i, d := range h.Domains {
 		_, err := tx.Exec("INSERT INTO host_domains (domain, host_id, position) VALUES (?,?,?)", d, h.ID, i)
 		if err != nil {

@@ -17,8 +17,8 @@ import (
 var opts = Options{AdminSocket: "/run/gatewarden/caddy.sock", DataDir: "/data"}
 
 // h renvoie un hôte activé en certificat interne, modifié par change.
-func h(id int64, domain string, change ...func(*host.ProxyHost)) host.ProxyHost {
-	p := host.ProxyHost{ID: id, Domains: []string{domain}, Scheme: "http", TargetHost: "app", TargetPort: 8080, TLS: host.TLSInternal, HTTP3: true, Enabled: true}
+func h(id int64, domain string, change ...func(*host.Host)) host.Host {
+	p := host.Host{ID: id, Kind: host.KindProxy, Domains: []string{domain}, Scheme: "http", TargetHost: "app", TargetPort: 8080, TLS: host.TLSInternal, HTTP3: true, Enabled: true}
 	for _, c := range change {
 		c(&p)
 	}
@@ -26,7 +26,7 @@ func h(id int64, domain string, change ...func(*host.ProxyHost)) host.ProxyHost 
 }
 
 // built génère la configuration et renvoie, en texte, la partie désignée par path.
-func built(t *testing.T, o Options, hosts []host.ProxyHost, path ...string) string {
+func built(t *testing.T, o Options, hosts []host.Host, path ...string) string {
 	t.Helper()
 	data, err := Build(hosts, o)
 	if err != nil {
@@ -82,7 +82,7 @@ func TestEmpty(t *testing.T) {
 
 // TestProxyDefaults : les réglages imposés par la phase 0.
 func TestProxyDefaults(t *testing.T) {
-	s := built(t, opts, []host.ProxyHost{h(1, "a.fr")}, https...)
+	s := built(t, opts, []host.Host{h(1, "a.fr")}, https...)
 	has(t, s, `"dial":"app:8080"`, `"stream_close_delay":"24h"`, `"max_idle_conns_per_host":256`,
 		`"protocol_min":"tls1.2"`, `"protocols":["h1","h2","h3"]`, `"disable_redirects":true`, `"host":["a.fr"]`, `"status_code":404`)
 	lacks(t, s, `Strict-Transport-Security`, `Alt-Svc`, `insecure_skip_verify`)
@@ -91,14 +91,14 @@ func TestProxyDefaults(t *testing.T) {
 // TestHTTP3PerHost : un hôte sans HTTP/3 ne l'annonce pas ; sans aucun hôte qui
 // le demande, le serveur ne l'ouvre pas.
 func TestHTTP3PerHost(t *testing.T) {
-	off := h(2, "b.fr", func(p *host.ProxyHost) { p.HTTP3 = false })
-	has(t, built(t, opts, []host.ProxyHost{h(1, "a.fr"), off}, https...), `"h3"`, `"delete":["Alt-Svc"]`)
-	lacks(t, built(t, opts, []host.ProxyHost{off}, https...), `"h3"`)
+	off := h(2, "b.fr", func(p *host.Host) { p.HTTP3 = false })
+	has(t, built(t, opts, []host.Host{h(1, "a.fr"), off}, https...), `"h3"`, `"delete":["Alt-Svc"]`)
+	lacks(t, built(t, opts, []host.Host{off}, https...), `"h3"`)
 }
 
 // TestPlainHTTPHost : un hôte sans TLS n'est que sur le port 80, sans certificat.
 func TestPlainHTTPHost(t *testing.T) {
-	hosts := []host.ProxyHost{h(1, "a.fr", func(p *host.ProxyHost) { p.TLS = host.TLSNone; p.HTTP3 = false })}
+	hosts := []host.Host{h(1, "a.fr", func(p *host.Host) { p.TLS = host.TLSNone; p.HTTP3 = false })}
 	lacks(t, built(t, opts, hosts, https...), `a.fr`)
 	lacks(t, built(t, opts, hosts, "apps", "tls"), `a.fr`)
 	has(t, built(t, opts, hosts, plain...), `"host":["a.fr"]`, `"dial":"app:8080"`)
@@ -106,26 +106,26 @@ func TestPlainHTTPHost(t *testing.T) {
 
 // TestForceHTTPS : redirection 308 sur le port 80 ; sinon le port 80 sert aussi.
 func TestForceHTTPS(t *testing.T) {
-	forced := h(1, "a.fr", func(p *host.ProxyHost) { p.ForceHTTPS = true })
-	s := built(t, opts, []host.ProxyHost{forced}, plain...)
+	forced := h(1, "a.fr", func(p *host.Host) { p.ForceHTTPS = true })
+	s := built(t, opts, []host.Host{forced}, plain...)
 	has(t, s, `"status_code":308`, `https://{http.request.host}{http.request.uri}`)
 	lacks(t, s, `"dial"`)
-	has(t, built(t, opts, []host.ProxyHost{h(1, "a.fr")}, plain...), `"dial":"app:8080"`)
+	has(t, built(t, opts, []host.Host{h(1, "a.fr")}, plain...), `"dial":"app:8080"`)
 }
 
 // TestHSTS : l'en-tête est posé sur la réponse HTTPS seulement.
 func TestHSTS(t *testing.T) {
-	hosts := []host.ProxyHost{h(1, "a.fr", func(p *host.ProxyHost) { p.HSTS = true })}
+	hosts := []host.Host{h(1, "a.fr", func(p *host.Host) { p.HSTS = true })}
 	has(t, built(t, opts, hosts, https...), `"Strict-Transport-Security":["max-age=31536000"]`)
 	lacks(t, built(t, opts, hosts, plain...), `Strict-Transport-Security`)
 }
 
 // TestHTTPSTarget : cible en TLS, avec ou sans vérification ; cible IPv6.
 func TestHTTPSTarget(t *testing.T) {
-	secure := func(p *host.ProxyHost) { p.Scheme = "https"; p.TargetHost = "fd00::1" }
-	s := built(t, opts, []host.ProxyHost{h(1, "a.fr", secure)}, https...)
+	secure := func(p *host.Host) { p.Scheme = "https"; p.TargetHost = "fd00::1" }
+	s := built(t, opts, []host.Host{h(1, "a.fr", secure)}, https...)
 	has(t, s, `"dial":"[fd00::1]:8080"`, `"tls":{}`)
-	s = built(t, opts, []host.ProxyHost{h(1, "a.fr", secure, func(p *host.ProxyHost) { p.SkipTargetVerify = true })}, https...)
+	s = built(t, opts, []host.Host{h(1, "a.fr", secure, func(p *host.Host) { p.SkipTargetVerify = true })}, https...)
 	has(t, s, `"insecure_skip_verify":true`)
 }
 
@@ -133,20 +133,20 @@ func TestHTTPSTarget(t *testing.T) {
 func TestIssuers(t *testing.T) {
 	o := opts
 	o.ACMEEmail, o.ACMECA, o.ACMECARoot = "a@b.fr", "https://ca.test/dir", "/certs/ca.pem"
-	s := built(t, o, []host.ProxyHost{h(1, "a.fr", func(p *host.ProxyHost) { p.TLS = host.TLSACME }), h(2, "b.fr")}, "apps", "tls")
+	s := built(t, o, []host.Host{h(1, "a.fr", func(p *host.Host) { p.TLS = host.TLSACME }), h(2, "b.fr")}, "apps", "tls")
 	has(t, s, `"subjects":["a.fr"]`, `"module":"acme"`, `"email":"a@b.fr"`, `"ca":"https://ca.test/dir"`,
 		`"trusted_roots_pem_files":["/certs/ca.pem"]`, `"subjects":["b.fr"]`, `"module":"internal"`)
 }
 
 // TestDisabledHostAbsent : un hôte désactivé ne figure nulle part.
 func TestDisabledHostAbsent(t *testing.T) {
-	lacks(t, built(t, opts, []host.ProxyHost{h(1, "a.fr", func(p *host.ProxyHost) { p.Enabled = false })}), `a.fr`)
+	lacks(t, built(t, opts, []host.Host{h(1, "a.fr", func(p *host.Host) { p.Enabled = false })}), `a.fr`)
 }
 
 // TestDeterministic : l'ordre d'entrée ne change pas le résultat.
 func TestDeterministic(t *testing.T) {
-	a, _ := Build([]host.ProxyHost{h(1, "a.fr"), h(2, "b.fr")}, opts)
-	b, _ := Build([]host.ProxyHost{h(2, "b.fr"), h(1, "a.fr")}, opts)
+	a, _ := Build([]host.Host{h(1, "a.fr"), h(2, "b.fr")}, opts)
+	b, _ := Build([]host.Host{h(2, "b.fr"), h(1, "a.fr")}, opts)
 	if !bytes.Equal(a, b) {
 		t.Fatal("sorties différentes")
 	}
@@ -160,10 +160,12 @@ func TestCaddyAcceptsConfig(t *testing.T) {
 	}
 	dir := t.TempDir()
 	o := Options{AdminSocket: filepath.Join(dir, "admin.sock"), DataDir: dir, ACMEEmail: "a@b.fr"}
-	data, err := Build([]host.ProxyHost{
-		h(1, "a.fr", func(p *host.ProxyHost) { p.TLS = host.TLSACME; p.HSTS = true; p.ForceHTTPS = true }),
-		h(2, "*.b.fr", func(p *host.ProxyHost) { p.Scheme = "https"; p.SkipTargetVerify = true; p.HTTP3 = false }),
-		h(3, "c.fr", func(p *host.ProxyHost) { p.TLS = host.TLSNone; p.HTTP3 = false }),
+	data, err := Build([]host.Host{
+		h(1, "a.fr", func(p *host.Host) { p.TLS = host.TLSACME; p.HSTS = true; p.ForceHTTPS = true }),
+		h(2, "*.b.fr", func(p *host.Host) { p.Scheme = "https"; p.SkipTargetVerify = true; p.HTTP3 = false }),
+		h(3, "c.fr", func(p *host.Host) { p.TLS = host.TLSNone; p.HTTP3 = false }),
+		h(4, "d.fr", redirectTo("https://a.fr/x/", true)),
+		h(5, "e.fr", func(p *host.Host) { p.Kind = host.KindNotFound }),
 	}, o)
 	if err != nil {
 		t.Fatal(err)
@@ -182,9 +184,9 @@ func TestCaddyAcceptsConfig(t *testing.T) {
 // TestExactBeforeWildcard : un nom exact l'emporte sur *., quel que soit l'ordre
 // de création, et garde son propre certificat.
 func TestExactBeforeWildcard(t *testing.T) {
-	hosts := []host.ProxyHost{
+	hosts := []host.Host{
 		h(1, "*.a.fr"),
-		h(2, "app.a.fr", func(p *host.ProxyHost) { p.TLS = host.TLSACME; p.ForceHTTPS = true }),
+		h(2, "app.a.fr", func(p *host.Host) { p.TLS = host.TLSACME; p.ForceHTTPS = true }),
 	}
 	for _, server := range [][]string{https, plain} {
 		s := built(t, opts, hosts, server...)
@@ -198,20 +200,20 @@ func TestExactBeforeWildcard(t *testing.T) {
 	if strings.Index(s, `"subjects":["app.a.fr"]`) > strings.Index(s, `"subjects":["*.a.fr"]`) {
 		t.Errorf("ordre des politiques : %s", s)
 	}
-	lacks(t, built(t, opts, []host.ProxyHost{h(1, "*.a.fr"), h(2, "b.fr"), h(3, "x.y.a.fr")}, "apps", "tls"), `"automate"`)
+	lacks(t, built(t, opts, []host.Host{h(1, "*.a.fr"), h(2, "b.fr"), h(3, "x.y.a.fr")}, "apps", "tls"), `"automate"`)
 }
 
 // TestTargetReceivesRequestedHost : une cible HTTPS reçoit le nom demandé, comme
 // une cible HTTP.
 func TestTargetReceivesRequestedHost(t *testing.T) {
-	s := built(t, opts, []host.ProxyHost{h(1, "a.fr", func(p *host.ProxyHost) { p.Scheme = "https" })}, https...)
+	s := built(t, opts, []host.Host{h(1, "a.fr", func(p *host.Host) { p.Scheme = "https" })}, https...)
 	has(t, s, `"set":{"Host":["{http.request.hostport}"]}`)
 }
 
 // TestSessionCookieNotForwarded : une cible ne reçoit jamais le cookie de
 // session de Gatewarden, et garde les autres.
 func TestSessionCookieNotForwarded(t *testing.T) {
-	hosts := []host.ProxyHost{h(1, "a.fr")}
+	hosts := []host.Host{h(1, "a.fr")}
 	s := built(t, opts, hosts, https...)
 	has(t, s, `"replace":{"Cookie":[{"replace":"","search_regexp":"(^|;)\\s*gw_session=[^;]*"},{"replace":"","search_regexp":"^;\\s*"}]}`)
 	o := opts
@@ -242,16 +244,48 @@ func TestDNSPolicies(t *testing.T) {
 		2: {Provider: "ovh", Settings: map[string]string{"endpoint": "ovh-eu"}},
 		3: {Provider: "gandi", Settings: map[string]string{"bearer_token": "inutilisé"}},
 	}
-	use := func(account int64) func(*host.ProxyHost) {
-		return func(p *host.ProxyHost) { p.TLS = host.TLSACME; p.DNSAccountID = &account }
+	use := func(account int64) func(*host.Host) {
+		return func(p *host.Host) { p.TLS = host.TLSACME; p.DNSAccountID = &account }
 	}
-	hosts := []host.ProxyHost{h(1, "*.a.fr", use(1)), h(2, "b.fr", use(2)), h(3, "c.fr", func(p *host.ProxyHost) { p.TLS = host.TLSACME })}
+	hosts := []host.Host{h(1, "*.a.fr", use(1)), h(2, "b.fr", use(2)), h(3, "c.fr", func(p *host.Host) { p.TLS = host.TLSACME })}
 	s := built(t, o, hosts, "apps", "tls")
 	has(t, s, `"challenges":{"dns":{"provider":{"bearer_token":"t1","name":"gandi"},"resolvers":["192.0.2.1:53"]}}`,
 		`"provider":{"endpoint":"ovh-eu","name":"ovh"}`, `"subjects":["*.a.fr"]`, `"subjects":["b.fr"]`, `"subjects":["c.fr"]`)
 	lacks(t, s, "inutilisé")
 	has(t, built(t, o, hosts), `"config":{"persist":false}`)
-	if _, err := Build([]host.ProxyHost{h(1, "a.fr", use(9))}, o); err == nil {
+	if _, err := Build([]host.Host{h(1, "a.fr", use(9))}, o); err == nil {
 		t.Fatal("compte absent accepté")
 	}
+}
+
+// redirectTo change un hôte en redirection permanente vers url.
+func redirectTo(url string, keepPath bool) func(*host.Host) {
+	return func(p *host.Host) {
+		p.Kind, p.RedirectURL, p.RedirectCode, p.KeepPath = host.KindRedirect, url, 301, keepPath
+	}
+}
+
+// TestRedirectRoutes : code et destination, avec ou sans le chemin demandé ; les
+// réglages TLS s'appliquent comme pour un proxy.
+func TestRedirectRoutes(t *testing.T) {
+	keep := []host.Host{h(1, "a.fr", redirectTo("https://b.fr/x/", true), func(p *host.Host) { p.HSTS = true })}
+	s := built(t, opts, keep, https...)
+	has(t, s, `"status_code":301`, `"Location":["https://b.fr/x{http.request.uri}"]`, `Strict-Transport-Security`, `"h3"`)
+	lacks(t, s, `"dial"`)
+	has(t, built(t, opts, keep, plain...), `"Location":["https://b.fr/x{http.request.uri}"]`)
+	has(t, built(t, opts, keep, "apps", "tls"), `"a.fr"`)
+
+	s = built(t, opts, []host.Host{h(1, "a.fr", redirectTo("https://b.fr/x/", false), func(p *host.Host) { p.ForceHTTPS = true })})
+	has(t, s, `"Location":["https://b.fr/x/"]`, `"status_code":308`)
+}
+
+// TestNotFoundRoutes : 404 en HTTP comme en HTTPS, avec un certificat.
+func TestNotFoundRoutes(t *testing.T) {
+	hosts := []host.Host{h(1, "a.fr", func(p *host.Host) { p.Kind = host.KindNotFound })}
+	for _, server := range [][]string{https, plain} {
+		s := built(t, opts, hosts, server...)
+		has(t, s, `{"handle":[{"handler":"static_response","status_code":404}],"match":[{"host":["a.fr"]}],"terminal":true}`)
+		lacks(t, s, `"dial"`)
+	}
+	has(t, built(t, opts, hosts, "apps", "tls"), `"subjects":["a.fr"]`)
 }

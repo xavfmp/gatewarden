@@ -43,8 +43,8 @@ func hostError(w http.ResponseWriter, err error) {
 }
 
 // readHost lit, normalise et valide un hôte saisi.
-func readHost(w http.ResponseWriter, r *http.Request) (host.ProxyHost, bool) {
-	var h host.ProxyHost
+func readHost(w http.ResponseWriter, r *http.Request) (host.Host, bool) {
+	var h host.Host
 	if !readJSON(w, r, &h) {
 		return h, false
 	}
