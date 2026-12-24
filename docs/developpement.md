@@ -33,7 +33,7 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 | `internal/dnsprovider` | Catalogue des fournisseurs DNS |
 | `web` | Interface Svelte, embarquée dans le binaire |
 | `caddy/dns` | Fournisseurs DNS dont le module d'origine n'a pas de licence |
-| `caddy/wasi` | Module qui branche coraza-wasilibs dans Caddy |
+| `caddy/wasi` | Module Caddy : opérateurs rapides pour le WAF, et mémoire des formulaires limitée |
 | `phase0` | Banc de validation du choix de Caddy |
 
 ## Ajouter un fournisseur DNS

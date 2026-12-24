@@ -18,7 +18,7 @@ function server(logout: () => Promise<Response>) {
     if (path === "/api/me") return reply({ email: "a@b.fr", csrf: "c" });
     if (path === "/api/status") return reply({ caddy: true, lastError: "" });
     if (path === "/api/security/status") {
-      return reply({ waf: { protected: 0, observing: 0, blocked: 0, observed: 0 }, crowdsec: { state: "disabled", protected: 0, active: 0, populated: false, sharedAddress: "" } });
+      return reply({ waf: { protected: 0, observing: 0, blocked: 0, observed: 0, diskLow: false }, crowdsec: { state: "disabled", protected: 0, active: 0, populated: false, sharedAddress: "" } });
     }
     return reply([]);
   }));

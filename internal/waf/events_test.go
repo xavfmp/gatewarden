@@ -79,7 +79,7 @@ func TestHostileLog(t *testing.T) {
 	c := NewCollector(10, &out)
 	c.Write([]byte(ruleLine(942100, "vrai", "Injection "+fake, "Matched Data: x found within ARGS:motdepasse: ' OR 1=1 secret-xyz"+fake, "/a?motdepasse=secret-xyz"+fake)))
 	c.Write([]byte(ruleLine(942101, "vrai", "Autre", "Matched Data: secret-xyz found within ARGS:"+fake+": secret-xyz", "/a")))
-	c.Write([]byte(ruleLine(1003, "vrai", "Gatewarden site", "Site.FR:443", "/a?motdepasse=secret-xyz")))
+	c.Write([]byte(ruleLine(1003, "vrai", "Gatewarden site", "Site.FR:443", "/a;jeton=secret-xyz?motdepasse=secret-xyz")))
 	events := c.Recent()
 	if len(events) != 1 {
 		t.Fatalf("%+v", events)

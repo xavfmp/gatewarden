@@ -13,7 +13,7 @@ afterEach(() => {
 const rule = { id: 942100, message: "SQL Injection Attack", target: "ARGS:q", excludable: true, excluded: false };
 const blocked = { ref: "abcDEF", host: "a.fr", path: "/chercher", ip: "192.0.2.1", at: 1798097172, blocked: true, hostId: 3, hostVersion: 7, rules: [rule] };
 
-const status = { waf: { protected: 1, observing: 0, blocked: 1, observed: 0 }, crowdsec: { state: "ok", protected: 1, active: 3, populated: true, sharedAddress: "" } };
+const status = { waf: { protected: 1, observing: 0, blocked: 1, observed: 0, diskLow: false }, crowdsec: { state: "ok", protected: 1, active: 3, populated: true, sharedAddress: "" } };
 
 /** Affiche la page ; answer répond aux appels, dans l'ordre pour les événements. */
 function open(events: unknown[][], reply = () => new Response("{}")) {

@@ -163,4 +163,14 @@ describe("HostForm", () => {
     render(HostForm, { props: { ...props, host, crowdsec: false } });
     expect((screen.getByLabelText(label) as HTMLInputElement).disabled).toBe(false);
   });
+
+  it("montre une taille refusée même si le pare-feu est désactivé", async () => {
+    setLocale("fr");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "invalid", fields: [{ field: "wafBodyMib", code: "invalid_size" }] }), { status: 422 })));
+    const host = { id: 1, version: 1, kind: "proxy", domains: ["a.fr"], scheme: "http", targetHost: "app", targetPort: 80, tls: "internal", wafExclusions: [], waf: "off", wafBodyMib: 50, wafFileMib: 100, crowdsec: false, enabled: true } as never;
+    render(HostForm, { props: { host, onsaved: () => {}, oncancel: () => {} } });
+    await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await vi.waitFor(() => expect((screen.getByLabelText("Taille maximale des données (Mio)") as HTMLInputElement).getAttribute("aria-invalid")).toBe("true"));
+    vi.unstubAllGlobals();
+  });
 });

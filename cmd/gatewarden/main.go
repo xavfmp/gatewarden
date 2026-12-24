@@ -161,6 +161,11 @@ func run(ctx context.Context) (restart bool, err error) {
 		AllowProxied: cfg.AdminAllowProxy,
 		CertDir:      filepath.Join(cfg.DataDir, "caddy", "certificates"), CertErrors: failures, WAFEvents: events,
 		CrowdSec: cs, Blocklist: caddy, SharedAddress: func() string { return crowdsec.SharedAddress(cfg.AccessLog) },
+		FreeDisk: func() (uint64, error) {
+			var fs syscall.Statfs_t
+			err := syscall.Statfs(cfg.DataDir, &fs)
+			return fs.Bavail * uint64(fs.Bsize), err
+		},
 		DataDir: cfg.DataDir, Restart: sync.OnceFunc(func() { close(restarting) }),
 		StreamPorts: cfg.StreamPorts, AdminPort: cfg.AdminPort()})
 	srv := &http.Server{Addr: cfg.AdminAddr, Handler: handler,

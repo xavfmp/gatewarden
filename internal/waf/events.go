@@ -40,7 +40,7 @@ const (
 	violation  = "WAF rule violation detected"
 	// Règles ajoutées par caddycfg : les deux premières refusent un corps trop
 	// gros et disent la même chose, la dernière donne le site.
-	bodySizeRule, rawSizeRule, siteRule = 1001, 1002, 1003
+	bodySizeRule, readSizeRule, siteRule = 1001, 1002, 1003
 	// Une requête reste en attente tant qu'on ne sait pas si elle est refusée ;
 	// la plupart ne le sont pas, on oublie les plus anciennes.
 	maxPending = 1000
@@ -154,7 +154,7 @@ func (c *Collector) line(line []byte) {
 	case counting(id):
 	case len(p.Rules) < maxRules:
 		message := cut(f["msg"], maxText)
-		if id == rawSizeRule {
+		if id == readSizeRule {
 			id = bodySizeRule
 		}
 		if !slices.ContainsFunc(p.Rules, func(r Rule) bool { return r.ID == id }) {

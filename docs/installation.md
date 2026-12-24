@@ -4,7 +4,8 @@ Version 0.2, jeune : à réserver aux essais.
 
 ## Prérequis
 
-- Docker avec `docker compose` ; x86_64 ou ARM64.
+- Docker avec `docker compose` ; x86_64 ou ARM64. CrowdSec demande Compose 2.23.1 ou
+  plus récent (`docker compose version`).
 - Ports libres : 80/TCP, 443/TCP, 443/UDP (HTTP/3) et 81/TCP.
 - Pour les certificats Let’s Encrypt : un nom de domaine qui pointe vers la
   machine, avec le port 80 ou 443 joignable depuis Internet.
@@ -68,7 +69,7 @@ Il compare chaque requête aux règles OWASP CRS : injections SQL, scripts, acc�
 fichiers du serveur… Il peut se tromper : commencez en observation.
 
 1. Choisissez « Observer sans bloquer » et utilisez le site normalement quelques jours. Rien n'est
-   refusé.
+   refusé par le pare-feu.
 2. La page « Sécurité » montre ce qui aurait été bloqué. Si la requête était normale,
    « Ne plus appliquer cette règle » l'écarte, pour ce site seulement.
 3. Quand il ne reste que de vraies attaques, passez à « Bloquer ». Un visiteur bloqué
@@ -80,10 +81,17 @@ Avant d'activer :
   proxy. Sur la machine d'essai, il passe de 20 000 à 1 900 requêtes par seconde.
   Laissez-le désactivé sur un site à très fort trafic.
 - **API, Nextcloud, WebDAV, registre d'images :** cochez « Autoriser PUT, PATCH et
-  DELETE » et « Autoriser les envois binaires bruts ». S'il reste des blocages, gardez
-  l'observation.
-- **Fichiers :** 100 Mio au plus par envoi au départ, 1024 Mio au maximum. Ils passent
-  par le disque de Gatewarden (`/data/tmp`) le temps de l'analyse.
+  DELETE » et « Autoriser les envois binaires bruts ». Le contenu de ces envois n'est ni
+  analysé ni limité en taille ; l'adresse et les en-têtes le sont toujours. WebDAV et
+  CalDAV utilisent d'autres méthodes (`PROPFIND`…) : écartez la règle 911100. S'il
+  reste des blocages, gardez l'observation.
+- **Données :** 1 Mio au plus par requête au départ, 16 Mio au maximum, et 5000
+  valeurs par JSON ou formulaire (non réglable). En observation, au-delà, seul le
+  début est analysé.
+- **Fichiers envoyés par un formulaire :** 100 Mio au plus au départ, 1024 Mio au
+  maximum. Ils passent par le disque de Gatewarden (`/data/tmp`) le temps de
+  l'analyse. Disque plein, ces envois échouent (erreur 500), même en observation ; le
+  tableau de bord prévient quand il reste moins de 1 Gio.
 
 ### CrowdSec
 
@@ -376,7 +384,10 @@ sont conservés. La première construction de l'image est plus longue.
 - Pas encore dans l'interface : authentification des sites, statistiques.
 - Pare-feu : les réponses des sites ne sont pas analysées, ni les messages
   WebSocket. Les 500 derniers événements sont gardés en mémoire et disparaissent au
-  redémarrage ; les journaux du conteneur les conservent.
+  redémarrage ; les journaux du conteneur gardent la référence, le site et les
+  règles.
+- Le chemin demandé est affiché dans la page « Sécurité », sans ses paramètres : un
+  jeton placé dans le chemin même (`/lien/abc123`) y est donc visible.
 - Derrière un autre proxy ou un CDN, Gatewarden ne voit que l'adresse de celui-ci.
 - Streams : pas de TLS terminé par Gatewarden, ni d'adresse du client transmise à
   la cible.

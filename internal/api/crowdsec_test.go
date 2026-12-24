@@ -43,7 +43,7 @@ func securityClient(t *testing.T, f fakeCrowdSec) (*client, *fakeEngine) {
 	}
 	s := NewService(db, engine, o)
 	c := &client{remote: "192.168.1.2:4000", h: NewRouter(s, RouterConfig{SetupToken: "jeton", CrowdSec: f, Blocklist: f,
-		WAFEvents: fakeEvents{}, SharedAddress: func() string { return "172.18.0.1" }})}
+		WAFEvents: fakeEvents{}, FreeDisk: func() (uint64, error) { return 900 << 20, nil }, SharedAddress: func() string { return "172.18.0.1" }})}
 	c.expect(t, "POST", "/api/setup", setupBody, 201, "")
 	c.expect(t, "POST", "/api/login", loginBody, 200, "")
 	return c, engine
@@ -66,7 +66,7 @@ func TestSecurityStatus(t *testing.T) {
 		c.expect(t, "POST", "/api/hosts", strings.Replace(protectedBody("b.fr", "[]"), `"block"`, `"observe"`, 1), 201, "")
 		c.expect(t, "POST", "/api/hosts", strings.Replace(strings.Replace(protectedBody("c.fr", "[]"), `"enabled":true`, `"enabled":false`, 1), `"waf"`, `"crowdsec":true,"waf"`, 1), 201, "")
 		got := c.list(t, "/api/security/status")
-		if !strings.Contains(got, tc.want) || !strings.Contains(got, `"waf":{"blocked":3,"observed":4,"observing":1,"protected":1}`) {
+		if !strings.Contains(got, tc.want) || !strings.Contains(got, `"waf":{"blocked":3,"diskLow":true,"observed":4,"observing":1,"protected":1}`) {
 			t.Errorf("%s : %s", tc.f.state, got)
 		}
 	}

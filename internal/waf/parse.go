@@ -68,9 +68,12 @@ func site(value string) string {
 	return value
 }
 
-// path renvoie le chemin de uri, sans ses paramètres.
+// path renvoie le chemin de uri, sans ses paramètres : ni ceux qui suivent « ? », ni
+// ceux qui suivent « ; », où certains sites mettent un jeton.
 func path(uri string) string {
-	uri, _, _ = strings.Cut(uri, "?")
+	if i := strings.IndexAny(uri, "?;"); i >= 0 {
+		uri = uri[:i]
+	}
 	return cut(uri, maxPath)
 }
 

@@ -74,7 +74,7 @@ export interface SecurityEvent {
 
 /** Protections actives ; blocked et observed comptent les dernières 24 heures. */
 export interface SecurityStatus {
-  waf: { protected: number; observing: number; blocked: number; observed: number };
+  waf: { protected: number; observing: number; blocked: number; observed: number; diskLow: boolean };
   crowdsec: { state: "disabled" | "ok" | "unreachable" | "bad_key"; protected: number; active: number; populated: boolean; sharedAddress: string };
 }
 

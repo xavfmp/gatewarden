@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -76,6 +78,7 @@ type site struct {
 	t    *testing.T
 	addr string
 	stop func()
+	dir  string // dossier temporaire de Caddy
 }
 
 // serve lance un vrai Caddy pour hosts, relayés vers target.
@@ -131,7 +134,7 @@ func serveWith(t *testing.T, o Options, logs io.Writer, target http.Handler, hos
 	}
 	stop := func() { e.Stop(context.Background()) }
 	t.Cleanup(stop)
-	return site{t, addr, stop}
+	return site{t, addr, stop, dir}
 }
 
 // ask envoie une requête au site domain et renvoie le statut et le corps.
@@ -158,6 +161,22 @@ func (s site) ask(domain, method, path, contentType, body string) (int, string) 
 
 // attack est une injection SQL, reconnue par la règle 942100.
 const attack = "/?q=1%27%20OR%20%271%27=%271"
+
+// noise renvoie n octets au hasard, toujours les mêmes.
+func noise(n int) string {
+	data := make([]byte, n)
+	rand.NewChaCha8([32]byte{}).Read(data)
+	return string(data)
+}
+
+// numbers renvoie un tableau JSON de n nombres.
+func numbers(n int) string { return "[1" + strings.Repeat(",1", n-1) + "]" }
+
+// field renvoie un formulaire multipart d'un seul champ, qui n'est pas un fichier,
+// de n octets.
+func field(n int) string {
+	return "--x\r\nContent-Disposition: form-data; name=\"f\"\r\n\r\n" + strings.Repeat("bonjour ", n/8) + "\r\n--x--\r\n"
+}
 
 // TestWAFSettings : chaque réglage a l'effet annoncé dans un vrai Caddy, et sur
 // son site seulement.
@@ -201,6 +220,18 @@ func TestWAFSettings(t *testing.T) {
 		{"methods.fr", "PATCH", "/", js, `{"a":1}`, 200},
 		{"methods.fr", "PUT", attack, js, `{"a":1}`, 403},
 		{"binary.fr", "POST", "/", bin, "abc", 200},
+		{"binary.fr", "POST", "/", bin, noise(2 << 20), 200},
+		{"binary.fr", "POST", "/", "Application/Octet-Stream", noise(60 << 10), 200},
+		{"binary.fr", "POST", "/", js, `{"q":"1' OR '1'='1"}`, 403},
+		{"binary.fr", "POST", "/", "application/octet-streams", `q=1' OR '1'='1`, 403},
+		{"block.fr", "POST", "/", js, numbers(4900), 200},
+		{"block.fr", "POST", "/", js, `["1' OR '1'='1",` + numbers(4900) + `]`, 403},
+		{"block.fr", "POST", "/", js, numbers(6000), 400},
+		{"block.fr", "POST", "/", "", big, 403},
+		{"block.fr", "POST", "/", form, field(200 << 10), 200},
+		{"block.fr", "POST", "/", form, field(3 << 20), 413},
+		{"body.fr", "POST", "/", form, field(2 << 20), 200},
+		{"observe.fr", "POST", "/", form, field(3 << 20), 200},
 		{"binary.fr", "POST", attack, bin, "abc", 403},
 		{"binary.fr", "PUT", "/", bin, "abc", 403},
 		{"body.fr", "POST", "/", js, big, 200},
@@ -214,7 +245,7 @@ func TestWAFSettings(t *testing.T) {
 			t.Errorf("%s %s %.20s %s : %d, attendu %d", tc.domain, tc.method, tc.path, tc.contentType, code, tc.want)
 		}
 		// Un refus du WAF donne une référence ; une cible en panne, non.
-		if refused := code == 403 || code == 413; refused != strings.Contains(body, "Référence : ") {
+		if refused := code == 400 || code == 403 || code == 413; refused != strings.Contains(body, "Référence : ") {
 			t.Errorf("%s %s : page %q", tc.domain, tc.path, body)
 		}
 	}
@@ -299,6 +330,8 @@ func TestWAFEvents(t *testing.T) {
 			{"méthode", "DELETE", "/", "", "", 911100},
 			{"taille", "POST", "/", js, `{"q":"` + strings.Repeat("ab ", 700000) + `"}`, 1001},
 			{"texte trop gros", "POST", "/", "text/xml", "<a>" + strings.Repeat("ab ", 700000) + "</a>", 1001},
+			{"champ trop gros", "POST", "/", "multipart/form-data; boundary=x", field(3 << 20), 1001},
+			{"trop de valeurs", "POST", "/", js, numbers(6000), 200005},
 			{"JSON illisible", "POST", "/", js, `{"a"`, 200002},
 			{"jeu de caractères", "POST", "/", js + "; charset=utf-7", `{"a":1}`, 920480},
 		} {
@@ -329,5 +362,124 @@ func TestWAFEvents(t *testing.T) {
 				t.Errorf("%s, %s : %+v ; page %q", domain, tc.name, e, body)
 			}
 		}
+	}
+}
+
+// TestWAFBodyMemory : un visiteur ne peut pas épuiser la mémoire avec de gros corps.
+// Le plafond des fichiers, 100 Mio, ne vaut que pour de vrais fichiers.
+func TestWAFBodyMemory(t *testing.T) {
+	s := serve(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { io.Copy(io.Discard, r.Body) }),
+		h(1, "block.fr", protected(host.WAFBlock)), h(2, "observe.fr", protected(host.WAFObserve)))
+	const size, form = 60 << 20, "multipart/form-data; boundary=x"
+	text := strings.Repeat("bonjour ", size/8)
+	part := func(headers string) string { return "--x\r\n" + headers + "\r\n\r\n" + text + "\r\n--x--\r\n" }
+	s.ask("block.fr", "GET", "/", "", "")
+	before := peakMiB(t, s)
+	for name, c := range map[string][2]string{
+		"JSON":                {"application/json", `{"a":"` + text + `"}`},
+		"sans type":           {"", text},
+		"champ":               {form, part(`Content-Disposition: form-data; name="f"`)},
+		"nom de fichier vide": {form, part(`Content-Disposition: form-data; name="f"; filename=""`)},
+		"faux nom de fichier": {form, part(`Content-Disposition: form-data; name="f"; x="; filename=\"a\""`)},
+		"deux dispositions":   {form, part("Content-Disposition: form-data; name=\"f\"\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a\"")},
+		"parties vides":       {form, strings.Repeat("--x\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a\"\r\n\r\n\r\n", 20000) + "--x--\r\n"},
+	} {
+		for _, domain := range []string{"block.fr", "observe.fr"} {
+			var wait sync.WaitGroup
+			for range 3 {
+				wait.Go(func() {
+					code, _ := s.ask(domain, "POST", "/", c[0], c[1])
+					// Sans type, CRS refuse dès les en-têtes.
+					if refused := code == 413 || code == 403; refused != (domain == "block.fr") {
+						t.Errorf("%s, %s : %d", domain, name, code)
+					}
+				})
+			}
+			wait.Wait()
+			if peak := peakMiB(t, s); peak-before > 150 {
+				t.Fatalf("%s, %s : de %d à %d Mio", domain, name, before, peak)
+			}
+		}
+	}
+}
+
+// peakMiB renvoie le plus de mémoire que Caddy ait occupé.
+func peakMiB(t *testing.T, s site) int {
+	t.Helper()
+	files, _ := filepath.Glob("/proc/[0-9]*/environ")
+	for _, file := range files {
+		// Le processus se reconnaît à son dossier temporaire.
+		if env, _ := os.ReadFile(file); !strings.Contains(string(env), "TMPDIR="+s.dir) {
+			continue
+		}
+		data, _ := os.ReadFile(filepath.Join(filepath.Dir(file), "status"))
+		if _, rest, ok := strings.Cut(string(data), "VmHWM:"); ok {
+			var kib int
+			fmt.Sscan(rest, &kib)
+			return kib >> 10
+		}
+	}
+	t.Fatal("processus Caddy introuvable")
+	return 0
+}
+
+// TestWAFKeepsUpstreamErrors : un WAF actif n'empêche pas de voir dans les journaux
+// qu'une cible, même d'un autre site, est en panne.
+func TestWAFKeepsUpstreamErrors(t *testing.T) {
+	var logs lockedBuffer
+	s := serveWith(t, Options{}, &logs, http.NotFoundHandler(),
+		h(1, "waf.fr", protected(host.WAFBlock)), h(2, "down.fr", func(p *host.Host) { p.TargetPort = 1 }))
+	if code, body := s.ask("down.fr", "GET", "/", "", ""); code != 502 || body != "" {
+		t.Errorf("%d %q", code, body)
+	}
+	s.ask("waf.fr", "GET", attack, "", "")
+	s.stop()
+	text := logs.String()
+	if !strings.Contains(text, `"http.log.error`) || !strings.Contains(text, "connection refused") {
+		t.Errorf("panne absente du journal : %.2000s", text)
+	}
+	for line := range strings.Lines(text) {
+		if strings.Contains(line, `"http.log.error`) && strings.Contains(line, "waf.fr") {
+			t.Errorf("requête refusée recopiée : %s", line)
+		}
+	}
+}
+
+// lockedBuffer est un tampon que Caddy et le test partagent.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// TestWAFWithoutDisk : sans disque, les requêtes ordinaires passent ; un envoi de
+// fichier échoue, et le journal le dit.
+func TestWAFWithoutDisk(t *testing.T) {
+	var logs lockedBuffer
+	s := serveWith(t, Options{}, &logs, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}), h(1, "a.fr", protected(host.WAFObserve)))
+	if err := os.Rename(s.dir, s.dir+"-parti"); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Rename(s.dir+"-parti", s.dir)
+	if code, _ := s.ask("a.fr", "POST", "/", "application/json", `{"q":"`+strings.Repeat("a ", 400<<10)+`"}`); code != 200 {
+		t.Errorf("JSON : %d", code)
+	}
+	upload := "--x\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.txt\"\r\n\r\n" + strings.Repeat("a", 3<<20) + "\r\n--x--\r\n"
+	if code, _ := s.ask("a.fr", "POST", "/", "multipart/form-data; boundary=x", upload); code != 500 {
+		t.Errorf("fichier : %d", code)
+	}
+	if !strings.Contains(logs.String(), "failed to append request body") {
+		t.Error("échec absent du journal")
 	}
 }

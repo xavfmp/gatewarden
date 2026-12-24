@@ -102,7 +102,7 @@ L'auteur veut un projet publié, utilisable par d'autres. Ce que cela implique d
 
 Présenté clairement dans l'interface :
 - **CrowdSec indisponible :** le trafic continue de passer et un avertissement visible est affiché ; les bannissements connus restent appliqués jusqu'au prochain changement de configuration. L'option « bloquer si indisponible » est retirée : le bouncer 0.15.2 ne le permet pas. Elle pourra revenir si le module évolue.
-- **WAF :** il tourne dans Caddy même et ne peut pas tomber seul. Si ses règles ne se chargent pas, la configuration est refusée et l'ancienne reste en place.
+- **WAF :** il tourne dans Caddy même. Si ses règles ne se chargent pas, la configuration est refusée et l'ancienne reste en place. Si le disque est plein, les envois de fichiers aux sites protégés échouent (500, inscrit dans le journal), même en observation ; le reste du trafic passe. Le tableau de bord prévient sous 1 Gio libre.
 - **Portail d'authentification ou LDAP indisponible :** l'accès aux sites protégés est refusé (on ne laisse jamais passer sans authentification) ; les sessions déjà ouvertes continuent jusqu'à leur expiration.
 
 ## Phases

@@ -23,7 +23,8 @@
 <p class="help">{t(`security.wafHelp.${form.waf}`)}</p>
 {@render problem("waf")}
 
-{#if form.waf !== "off"}
+<!-- Une valeur refusée reste visible, pour pouvoir la corriger. -->
+{#if form.waf !== "off" || errors.wafBodyMib || errors.wafFileMib || errors.wafExclusions}
   <p class="help">{t("security.wafCost")}</p>
   <div class="row">
     <div class="grow">

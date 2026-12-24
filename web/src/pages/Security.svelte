@@ -18,11 +18,12 @@
   // Familles de règles de l'OWASP Core Rule Set, par le début de leur numéro.
   const families = ["911", "913", "920", "921", "922", "930", "931", "932", "933", "934", "941", "942", "943", "944"];
   // Règles qu'un réglage du site règle mieux qu'une exception.
-  const hints: Record<number, string> = { 1001: "size", 911100: "methods", 920420: "binary" };
+  const hints: Record<number, string> = { 1001: "size", 911100: "methods", 920420: "binary", 200005: "arguments" };
 
   /** Nom en clair de ce que la règle a reconnu. */
   function name(r: WafRule): string {
     if (r.id === 1001) return t("security.rule.size");
+    if (r.id === 200005) return t("security.rule.arguments");
     const family = String(r.id).slice(0, 3);
     return t(`security.rule.${families.includes(family) ? family : "other"}`);
   }
@@ -77,7 +78,7 @@
 
 {#if status}
   {#each warnings(status) as key}
-    <div class="alert" role="alert"><p>{t(`crowdsec.warn.${key}`, { address: status.crowdsec.sharedAddress })}</p></div>
+    <div class="alert" role="alert"><p>{t(key, { address: status.crowdsec.sharedAddress })}</p></div>
   {/each}
 {/if}
 

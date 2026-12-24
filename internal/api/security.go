@@ -91,6 +91,10 @@ func (rt *router) securityEvents(w http.ResponseWriter, r *http.Request, _ store
 	writeJSON(w, http.StatusOK, out)
 }
 
+// minFreeDisk est la place en dessous de laquelle prévenir : le WAF écrit les
+// fichiers envoyés sur le disque avant de les relayer.
+const minFreeDisk = 1 << 30
+
 // securityStatus résume les protections actives. À part de /api/status : CrowdSec
 // peut mettre trois secondes à ne pas répondre.
 func (rt *router) securityStatus(w http.ResponseWriter, r *http.Request, _ store.Session) {
@@ -118,6 +122,11 @@ func (rt *router) securityStatus(w http.ResponseWriter, r *http.Request, _ store
 	if rt.config.WAFEvents != nil {
 		blocked, observed = rt.config.WAFEvents.Counts(rt.config.Now())
 	}
+	diskLow := false
+	if blocking+observing > 0 && rt.config.FreeDisk != nil {
+		free, err := rt.config.FreeDisk()
+		diskLow = err == nil && free < minFreeDisk
+	}
 	state, active, populated, shared := crowdsec.Disabled, 0, false, ""
 	if rt.config.CrowdSec != nil {
 		state = rt.config.CrowdSec.State(r.Context())
@@ -132,7 +141,7 @@ func (rt *router) securityStatus(w http.ResponseWriter, r *http.Request, _ store
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"waf":      map[string]int{"protected": blocking, "observing": observing, "blocked": blocked, "observed": observed},
+		"waf":      map[string]any{"protected": blocking, "observing": observing, "blocked": blocked, "observed": observed, "diskLow": diskLow},
 		"crowdsec": map[string]any{"state": state, "protected": protected, "active": active, "populated": populated, "sharedAddress": shared},
 	})
 }

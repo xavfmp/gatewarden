@@ -1,5 +1,6 @@
 // Package wasi remplace, dans Coraza, les opérateurs coûteux par ceux de
-// coraza-wasilibs : les expressions régulières et la détection de XSS.
+// coraza-wasilibs : les expressions régulières et la détection de XSS. Il limite
+// aussi la mémoire prise par les formulaires multipart (multipart.go).
 //
 // La recherche de motifs (@pm, wasilibs.RegisterPM) est laissée à la version Go de
 // Coraza : celle de coraza-wasilibs 0.3.0 ne rend jamais sa mémoire, environ

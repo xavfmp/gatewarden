@@ -30,10 +30,11 @@ type RouterConfig struct {
 	Blocklist    Blocklist        // bannissements connus de Caddy ; aucun si nil
 	// SharedAddress renvoie l'adresse privée commune à tous les visiteurs, ou "".
 	SharedAddress func() string
-	StreamPorts   settings.PortRange // ports ouverts aux streams ; aucun si vide
-	DataDir       string             // dossier de données, pour les sauvegardes
-	Restart       func()             // redémarre Gatewarden, une restauration étant prête ; ne doit pas bloquer
-	AdminPort     int                // port de l'interface, qu'un stream ne doit pas viser
+	FreeDisk      func() (uint64, error) // octets libres dans DataDir ; non surveillé si nil
+	StreamPorts   settings.PortRange     // ports ouverts aux streams ; aucun si vide
+	DataDir       string                 // dossier de données, pour les sauvegardes
+	Restart       func()                 // redémarre Gatewarden, une restauration étant prête ; ne doit pas bloquer
+	AdminPort     int                    // port de l'interface, qu'un stream ne doit pas viser
 }
 
 // router porte l'état partagé des handlers.

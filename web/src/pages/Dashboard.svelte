@@ -41,7 +41,7 @@
   {/if}
   {#if security}
     {#each warnings(security) as key}
-      <div class="alert" role="alert"><p>{t(`crowdsec.warn.${key}`, { address: security.crowdsec.sharedAddress })}</p></div>
+      <div class="alert" role="alert"><p>{t(key, { address: security.crowdsec.sharedAddress })}</p></div>
     {/each}
   {/if}
   <dl class="facts">
