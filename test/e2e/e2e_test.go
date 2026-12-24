@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/rand"
@@ -519,5 +520,146 @@ func TestCaddyAdminNotOnNetwork(t *testing.T) {
 	if c, err := net.DialTimeout("tcp", "gatewarden:2019", 2*time.Second); err == nil {
 		c.Close()
 		t.Fatal("le port 2019 répond")
+	}
+}
+
+// attack est une injection SQL reconnue par le pare-feu (règle 942100).
+const attack = "/?q=1%27%20OR%20%271%27=%271"
+
+// secureClient est un client HTTPS qui accepte l'autorité interne.
+func secureClient(t *testing.T) *http.Client {
+	t.Helper()
+	ca, err := internalRoots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: ca}, ForceAttemptHTTP2: true}}
+}
+
+// read envoie la requête et renvoie le statut et le corps.
+func read(t *testing.T, c *http.Client, method, url, contentType string, body io.Reader) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, url, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(data)
+}
+
+// TestWAF : de l'activation du pare-feu à la règle écartée depuis le blocage,
+// comme le ferait un utilisateur ; l'usage normal du site n'est pas gêné.
+func TestWAF(t *testing.T) {
+	s := login(t)
+	protect := func(domain, mode string) map[string]any {
+		h := hostFor(domain, "internal", 8080)
+		h["waf"] = mode
+		return s.create(t, h)
+	}
+	host := protect("waf.test", "block")
+	protect("observe.test", "observe")
+	serves(t, internalRoots, "waf.test", false, 200, "HTTP/2.0")
+	serves(t, internalRoots, "waf.test", true, 200, "HTTP/3.0")
+	serves(t, internalRoots, "observe.test", false, 200, "HTTP/2.0")
+	c := secureClient(t)
+
+	code, page := read(t, c, "GET", "https://waf.test"+attack, "", nil)
+	_, ref, found := strings.Cut(page, "Reference: ")
+	if code != 403 || !found {
+		t.Fatalf("%d %q", code, page)
+	}
+	ref = strings.TrimSpace(ref)
+	if code, body := read(t, c, "GET", "https://observe.test"+attack, "", nil); code != 200 || body != "ok" {
+		t.Fatalf("observation : %d %q", code, body)
+	}
+
+	// Un envoi de fichier, un flux et un WebSocket passent.
+	file := io.MultiReader(strings.NewReader("--x\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n"),
+		io.LimitReader(rand.Reader, 20<<20), strings.NewReader("\r\n--x--\r\n"))
+	if code, body := read(t, c, "POST", "https://waf.test/upload", "multipart/form-data; boundary=x", file); code != 200 || len(body) != 8 {
+		t.Errorf("envoi : %d %q", code, body)
+	}
+	begin := time.Now()
+	resp, err := c.Get("https://waf.test/slow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(resp.Body, make([]byte, 9)); err != nil || time.Since(begin) > 2*time.Second {
+		t.Errorf("premier morceau après %v : %v", time.Since(begin), err)
+	}
+	resp.Body.Close()
+	ca, _ := internalRoots()
+	conn, err := tls.Dial("tcp", "waf.test:443", &tls.Config{RootCAs: ca})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(10 * time.Second))
+	fmt.Fprint(conn, "GET /ws HTTP/1.1\r\nHost: waf.test\r\nUser-Agent: e2e\r\nAccept: */*\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n")
+	ws := bufio.NewReader(conn)
+	if status, err := ws.ReadString('\n'); err != nil || !strings.Contains(status, " 101 ") {
+		t.Fatalf("WebSocket : %q %v", status, err)
+	}
+	for line := "x"; line != "\r\n"; {
+		if line, err = ws.ReadString('\n'); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fmt.Fprint(conn, "bonjour\n")
+	if line, err := ws.ReadString('\n'); err != nil || line != "bonjour\n" {
+		t.Errorf("écho : %q %v", line, err)
+	}
+
+	// La référence de la page retrouve le blocage et la règle en cause.
+	req, _ := http.NewRequest("GET", admin+"/api/security/events", nil)
+	var events []struct {
+		Ref, Host string
+		Blocked   bool
+		HostID    float64
+		Rules     []struct{ ID int }
+	}
+	eventually(t, 5*time.Second, func() error {
+		resp, err := s.http.Do(req)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if err := json.NewDecoder(resp.Body).Decode(&events); err != nil {
+			return err
+		}
+		if len(events) < 2 {
+			return fmt.Errorf("%d événements", len(events))
+		}
+		return nil
+	})
+	seen := 0
+	for _, e := range events {
+		if e.Ref == ref && e.Host == "waf.test" && e.Blocked && e.HostID == host["id"] && len(e.Rules) == 1 && e.Rules[0].ID == 942100 {
+			seen++
+		}
+		if e.Host == "observe.test" && !e.Blocked {
+			seen++
+		}
+	}
+	if seen != 2 {
+		t.Fatalf("%+v", events)
+	}
+	path := fmt.Sprintf("/api/hosts/%v/waf-exclusions", host["id"])
+	if code, out := s.call(t, "POST", path, map[string]any{"rule": 942100, "version": host["version"]}); code != 200 {
+		t.Fatalf("%d %v", code, out)
+	}
+	if code, body := read(t, c, "GET", "https://waf.test"+attack, "", nil); code != 200 {
+		t.Errorf("après l'exception : %d %q", code, body)
+	}
+	if code, _ := read(t, c, "GET", "https://waf.test/?q=%3Cscript%3Ealert(1)%3C/script%3E", "", nil); code != 403 {
+		t.Errorf("autre attaque : %d", code)
 	}
 }

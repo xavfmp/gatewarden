@@ -25,6 +25,7 @@ type RouterConfig struct {
 	AllowProxied bool               // accepter les requêtes relayées par un proxy
 	CertDir      string             // dossier « certificates » de Caddy
 	CertErrors   CertErrors         // échecs d'obtention ; aucun si nil
+	WAFEvents    WAFEvents          // requêtes signalées par le pare-feu ; aucune si nil
 	StreamPorts  settings.PortRange // ports ouverts aux streams ; aucun si vide
 	DataDir      string             // dossier de données, pour les sauvegardes
 	Restart      func()             // redémarre Gatewarden, une restauration étant prête ; ne doit pas bloquer
@@ -62,6 +63,7 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt.streamRoutes()
 	rt.customCertRoutes()
 	rt.backupRoutes()
+	rt.securityRoutes()
 	rt.mux.HandleFunc("GET /api/certificates", rt.requireUser(rt.certificates))
 	rt.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusNotFound, "not_found") })
 	if cfg.Static != nil {

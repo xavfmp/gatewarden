@@ -45,7 +45,7 @@ func wafHandler(s host.Security) object {
 	)
 	// Les règles de base de Coraza (corps illisible, trop de paramètres…) refusent
 	// sans compter de points : on note leur passage. Les autres numéros de cette
-	// plage ne sont pas des refus, ou sont le début d'une chaîne.
+	// plage ne sont pas des refus, ou font double emploi avec CRS (200010).
 	for _, ids := range []string{"200002-200005", "200007-200009", "200011", "200013"} {
 		lines = append(lines, fmt.Sprintf(`SecRuleUpdateActionById %s "setvar:tx.gw_hit=1"`, ids))
 	}

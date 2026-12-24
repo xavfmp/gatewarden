@@ -1,0 +1,120 @@
+package api
+
+import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"gatewarden/internal/host"
+	"gatewarden/internal/store"
+	"gatewarden/internal/waf"
+)
+
+// WAFEvents donne les requêtes signalées par le pare-feu (voir waf.Collector).
+type WAFEvents interface {
+	Recent() []waf.Event
+	Counts(now time.Time) (blocked, observed int)
+}
+
+// securityRoutes déclare la page Sécurité.
+func (rt *router) securityRoutes() {
+	rt.mux.HandleFunc("GET /api/security/events", rt.requireUser(rt.securityEvents))
+	rt.mux.HandleFunc("POST /api/hosts/{id}/waf-exclusions", rt.requireUser(rt.excludeRule))
+}
+
+// ruleView est une règle, avec ce qu'on peut en faire pour ce site.
+type ruleView struct {
+	waf.Rule
+	Excludable bool `json:"excludable"`
+	Excluded   bool `json:"excluded"` // déjà écartée depuis
+}
+
+// eventView est un événement rattaché à son hôte ; hostId vaut 0 s'il n'existe plus.
+type eventView struct {
+	waf.Event
+	HostID      int64      `json:"hostId"`
+	HostVersion int        `json:"hostVersion"`
+	Rules       []ruleView `json:"rules"`
+}
+
+// serving renvoie l'hôte qui sert name : un nom exact l'emporte sur un joker.
+func serving(hosts []host.Host, name string) (found host.Host) {
+	for _, h := range hosts {
+		for _, d := range h.Domains {
+			if d == name {
+				return h
+			}
+			if strings.HasPrefix(d, "*.") && host.Covers(d, name) {
+				found = h
+			}
+		}
+	}
+	return found
+}
+
+// securityEvents renvoie les dernières requêtes signalées, la plus récente d'abord.
+func (rt *router) securityEvents(w http.ResponseWriter, r *http.Request, _ store.Session) {
+	hosts, err := rt.service.store.ListHosts(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	out := []eventView{}
+	if rt.config.WAFEvents != nil {
+		for _, e := range rt.config.WAFEvents.Recent() {
+			h := serving(hosts, e.Host)
+			view := eventView{Event: e, HostID: h.ID, HostVersion: h.Version, Rules: []ruleView{}}
+			for _, rule := range e.Rules {
+				view.Rules = append(view.Rules, ruleView{rule, host.CanExclude(rule.ID), slices.Contains(h.WAFExclusions, rule.ID)})
+			}
+			out = append(out, view)
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// errUnchanged interrompt un changement qui n'en est pas un.
+var errUnchanged = errors.New("rien à changer")
+
+// excludeRule cesse d'appliquer une règle du pare-feu à un hôte, et renvoie
+// l'hôte. Une règle déjà écartée n'est pas une erreur.
+func (rt *router) excludeRule(w http.ResponseWriter, r *http.Request, s store.Session) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct{ Rule, Version int }
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if !host.CanExclude(in.Rule) {
+		fail(w, http.StatusUnprocessableEntity, "invalid_rule")
+		return
+	}
+	var h host.Host
+	err := rt.service.change(r.Context(), rt.config.Now(), s.Email, "host.waf_exclusion", func(tx *sql.Tx) (auditInfo, error) {
+		old, err := store.HostIn(r.Context(), tx, id)
+		if err != nil {
+			return auditInfo{}, err
+		}
+		h = old
+		if slices.Contains(old.WAFExclusions, in.Rule) {
+			return auditInfo{}, errUnchanged
+		}
+		h.Version = in.Version
+		h.WAFExclusions = append(slices.Clone(old.WAFExclusions), in.Rule)
+		h.Normalize()
+		if errs := h.Validate(); len(errs) > 0 {
+			return auditInfo{}, errInvalid(errs)
+		}
+		return hostInfo(h, host.Diff(old, h)), store.UpdateHost(tx, &h)
+	})
+	if err != nil && !errors.Is(err, errUnchanged) {
+		hostError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h)
+}

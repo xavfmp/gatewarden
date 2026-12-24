@@ -26,8 +26,12 @@ import (
 	"gatewarden/internal/settings"
 	"gatewarden/internal/store"
 	"gatewarden/internal/version"
+	"gatewarden/internal/waf"
 	"gatewarden/web"
 )
+
+// maxEvents est le nombre de requêtes signalées par le WAF gardées en mémoire.
+const maxEvents = 500
 
 // main lance le serveur, ou la commande demandée, et quitte avec un code non nul en cas d'erreur.
 func main() {
@@ -78,7 +82,11 @@ func run(ctx context.Context) (restart bool, err error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return false, err
 	}
-	if err := os.RemoveAll(backup.TempDir(cfg.DataDir)); err != nil {
+	tmp := backup.TempDir(cfg.DataDir)
+	if err := os.RemoveAll(tmp); err != nil {
+		return false, err
+	}
+	if err := os.Mkdir(tmp, 0o700); err != nil {
 		return false, err
 	}
 	if restored, err := backup.Apply(cfg.DataDir); err != nil {
@@ -105,11 +113,16 @@ func run(ctx context.Context) (restart bool, err error) {
 		return false, err
 	}
 	caddy := engine.New(cfg.CaddyBin, cfg.CaddySocket)
+	// Le WAF écrit les envois sur disque le temps de les analyser : dans /data,
+	// comme tout ce qui est sensible, et non dans la couche du conteneur.
+	caddy.Env = []string{"TMPDIR=" + tmp}
 	service := api.NewService(db, caddy, options)
-	// Les journaux de Caddy passent par le masque des secrets DNS, puis vont sur
-	// la sortie d'erreur et au relevé des échecs de certificat.
+	// Les journaux de Caddy passent par le masque des secrets, puis par le relevé
+	// du WAF, qui retire ce que les visiteurs ont envoyé, avant d'aller sur la
+	// sortie d'erreur et au relevé des échecs de certificat.
 	failures := certs.NewCollector()
-	caddy.Stderr = service.Secrets.Writer(io.MultiWriter(os.Stderr, failures))
+	events := waf.NewCollector(maxEvents, io.MultiWriter(os.Stderr, failures))
+	caddy.Stderr = service.Secrets.Writer(events)
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := caddy.Start(startup, empty); ctx.Err() != nil {
@@ -140,7 +153,7 @@ func run(ctx context.Context) (restart bool, err error) {
 	restarting := make(chan struct{}) // fermé quand une restauration est prête
 	handler := api.NewRouter(service, api.RouterConfig{SetupToken: setupToken, Static: ui,
 		AllowProxied: cfg.AdminAllowProxy,
-		CertDir:      filepath.Join(cfg.DataDir, "caddy", "certificates"), CertErrors: failures,
+		CertDir:      filepath.Join(cfg.DataDir, "caddy", "certificates"), CertErrors: failures, WAFEvents: events,
 		DataDir: cfg.DataDir, Restart: sync.OnceFunc(func() { close(restarting) }),
 		StreamPorts: cfg.StreamPorts, AdminPort: cfg.AdminPort()})
 	srv := &http.Server{Addr: cfg.AdminAddr, Handler: handler,

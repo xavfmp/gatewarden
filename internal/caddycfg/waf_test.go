@@ -16,6 +16,7 @@ import (
 
 	"gatewarden/internal/engine"
 	"gatewarden/internal/host"
+	"gatewarden/internal/waf"
 )
 
 // protected règle le WAF d'un hôte, puis applique change.
@@ -78,6 +79,11 @@ type site struct {
 
 // serve lance un vrai Caddy pour hosts, relayés vers target.
 func serve(t *testing.T, target http.Handler, hosts ...host.Host) site {
+	return serveLogged(t, io.Discard, target, hosts...)
+}
+
+// serveLogged est serve, avec les journaux de Caddy dans logs.
+func serveLogged(t *testing.T, logs io.Writer, target http.Handler, hosts ...host.Host) site {
 	t.Helper()
 	bin, err := exec.LookPath("caddy")
 	if err != nil {
@@ -114,7 +120,7 @@ func serve(t *testing.T, target http.Handler, hosts ...host.Host) site {
 	servers["http"].(map[string]any)["automatic_https"] = map[string]any{"disable": true}
 	data, _ = json.Marshal(cfg)
 	e := engine.New(bin, socket)
-	e.Stderr = io.Discard
+	e.Stderr = logs
 	e.Env = []string{"TMPDIR=" + dir}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -268,5 +274,57 @@ func TestCaddyAcceptsWAF(t *testing.T) {
 	cmd.Env = append(os.Environ(), "HOME="+dir, "XDG_DATA_HOME="+dir, "XDG_CONFIG_HOME="+dir)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+// TestWAFEvents : chaque refus, et chaque refus évité en observation, donne un
+// événement au nom du site, avec la référence montrée au visiteur ; une requête
+// normale n'en donne pas.
+func TestWAFEvents(t *testing.T) {
+	events := waf.NewCollector(500, io.Discard)
+	s := serveLogged(t, events, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}),
+		h(1, "observe.fr", protected(host.WAFObserve)), h(2, "*.block.fr", protected(host.WAFBlock)))
+	const js = "application/json"
+	for _, domain := range []string{"observe.fr", "a.block.fr"} {
+		for _, tc := range []struct {
+			name, method, path, contentType, body string
+			rule                                  int // 0 : aucun événement
+		}{
+			{"normale", "GET", "/?q=bonjour", "", "", 0},
+			{"JSON", "POST", "/", js + "; charset=utf-8", `{"a":1}`, 0},
+			{"injection", "GET", attack, "", "", 942100},
+			{"méthode", "DELETE", "/", "", "", 911100},
+			{"taille", "POST", "/", js, `{"q":"` + strings.Repeat("ab ", 700000) + `"}`, 1001},
+			{"texte trop gros", "POST", "/", "text/xml", "<a>" + strings.Repeat("ab ", 700000) + "</a>", 1001},
+			{"JSON illisible", "POST", "/", js, `{"a"`, 200002},
+			{"jeu de caractères", "POST", "/", js + "; charset=utf-7", `{"a":1}`, 920480},
+		} {
+			before := len(events.Recent())
+			_, body := s.ask(domain, tc.method, tc.path, tc.contentType, tc.body)
+			// Le journal arrive par un tube, après la réponse.
+			deadline := time.Now().Add(2 * time.Second)
+			for tc.rule != 0 && len(events.Recent()) == before && time.Now().Before(deadline) {
+				time.Sleep(5 * time.Millisecond)
+			}
+			if tc.rule == 0 {
+				time.Sleep(100 * time.Millisecond)
+			}
+			recent := events.Recent()
+			if n := len(recent) - before; (tc.rule == 0) != (n == 0) || n > 1 {
+				t.Errorf("%s, %s : %d événements", domain, tc.name, n)
+				continue
+			}
+			if tc.rule == 0 {
+				continue
+			}
+			e := recent[0]
+			found := false
+			for _, r := range e.Rules {
+				found = found || r.ID == tc.rule
+			}
+			if !found || e.Host != domain || e.Blocked != (domain == "a.block.fr") || e.Blocked != strings.Contains(body, e.Ref) {
+				t.Errorf("%s, %s : %+v ; page %q", domain, tc.name, e, body)
+			}
+		}
 	}
 }

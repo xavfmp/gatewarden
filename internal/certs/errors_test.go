@@ -39,9 +39,6 @@ func TestCollectorBounds(t *testing.T) {
 	if !ok || len([]rune(msg)) > 500 {
 		t.Fatal(ok, len([]rune(msg)))
 	}
-	if len(c.partial) > maxLine {
-		t.Fatal(len(c.partial))
-	}
 }
 
 // TestCollectorPerIssuer : un échec ACME ne concerne pas le certificat interne,

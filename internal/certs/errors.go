@@ -1,17 +1,15 @@
 package certs
 
 import (
-	"bytes"
 	"encoding/json"
 	"sync"
 	"time"
+
+	"gatewarden/internal/caddylog"
 )
 
-// Bornes : une ligne de journal, et le message conservé (en caractères).
-const (
-	maxLine    = 64 << 10
-	maxMessage = 500
-)
+// maxMessage borne le message conservé, en caractères.
+const maxMessage = 500
 
 // failure est le dernier échec d'obtention pour un nom.
 type failure struct {
@@ -29,36 +27,23 @@ type source struct {
 // Collector lit les journaux JSON de Caddy, qu'on lui écrit, et retient pour
 // chaque nom le dernier échec d'obtention ou de renouvellement.
 type Collector struct {
-	mu      sync.Mutex
-	partial []byte // début de ligne en attente de sa fin
-	skip    bool   // la ligne en cours est trop longue, on l'ignore
-	failed  map[source]failure
+	mu     sync.Mutex
+	lines  caddylog.Lines
+	failed map[source]failure
 }
 
 // NewCollector crée un collecteur vide.
-func NewCollector() *Collector { return &Collector{failed: map[source]failure{}} }
+func NewCollector() *Collector {
+	c := &Collector{failed: map[source]failure{}}
+	c.lines.Line = c.line
+	return c
+}
 
-// Write découpe p en lignes ; il n'échoue jamais, pour ne pas gêner la copie des
-// journaux.
+// Write lit p ; elle n'échoue jamais, pour ne pas gêner la copie des journaux.
 func (c *Collector) Write(p []byte) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	rest := p
-	for {
-		i := bytes.IndexByte(rest, '\n')
-		if i < 0 {
-			break
-		}
-		if !c.skip {
-			c.line(append(c.partial, rest[:i]...))
-		}
-		c.partial, c.skip, rest = c.partial[:0], false, rest[i+1:]
-	}
-	if c.skip = c.skip || len(c.partial)+len(rest) > maxLine; c.skip {
-		c.partial = nil
-	} else {
-		c.partial = append(c.partial, rest...)
-	}
+	c.lines.Write(p)
 	return len(p), nil
 }
 
