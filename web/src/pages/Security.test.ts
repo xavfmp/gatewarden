@@ -1,0 +1,81 @@
+/** Page Sécurité : lire un blocage et écarter la règle en cause. */
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "../lib/i18n";
+import Security from "./Security.svelte";
+
+beforeEach(() => setLocale("fr"));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const rule = { id: 942100, message: "SQL Injection Attack", target: "ARGS:q", excludable: true, excluded: false };
+const blocked = { ref: "abcDEF", host: "a.fr", path: "/chercher", ip: "192.0.2.1", at: 1798097172, blocked: true, hostId: 3, hostVersion: 7, rules: [rule] };
+
+/** Affiche la page ; answer répond aux appels, dans l'ordre pour les événements. */
+function open(events: unknown[][], reply = () => new Response("{}")) {
+  let read = 0;
+  const spy = vi.fn().mockImplementation(async (path: string, init: RequestInit) => {
+    if (init.method === "POST") return reply();
+    if (path === "/api/security/events") return new Response(JSON.stringify(events[Math.min(read++, events.length - 1)]));
+    return new Response("{}");
+  });
+  vi.stubGlobal("fetch", spy);
+  render(Security);
+  return spy;
+}
+
+describe("Security", () => {
+  it("montre le blocage en clair et le retrouve par sa référence", async () => {
+    open([[blocked, { ...blocked, ref: "autre", host: "b.fr", blocked: false }]]);
+    expect(await screen.findByText("a.fr")).toBeTruthy();
+    expect(screen.getAllByText("Injection SQL").length).toBe(2);
+    expect(screen.getByText("Bloquée")).toBeTruthy();
+    expect(screen.getByText("Observée")).toBeTruthy();
+    await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "abcdef" } });
+    expect(screen.queryByText("b.fr")).toBeNull();
+    expect(screen.getByText("a.fr")).toBeTruthy();
+  });
+
+  it("écarte une règle après confirmation, puis le montre", async () => {
+    const spy = open([[blocked], [{ ...blocked, hostVersion: 8, rules: [{ ...rule, excluded: true }] }]]);
+    await fireEvent.click(await screen.findByRole("button", { name: "Ne plus appliquer cette règle" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog.textContent).toContain("942100");
+    expect(dialog.textContent).toContain("a.fr");
+    expect(spy.mock.calls.some(([, init]) => init.method === "POST")).toBe(false);
+    await fireEvent.click(screen.getByRole("button", { name: "Écarter la règle" }));
+    expect(await screen.findByText("Règle écartée pour ce site")).toBeTruthy();
+    const [path, init] = spy.mock.calls.find(([, i]) => i.method === "POST")!;
+    expect(path).toBe("/api/hosts/3/waf-exclusions");
+    expect(JSON.parse(init.body)).toEqual({ rule: 942100, version: 7 });
+    expect(screen.queryByRole("button", { name: "Ne plus appliquer cette règle" })).toBeNull();
+  });
+
+  it("dit pourquoi une règle n'a pas pu être écartée", async () => {
+    open([[blocked]], () => new Response(JSON.stringify({ error: "stale" }), { status: 409 }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Ne plus appliquer cette règle" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Écarter la règle" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("modifiée entre-temps"));
+  });
+
+  it("propose le bon réglage quand un réglage du site suffit", async () => {
+    open([[{ ...blocked, rules: [{ ...rule, id: 1001, message: "Request body too large", excludable: false }] }]]);
+    expect(await screen.findByText(/augmentez la taille/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ne plus appliquer cette règle" })).toBeNull();
+  });
+
+  it("affiche ce que le visiteur a envoyé comme du texte", async () => {
+    open([[{ ...blocked, path: "/<img src=x onerror=alert(1)>", hostId: 0 }]]);
+    expect(await screen.findByText(/<img src=x onerror/)).toBeTruthy();
+    expect(document.querySelector("img")).toBeNull();
+    // Le site n'existe plus : rien à régler.
+    expect(screen.queryByRole("button", { name: "Ne plus appliquer cette règle" })).toBeNull();
+  });
+
+  it("dit que tout va bien quand il n'y a rien", async () => {
+    open([[]]);
+    expect(await screen.findByText(/Aucune requête signalée/)).toBeTruthy();
+  });
+});

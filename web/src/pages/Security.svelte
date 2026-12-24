@@ -1,0 +1,98 @@
+<!-- Requêtes que le pare-feu a refusées, ou qu'il aurait refusées, et de quoi écarter une règle qui gêne un site. -->
+<script lang="ts">
+  import ConfirmDialog from "../components/ConfirmDialog.svelte";
+  import { ApiError, api, type SecurityEvent, type WafRule } from "../lib/api";
+  import { locale, translator } from "../lib/i18n";
+
+  let t = $derived(translator($locale));
+  let events = $state<SecurityEvent[] | null>(null);
+  let search = $state("");
+  let error = $state<ApiError | null>(null);
+  let excluding = $state<{ event: SecurityEvent; rule: WafRule } | null>(null);
+
+  let shown = $derived((events ?? []).filter((e) => `${e.ref} ${e.host} ${e.path} ${e.ip} ${e.rules.map((r) => `${r.id} ${name(r)}`).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase())));
+
+  // Familles de règles de l'OWASP Core Rule Set, par le début de leur numéro.
+  const families = ["911", "913", "920", "921", "922", "930", "931", "932", "933", "934", "941", "942", "943", "944"];
+  // Règles qu'un réglage du site règle mieux qu'une exception.
+  const hints: Record<number, string> = { 1001: "size", 911100: "methods", 920420: "binary" };
+
+  /** Nom en clair de ce que la règle a reconnu. */
+  function name(r: WafRule): string {
+    if (r.id === 1001) return t("security.rule.size");
+    const family = String(r.id).slice(0, 3);
+    return t(`security.rule.${families.includes(family) ? family : "other"}`);
+  }
+
+  /** Relit les événements. */
+  async function load() {
+    try {
+      events = await api<SecurityEvent[]>("GET", "/api/security/events");
+    } catch (e) {
+      error = e as ApiError;
+    }
+  }
+  load();
+
+  /** Écarte la règle confirmée pour son site. */
+  async function exclude() {
+    const { event, rule } = excluding!;
+    excluding = null;
+    error = null;
+    try {
+      await api("POST", `/api/hosts/${event.hostId}/waf-exclusions`, { rule: rule.id, version: event.hostVersion });
+    } catch (e) {
+      error = e as ApiError;
+    }
+    await load();
+  }
+</script>
+
+<div class="heading">
+  <h1>{t("nav.security")}</h1>
+  <button type="button" class="quiet" onclick={() => { error = null; load(); }}>{t("security.refresh")}</button>
+</div>
+{#if error}
+  <div class="alert" role="alert"><p>{t(`error.${error.code}`)}</p>{#if error.detail}<pre>{error.detail}</pre>{/if}</div>
+{/if}
+
+<h2>{t("security.events")}</h2>
+{#if events === null}
+  {#if !error}<p>{t("common.loading")}</p>{/if}
+{:else if events.length === 0}
+  <p class="empty">{t("security.empty")}</p>
+{:else}
+  <input class="search" type="search" bind:value={search} placeholder={t("security.search")} aria-label={t("security.search")} />
+  <ul class="routes events">
+    {#each shown as e (e.ref)}
+      <li>
+        <div class="route"><strong>{e.host || t("security.unknownSite")}</strong><span class="target">{e.path}</span></div>
+        <span class={["meta", { bad: e.blocked }]}>{t(e.blocked ? "security.blocked" : "security.observed")}</span>
+        <span class="meta">{new Date(e.at * 1000).toLocaleString($locale)}</span>
+        <span class="meta">{e.ip}</span>
+        <span class="meta">{t("security.reference")} <code>{e.ref}</code></span>
+        {#each e.rules as r (r.id)}
+          <div class="rule">
+            <div>
+              <span>{name(r)}</span>{#if r.target}{" "}<span class="target">{r.target}</span>{/if}
+              <small>{r.id} : {r.message}</small>
+              {#if hints[r.id]}<small>{t(`security.hint.${hints[r.id]}`)}</small>{/if}
+            </div>
+            {#if r.excluded}
+              <span class="meta">{t("security.excluded")}</span>
+            {:else if r.excludable && e.hostId}
+              <button type="button" class="quiet" onclick={() => (excluding = { event: e, rule: r })}>{t("security.exclude")}</button>
+            {/if}
+          </div>
+        {/each}
+      </li>
+    {:else}
+      <li class="empty">{t("security.noMatch")}</li>
+    {/each}
+  </ul>
+{/if}
+
+{#if excluding}
+  <ConfirmDialog message={t("security.excludeConfirm", { rule: excluding.rule.id, name: name(excluding.rule), site: excluding.event.host })}
+    action={t("security.excludeAction")} onconfirm={exclude} oncancel={() => (excluding = null)} />
+{/if}

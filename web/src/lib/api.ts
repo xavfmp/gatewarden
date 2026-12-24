@@ -38,6 +38,38 @@ export interface Host {
   version: number;
   dnsAccountId: number | null;
   certificateId: number | null;
+  waf: WafMode;
+  wafBodyMib: number;
+  wafFileMib: number;
+  wafMethods: boolean;
+  wafBinary: boolean;
+  wafExclusions: number[];
+  crowdsec: boolean;
+}
+
+/** Ce que le pare-feu fait d'une requête suspecte : rien, la signaler, la refuser. */
+export type WafMode = "off" | "observe" | "block";
+
+/** Règle du pare-feu qui a reconnu une requête. */
+export interface WafRule {
+  id: number;
+  message: string;
+  target: string;
+  excludable: boolean;
+  excluded: boolean;
+}
+
+/** Requête refusée, ou qui l'aurait été ; hostId vaut 0 si le site n'existe plus. */
+export interface SecurityEvent {
+  ref: string;
+  host: string;
+  path: string;
+  ip: string;
+  at: number;
+  blocked: boolean;
+  hostId: number;
+  hostVersion: number;
+  rules: WafRule[];
 }
 
 /** Port TCP ou UDP relayé vers une cible. */

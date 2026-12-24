@@ -99,6 +99,7 @@
           {#if h.kind === "redirect"}<span class="meta">{h.redirectCode}{h.keepPath ? `, ${t("redirects.pathKept")}` : ""}</span>{/if}
           <span class="meta">{t("hosts.certificate")} : {t(`tls.${h.tls}`)}</span>
           {#if failed.has(h.id)}<a class="bad" href="#/certificates">{t("hosts.certificateProblem")}</a>{/if}
+          {#if h.waf === "observe" || h.waf === "block"}<span class="meta">{t(`hosts.waf.${h.waf}`)}</span>{/if}
           <span class="meta">{t(h.enabled ? "hosts.enabled" : "hosts.disabled")}</span>
           <span class="buttons">
             <button type="button" class="quiet" onclick={() => (editing = h)}>{t("hosts.edit")}</button>

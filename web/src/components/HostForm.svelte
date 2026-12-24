@@ -6,6 +6,7 @@
   import { untrack } from "svelte";
   import { ApiError, api, type CustomCertificate, type DnsAccount, type Host, type HostKind } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
+  import SecurityTab from "./SecurityTab.svelte";
 
   let { kind = "proxy", host, accounts = [], certificates = [], onsaved, oncancel }:
     { kind?: HostKind; host: Host | null; accounts?: DnsAccount[]; certificates?: CustomCertificate[]; onsaved: () => void; oncancel: () => void } = $props();
@@ -15,10 +16,12 @@
   const start: Host = untrack(() => host) ?? {
     id: 0, kind: untrack(() => kind), redirectUrl: "", redirectCode: 301, keepPath: true, domains: [], scheme: "http", targetHost: "", targetPort: 80, tls: "acme",
     forceHttps: true, hsts: false, http3: true, skipTargetVerify: false, enabled: true, version: 0, dnsAccountId: null, certificateId: null,
+    waf: "off", wafBodyMib: 1, wafFileMib: 100, wafMethods: false, wafBinary: false, wafExclusions: [], crowdsec: false,
   };
   let form = $state({ ...start });
   let domains = $state(start.domains.join(", "));
-  let tab = $state<"details" | "ssl">("details");
+  let exclusions = $state((start.wafExclusions ?? []).join(", "));
+  let tab = $state<"details" | "ssl" | "security">("details");
   let errors = $state<Record<string, string>>({});
   let failure = $state<ApiError | null>(null);
   let busy = $state(false);
@@ -26,6 +29,9 @@
   // Textes propres à la variante.
   let texts = $derived(({ proxy: "host", redirect: "redirect", notfound: "notfoundHost" } as const)[kind]);
   const redirectCodes = [301, 302, 308, 307];
+  // Une redirection ou un 404 n'a rien à protéger.
+  let tabs = $derived(kind === "proxy" ? (["details", "ssl", "security"] as const) : (["details", "ssl"] as const));
+  const securityFields = ["waf", "wafBodyMib", "wafFileMib", "wafExclusions", "crowdsec"];
   const sslFields = ["tls", "dnsAccountId", "certificateId", "forceHttps", "hsts", "http3"];
 
   /** Envoie la fiche ; les options liées au certificat tombent sans certificat. */
@@ -45,6 +51,10 @@
       hsts: tls && form.hsts,
       http3: tls && form.http3,
       skipTargetVerify: form.scheme === "https" && form.skipTargetVerify,
+      wafBodyMib: Number(form.wafBodyMib),
+      wafFileMib: Number(form.wafFileMib),
+      // Une saisie qui n'est pas un nombre devient 0, que le serveur refuse.
+      wafExclusions: exclusions.split(/[\s,;]+/).filter(Boolean).map((id) => (/^\d{1,9}$/.test(id) ? Number(id) : 0)),
     };
     try {
       await api(host ? "PUT" : "POST", host ? `/api/hosts/${host.id}` : "/api/hosts", body);
@@ -53,7 +63,7 @@
       failure = e as ApiError;
       errors = Object.fromEntries(failure.fields.map((f) => [f.field, f.code]));
       const first = failure.fields[0];
-      if (first) tab = sslFields.includes(first.field) ? "ssl" : "details";
+      if (first) tab = sslFields.includes(first.field) ? "ssl" : securityFields.includes(first.field) ? "security" : "details";
     } finally {
       busy = false;
     }
@@ -72,7 +82,7 @@
 <form class="panel" onsubmit={save} novalidate>
   <h2>{t(`${texts}.${host ? "editTitle" : "new"}`)}</h2>
   <div class="tabs" role="tablist">
-    {#each ["details", "ssl"] as const as name}
+    {#each tabs as name}
       <button type="button" role="tab" aria-selected={tab === name} onclick={() => (tab = name)}>{t(`host.tab.${name}`)}</button>
     {/each}
   </div>
@@ -161,6 +171,10 @@
       <label class="check"><input type="checkbox" bind:checked={form.hsts} />{t("host.hsts")}</label>
     {/if}
   </div>
+
+  {#if kind === "proxy"}
+    <div hidden={tab !== "security"}><SecurityTab bind:form bind:exclusions {errors} /></div>
+  {/if}
 
   <div class="actions">
     <button type="button" class="quiet" onclick={oncancel}>{t("common.cancel")}</button>

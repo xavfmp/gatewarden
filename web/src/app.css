@@ -121,3 +121,8 @@ td small { display: block; color: var(--muted); white-space: normal; }
 
 input[type="file"] { margin-top: 0.4rem; border-style: dashed; font-size: 0.875rem; }
 textarea { font-family: ui-monospace, monospace; font-size: 0.85rem; resize: vertical; }
+
+/* Une requête signalée : son résumé, puis une ligne par règle. */
+.rule { flex: 1 0 100%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.25rem 1rem; padding-left: 0.75rem; border-left: 3px solid var(--line); overflow-wrap: anywhere; }
+.rule > div { flex: 1 1 18rem; min-width: 0; }
+.rule small { display: block; color: var(--muted); }

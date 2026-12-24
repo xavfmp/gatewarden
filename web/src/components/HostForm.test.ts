@@ -121,4 +121,33 @@ describe("HostForm", () => {
     await submit(422, { error: "config_rejected", detail: "listen tcp :443: bind refusé" });
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("bind refusé"));
   });
+
+  it("règle la protection du site dans son onglet, sans détails inutiles", async () => {
+    setLocale("fr");
+    const spy = vi.fn().mockImplementation(async () =>
+      new Response(JSON.stringify({ error: "validation", fields: [{ field: "wafBodyMib", code: "invalid_size" }] }), { status: 422 }));
+    vi.stubGlobal("fetch", spy);
+    render(HostForm, { props: { host: null, onsaved: () => {}, oncancel: () => {} } });
+    const tab = screen.getByRole("tab", { name: "Sécurité" });
+    await fireEvent.click(tab);
+    expect(screen.queryByLabelText("Taille maximale des données (Mio)")).toBeNull();
+    await fireEvent.change(screen.getByLabelText("Pare-feu applicatif (WAF)"), { target: { value: "block" } });
+    const size = screen.getByLabelText("Taille maximale des données (Mio)") as HTMLInputElement;
+    expect(size.value).toBe("1");
+    await fireEvent.input(size, { target: { value: "99" } });
+    await fireEvent.input(screen.getByLabelText("Règles écartées"), { target: { value: "942100, 920350" } });
+    await fireEvent.click(screen.getByLabelText("Autoriser PUT, PATCH et DELETE"));
+    await fireEvent.click(screen.getByRole("tab", { name: "Détails" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(size.getAttribute("aria-invalid")).toBe("true"));
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    expect(size.value).toBe("99");
+    expect(JSON.parse(spy.mock.calls[0][1].body)).toMatchObject({ waf: "block", wafBodyMib: 99, wafFileMib: 100, wafMethods: true, wafBinary: false, wafExclusions: [942100, 920350] });
+  });
+
+  it("une redirection n'a pas d'onglet Sécurité", () => {
+    setLocale("fr");
+    render(HostForm, { props: { kind: "redirect", host: null, onsaved: () => {}, oncancel: () => {} } });
+    expect(screen.queryByRole("tab", { name: "Sécurité" })).toBeNull();
+  });
 });
