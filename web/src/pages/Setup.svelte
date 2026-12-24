@@ -1,11 +1,14 @@
-<!-- Création du premier compte, avec le jeton affiché dans les journaux. -->
+<!-- Installation neuve : création du premier compte, ou restauration d'une sauvegarde,
+     avec le jeton affiché dans les journaux. -->
 <script lang="ts">
+  import RestoreForm from "../components/RestoreForm.svelte";
   import { ApiError, api } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
   let { ondone }: { ondone: () => void } = $props();
   let t = $derived(translator($locale));
   let token = $state(""), email = $state(""), password = $state(""), error = $state("");
+  let restoring = $state(false);
 
   /** Crée le compte puis passe à la connexion. */
   async function submit(event: SubmitEvent) {
@@ -20,6 +23,13 @@
   }
 </script>
 
+{#if restoring}
+<div class="panel gate">
+  <p class="brand">{t("app.name")}</p>
+  <h1>{t("setup.restore")}</h1>
+  <RestoreForm setup {ondone} oncancel={() => (restoring = false)} />
+</div>
+{:else}
 <form class="panel gate" onsubmit={submit}>
   <p class="brand">{t("app.name")}</p>
   <h1>{t("setup.title")}</h1>
@@ -33,4 +43,6 @@
   <input id="password" type="password" bind:value={password} autocomplete="new-password" required />
   <p class="help">{t("field.passwordHelp")}</p>
   <div class="actions"><button type="submit">{t("setup.submit")}</button></div>
+  <p class="add"><button type="button" class="quiet" onclick={() => (restoring = true)}>{t("setup.restore")}</button></p>
 </form>
+{/if}

@@ -5,6 +5,7 @@
   import { locale, translator } from "./lib/i18n";
   import Account from "./pages/Account.svelte";
   import Audit from "./pages/Audit.svelte";
+  import Backup from "./pages/Backup.svelte";
   import Certificates from "./pages/Certificates.svelte";
   import DnsAccounts from "./pages/DnsAccounts.svelte";
   import Dashboard from "./pages/Dashboard.svelte";
@@ -43,6 +44,13 @@
   }
   boot();
 
+  /** Après une restauration, les comptes et les sessions sont ceux de la sauvegarde. */
+  function restored() {
+    setCsrf("");
+    location.hash = "#/";
+    screen = "login";
+  }
+
   let logoutError = $state("");
 
   /** Ferme la session. On ne l'annonce que si le serveur l'a fermée : sinon elle
@@ -72,7 +80,7 @@
 {:else if screen === "app"}
   <Layout {route} {email} onlogout={logout}>
     {#if logoutError}<div class="alert" role="alert">{t(`error.${logoutError}`)}</div>{/if}
-    {#if route === "#/hosts"}<Hosts />{:else if route === "#/redirects"}<Hosts kind="redirect" />{:else if route === "#/notfound"}<Hosts kind="notfound" />{:else if route === "#/streams"}<Streams />{:else if route === "#/audit"}<Audit />{:else if route === "#/certificates"}<Certificates />{:else if route === "#/dns"}<DnsAccounts />{:else if route === "#/account"}<Account />{:else if route === "#/users"}<Users {email} />{:else}<Dashboard />{/if}
+    {#if route === "#/hosts"}<Hosts />{:else if route === "#/redirects"}<Hosts kind="redirect" />{:else if route === "#/notfound"}<Hosts kind="notfound" />{:else if route === "#/streams"}<Streams />{:else if route === "#/audit"}<Audit />{:else if route === "#/certificates"}<Certificates />{:else if route === "#/dns"}<DnsAccounts />{:else if route === "#/backup"}<Backup onrestored={restored} />{:else if route === "#/account"}<Account />{:else if route === "#/users"}<Users {email} />{:else}<Dashboard />{/if}
   </Layout>
 {:else}
   <p class="gate">{t("common.loading")}</p>

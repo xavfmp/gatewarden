@@ -123,22 +123,48 @@ export function onUnauthorized(callback: () => void): void {
   expired = callback;
 }
 
-/** Appelle l'API et renvoie le corps décodé, ou lève ApiError. */
-export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+/** Envoie une requête et renvoie la réponse si elle réussit, ou lève ApiError. */
+async function send(method: string, path: string, body?: string | FormData): Promise<Response> {
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  // Pour un FormData, le navigateur fixe lui-même le type et sa frontière.
+  if (typeof body === "string") headers["Content-Type"] = "application/json";
   if (method !== "GET" && csrf) headers["X-CSRF-Token"] = csrf;
   let response: Response;
   try {
-    response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    response = await fetch(path, { method, headers, body });
   } catch {
     throw new ApiError("network");
   }
+  if (response.ok) return response;
   const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    const code: string = data?.error ?? "internal";
-    if (code === "unauthorized") expired();
-    throw new ApiError(code, data?.fields ?? [], data?.detail ?? "");
+  const code: string = data?.error ?? "internal";
+  if (code === "unauthorized") expired();
+  throw new ApiError(code, data?.fields ?? [], data?.detail ?? "");
+}
+
+/** Appelle l'API et renvoie le corps décodé, ou lève ApiError. */
+export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await send(method, path, body === undefined ? undefined : JSON.stringify(body));
+  return (await response.json().catch(() => null)) as T;
+}
+
+/** Demande un fichier ; name est le nom proposé par le serveur. */
+export async function download(path: string, body: unknown): Promise<{ blob: Blob; name: string }> {
+  const response = await send("POST", path, JSON.stringify(body));
+  const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "gatewarden.age";
+  try {
+    return { blob: await response.blob(), name };
+  } catch {
+    throw new ApiError("network"); // coupé en route
   }
-  return data as T;
+}
+
+/** Envoie un formulaire contenant un fichier. */
+export async function upload(path: string, form: FormData): Promise<void> {
+  await send("POST", path, form);
+}
+
+/** Identifiant du processus qui répond : il change à chaque redémarrage. */
+export async function instance(): Promise<string> {
+  return (await send("GET", "/api/health")).headers.get("X-Gatewarden-Instance") ?? "";
 }
