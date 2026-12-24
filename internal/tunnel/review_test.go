@@ -65,7 +65,7 @@ func (w *wire) slow(rate int) {
 	}()
 }
 
-// names répond à toute question par ces adresses IPv4.
+// names répond à toute question par ces adresses IPv4 ; sans adresse, par une erreur.
 func names(t *testing.T, addresses ...[4]byte) *net.Resolver {
 	server, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
@@ -84,6 +84,9 @@ func names(t *testing.T, addresses ...[4]byte) *net.Resolver {
 				continue
 			}
 			m.Response, m.Additionals = true, nil
+			if len(addresses) == 0 {
+				m.RCode = dnsmessage.RCodeServerFailure
+			}
 			for _, a := range addresses {
 				if q := m.Questions[0]; q.Type == dnsmessage.TypeA {
 					m.Answers = append(m.Answers, dnsmessage.Resource{Header: dnsmessage.ResourceHeader{Name: q.Name, Type: q.Type, Class: q.Class}, Body: &dnsmessage.AResource{A: a}})
@@ -173,5 +176,14 @@ func TestAgentLimits(t *testing.T) {
 		if time.Now().After(end) {
 			t.Fatal("place non rendue")
 		}
+	}
+}
+
+// TestNameServerFailure : un serveur de noms qui répond par une erreur, comme souvent
+// derrière celui de Docker, désigne bien le nom comme fautif, et pas le réseau.
+func TestNameServerFailure(t *testing.T) {
+	a := &Agent{Resolver: names(t)}
+	if _, code := a.dial(t.Context(), "tcp", "inconnue:80"); code != CodeUnknownName {
+		t.Fatal(code)
 	}
 }

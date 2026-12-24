@@ -301,7 +301,8 @@ func (a *Agent) dial(ctx context.Context, network, address string) (net.Conn, st
 	addresses, err := a.lookup(ctx, name)
 	if err != nil {
 		var dns *net.DNSError
-		if errors.As(err, &dns) && dns.IsNotFound {
+		// Bien des serveurs répondent par une erreur à un nom qu'ils ne connaissent pas.
+		if errors.As(err, &dns) && !dns.IsTimeout {
 			return nil, CodeUnknownName
 		}
 		return nil, dialCode(err)

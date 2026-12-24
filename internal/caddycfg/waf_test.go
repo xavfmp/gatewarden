@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -342,9 +343,13 @@ func TestWAFEvents(t *testing.T) {
 		} {
 			before := len(events.Recent())
 			_, body := s.ask(domain, tc.method, tc.path, tc.contentType, tc.body)
-			// Le journal arrive par un tube, après la réponse.
-			deadline := time.Now().Add(2 * time.Second)
-			for tc.rule != 0 && len(events.Recent()) == before && time.Now().Before(deadline) {
+			// Le journal arrive par un tube, après la réponse, et la règle parfois
+			// après le refus.
+			explained := func() bool {
+				recent := events.Recent()
+				return len(recent) > before && slices.ContainsFunc(recent[0].Rules, func(r waf.Rule) bool { return r.ID == tc.rule })
+			}
+			for deadline := time.Now().Add(2 * time.Second); tc.rule != 0 && !explained() && time.Now().Before(deadline); {
 				time.Sleep(5 * time.Millisecond)
 			}
 			if tc.rule == 0 {
@@ -359,11 +364,7 @@ func TestWAFEvents(t *testing.T) {
 				continue
 			}
 			e := recent[0]
-			found := false
-			for _, r := range e.Rules {
-				found = found || r.ID == tc.rule
-			}
-			if !found || e.Host != domain || e.Blocked != (domain == "a.block.fr") || e.Blocked != strings.Contains(body, e.Ref) {
+			if !explained() || e.Host != domain || e.Blocked != (domain == "a.block.fr") || e.Blocked != strings.Contains(body, e.Ref) {
 				t.Errorf("%s, %s : %+v ; page %q", domain, tc.name, e, body)
 			}
 		}
