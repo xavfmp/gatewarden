@@ -3,7 +3,7 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
-## 0.6.4 (à venir)
+## 0.6.4 (2026-12-25)
 
 - Pare-feu applicatif : une requête en **texte brut** (`text/plain`) n'est plus signalée pour
   son seul type. Les navigateurs annoncent ainsi les mesures d'audience de nombreux outils ;
