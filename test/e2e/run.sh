@@ -20,7 +20,7 @@ cleanup() {
     [ ! -f "certs/$name.yml" ] || remote $name down -v >/dev/null 2>&1 || true
   done
   docker network rm gatewarden-e2e-services >/dev/null 2>&1 || true
-  rm -f certs/maison.yml certs/bureau.yml
+  rm -f certs/second-facteur certs/maison.yml certs/bureau.yml
   [ "$status" -eq 0 ] || docker compose --profile test logs gatewarden fresh 2>&1 | tail -60
   docker compose --profile test down -v --remove-orphans >/dev/null 2>&1
   exit "$status"
@@ -107,7 +107,13 @@ phase auto-late TestAutoBackupLate
 docker compose start s3
 phase auto-back TestAutoBackupBack
 
+# Double authentification : un second compte l'active, elle survit à une restauration, et
+# la commande de secours la retire.
+phase second-factor TestSecondFactor\$
 E2E_PHASE=backup docker compose run --rm tests go test -v -count=1 -run TestBackupRestore ./...
+phase second-factor-kept TestSecondFactorKept
+docker compose exec -T gatewarden gatewarden disable-2fa Deux@exemple.test
+phase second-factor-off TestSecondFactorOff
 phase connector-back TestConnectorBack
 docker compose up -d fresh
 SETUP_TOKEN=$(setup_token fresh)
@@ -121,6 +127,13 @@ if grep -aqE "ne-pas-garder|mot de passe des tests" certs/logs.db; then
   echo "secret présent dans logs.db" >&2; exit 1
 fi
 rm certs/logs.db
+
+# Ni la clé ni les codes de secours de la double authentification dans un journal.
+docker compose run --rm -T --entrypoint cat tests /scratch/second-facteur >certs/second-facteur
+if docker compose --profile test logs gatewarden fresh 2>&1 | grep -qFf certs/second-facteur; then
+  echo "secret de la double authentification présent dans les journaux" >&2; exit 1
+fi
+rm certs/second-facteur
 
 # La clé TSIG du compte DNS ne doit apparaître dans aucun journal.
 if docker compose --profile test logs gatewarden fresh 2>&1 | grep -q "Z2F0ZXdhcmRlbi1lMmUtdHNpZy1rZXktMDEyMzQ1Njc="; then

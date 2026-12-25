@@ -2,6 +2,8 @@ package api
 
 import (
 	"database/sql"
+	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"gatewarden/internal/auth"
+	"gatewarden/internal/autobackup"
 	"gatewarden/internal/store"
 )
 
@@ -266,7 +269,7 @@ var (
 		"POST /api/restore":                          ``, // formulaire : voir TestRestoreCode
 		"PUT /api/backup/auto":                       `{"version":1,"hour":3,"zone":"Europe/Paris","keep":{"days":1},CREDS}`,
 		"POST /api/backup/files/download":            ``, // voir TestDownloadCopyCode
-		"DELETE /api/logs":                           ``, // voir TestClearLogs
+		"DELETE /api/logs":                           ``, // voir TestClearLogsCode
 		"POST /api/backup/auto/key":                  `{"renew":true,CREDS}`,
 	}
 	free = []string{
@@ -351,4 +354,81 @@ func TestLoginLooksTheSame(t *testing.T) {
 	if a, b := answer("admin@exemple.fr"), answer("inconnu@exemple.fr"); a != b {
 		t.Fatal(a, b)
 	}
+}
+
+// recoverable active la double authentification du client c, à l'heure now, et renvoie ses
+// codes de secours, qui ne dépendent pas de l'horloge.
+func recoverable(t *testing.T, c *client, now time.Time) []string {
+	t.Helper()
+	c.expect(t, "GET", "/api/me", "", 200, "") // le jeton CSRF
+	_, codes := enroll(t, c, adminPassword, &now)
+	return codes
+}
+
+// TestRestoreCode : restaurer demande aussi le code, dans le formulaire.
+func TestRestoreCode(t *testing.T) {
+	c, _, s, now := server(t)
+	restarts := 0
+	c.h = NewRouter(s, RouterConfig{SetupToken: "jeton", Now: func() time.Time { return *now }, DataDir: t.TempDir(), Restart: func() { restarts++ }})
+	c.expect(t, "POST", "/api/setup", setupBody, 201, "")
+	c.expect(t, "POST", "/api/login", loginBody, 200, "")
+	file := c.post("/api/backup", "application/json", strings.NewReader(backupBody)).Body.Bytes()
+	_, codes := enroll(t, c, adminPassword, now)
+	try := func(status int, want string, fields ...string) {
+		t.Helper()
+		kind, body := form(file, append([]string{"password", adminPassword, "passphrase", backupPhrase}, fields...)...)
+		if rec := c.post("/api/restore", kind, body); rec.Code != status || !strings.Contains(rec.Body.String(), want) {
+			t.Fatal(rec.Code, rec.Body)
+		}
+	}
+	try(401, "code_required")
+	try(401, "bad_code", "code", "000000")
+	if restarts != 0 {
+		t.Fatal("restauré sans code")
+	}
+	try(202, "", "code", codes[0])
+	if restarts != 1 {
+		t.Fatal(restarts)
+	}
+}
+
+// TestDownloadCopyCode : une copie ne se télécharge pas sans le code, et une copie absente
+// n'en consomme pas.
+func TestDownloadCopyCode(t *testing.T) {
+	c, s, _ := autoClient(t)
+	a, _ := s.store.AutoBackup(t.Context())
+	name := autobackup.Name(a.Installation, time.Date(2026, 12, 25, 2, 0, 0, 0, time.UTC))
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Has("list-type") {
+			fmt.Fprintf(w, "<R><Contents><Key>%s</Key><Size>6</Size></Contents></R>", name)
+			return
+		}
+		fmt.Fprint(w, "copie!")
+	}))
+	defer fake.Close()
+	c.expect(t, "PUT", "/api/backup/auto", autoBody(1, `,"passphrase":"une phrase secrète","s3Secret":"x","s3":{"enabled":true,"endpoint":"`+fake.URL+`","bucket":"b","accessKey":"AK"}`), 200, "")
+	codes := recoverable(t, c, time.Unix(1_800_000_000, 0)) // l'heure d'autoClient
+	ask := func(name, code string) string {
+		return fmt.Sprintf(`{"destination":"s3","name":%q,"password":%q,"code":%q}`, name, adminPassword, code)
+	}
+	const path = "/api/backup/files/download"
+	c.expect(t, "POST", path, ask(name, ""), 401, "code_required")
+	c.expect(t, "POST", path, ask(name, "000000"), 401, "bad_code")
+	c.expect(t, "POST", path, ask("absente", codes[0]), 404, "not_found")
+	if rec := c.post(path, "application/json", strings.NewReader(ask(name, codes[0]))); rec.Code != 200 || rec.Body.String() != "copie!" {
+		t.Fatal(rec.Code, rec.Body)
+	}
+}
+
+// TestClearLogsCode : rien n'est effacé sans le code.
+func TestClearLogsCode(t *testing.T) {
+	c, _, _ := withLogs(t)
+	codes := recoverable(t, c, time.Now())
+	body := func(code string) string { return `{"password":"` + adminPassword + `","code":"` + code + `"}` }
+	c.expect(t, "DELETE", "/api/logs", body(""), 401, "code_required")
+	c.expect(t, "DELETE", "/api/logs", body("000000"), 401, "bad_code")
+	if len(c.expect(t, "GET", "/api/requests", "", 200, "")["requests"].([]any)) != 3 {
+		t.Fatal("effacé")
+	}
+	c.expect(t, "DELETE", "/api/logs", body(codes[0]), 204, "")
 }

@@ -1,5 +1,6 @@
 /** Parcours d'un membre dans un vrai navigateur. Lancé par run.sh. */
 import { spawn, execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { request as plain } from "node:http";
 import { request } from "node:https";
@@ -345,6 +346,84 @@ try {
   await shot("admin-sauvegarde-sombre");
   await cdp("Emulation.setEmulatedMedia", { features: [] });
   console.log("sauvegardes automatiques, au clavier aussi : ok");
+
+  // Double authentification : activée en lisant le QR code à l'écran, puis connexion avec.
+  /** Code du téléphone, period périodes de 30 secondes plus tard. */
+  const totp = (secret, period = 0) => {
+    const bits = [...secret].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+    const counter = Buffer.alloc(8);
+    counter.writeBigInt64BE(BigInt(Math.floor(Date.now() / 30000) + period));
+    const sum = createHmac("sha1", Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)))).update(counter).digest();
+    return String((sum.readUInt32BE(sum[19] & 15) & 0x7fffffff) % 1e6).padStart(6, "0");
+  };
+  /** Tape au clavier dans le champ qui l'a, puis valide. */
+  const type = async (value) => {
+    await cdp("Input.insertText", { text: value });
+    for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : undefined });
+  };
+  const focus = (selector) => until(selector, () => run(`(document.querySelector(${JSON.stringify(selector)})?.focus(), document.activeElement?.matches(${JSON.stringify(selector)}))`));
+  const holds = (selector) => until(`clavier dans ${selector}`, () => run(`!!document.activeElement?.matches(${JSON.stringify(selector)})`));
+  /** Lit le QR code sur l'image de la page, comme le ferait un téléphone. */
+  const scan = async () => {
+    await run("document.querySelector('.qr').scrollIntoView({ block: 'center' })");
+    writeFileSync("/tmp/qr.png", Buffer.from((await cdp("Page.captureScreenshot")).data, "base64"));
+    return execFileSync("zbarimg", ["-q", "--raw", "/tmp/qr.png"]).toString().trim();
+  };
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await open(`${ADMIN}/?13#/`);
+  await sees("L’administration est ouverte au réseau, et votre mot de passe suffit");
+  await open(`${ADMIN}/?14#/account`);
+  await sees("Un mot de passe volé ne suffira plus");
+  await shot("admin-compte");
+  await focus("#factor-password");
+  await type(account.password);
+  await holds("#first-code");
+  await shot("admin-double-qr");
+  const uri = new URL(await scan());
+  const secret = uri.searchParams.get("secret");
+  if (uri.protocol !== "otpauth:" || !decodeURIComponent(uri.pathname).endsWith(`Gatewarden:${account.email}`)) throw new Error(`QR code : ${uri}`);
+  if ((await run("document.querySelector('.key').textContent")).replaceAll(" ", "") !== secret) throw new Error("clé affichée différente du QR code");
+  await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  if (await scan() !== String(uri)) throw new Error("QR code illisible en thème sombre");
+  await shot("admin-double-qr-sombre");
+  await cdp("Emulation.setEmulatedMedia", { features: [] });
+  await focus("#first-code");
+  await type("000000");
+  await sees("Heure du serveur");
+  await run("document.querySelector('#first-code').select()");
+  await type(totp(secret));
+  await sees("Vos codes de secours");
+  const recovery = (await run("document.querySelector('#recovery-codes').value")).split("\n");
+  await shot("admin-double-codes");
+  await run("location.hash = '#/hosts'"); // la page retient tant que les codes ne sont pas notés
+  await sees("puis cochez cette case");
+  await focusCheck("J’ai noté ces codes");
+  await press("Terminer");
+  await sees("Codes de secours restants : 10");
+  await shot("admin-double-active");
+
+  await button("Se déconnecter");
+  await focus("#email");
+  await cdp("Input.insertText", { text: account.email });
+  await focus("#password");
+  await type(account.password);
+  await holds("#code");
+  await shot("admin-double-connexion");
+  await type(totp(secret, 1)); // celui de l'activation a servi ; le suivant est admis en avance
+  await sees("Se déconnecter");
+  await open(`${ADMIN}/?15#/users`);
+  await sees("Double authentification de tous");
+  await shot("admin-utilisateurs");
+  await press("L’exiger de tous");
+  await holds("#confirm");
+  await cdp("Input.insertText", { text: account.password });
+  await press("Utiliser un code de secours");
+  await holds("#confirm-code");
+  await cdp("Input.insertText", { text: recovery[0] });
+  await shot("admin-double-confirmation");
+  await press("L’exiger de tous");
+  await sees("Exigée de tous les administrateurs.");
+  console.log("double authentification, QR code relu et clavier : ok");
 
   if (problems.length) throw new Error(problems.join("\n"));
   console.log("aucune erreur de script ni de politique de contenu");

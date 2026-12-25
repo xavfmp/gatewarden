@@ -2,10 +2,10 @@
 # Mise à jour réelle depuis une version publiée : ses sites, ses protections et ses
 # comptes restent intacts, tout reste public, et sa sauvegarde se restaure sans toucher
 # aux requêtes enregistrées depuis.
-# Usage : sh test/upgrade/check.sh <image> [version publiée]
+# Usage : sh test/upgrade/check.sh <image> [version publiée, ou image « nom:étiquette »]
 set -eu
 new=$1
-old=ghcr.io/xavfmp/gatewarden:${2:-0.5.0}
+case ${2:-0.5.0} in *:*) old=$2 ;; *) old=ghcr.io/xavfmp/gatewarden:${2:-0.5.0} ;; esac
 name=gatewarden-upgrade-$$
 dir=$(mktemp -d)
 trap 'docker rm -fv $name $name-restored >/dev/null 2>&1 || true; docker volume rm $name >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
@@ -64,7 +64,8 @@ docker rm -f "$name" >/dev/null
 start "$name" "$new" -v "$name":/data
 settings "$name" >"$dir/after" # la session ouverte en ancienne version vaut encore
 cmp "$dir/before" "$dir/after" || { diff "$dir/before" "$dir/after"; fail "sites modifiés"; }
-login "$name"
+call "$name" GET /api/me | grep -q '"secondFactor":false,"required":false' || fail "double authentification non demandée"
+login "$name" # le mot de passe suffit toujours
 [ "$(call "$name" GET /api/members)" = "[]" ] || fail "membres inattendus"
 call "$name" GET /api/alerts | grep -q '"channels":0' || fail "une alerte partirait sans avoir été demandée"
 call "$name" GET /api/backup/auto | grep -q '"states":{},"next":0' || fail "une sauvegarde partirait sans avoir été demandée"
