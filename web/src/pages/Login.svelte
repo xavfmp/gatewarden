@@ -43,7 +43,7 @@
 {#if ticket}
   <p>{t("login.code")}</p>
   <CodeField id="code" bind:value={code} {error} focused />
-  <div class="actions"><button type="button" class="quiet" onclick={() => back()}>{t("setup.back")}</button><button type="submit" disabled={busy}>{t("login.submit")}</button></div>
+  <div class="actions"><button type="button" class="quiet" onclick={() => back()}>{t("login.back")}</button><button type="submit" disabled={busy}>{t("login.submit")}</button></div>
 {:else}
   <label for="email">{t("field.email")}</label>
   <input id="email" type="email" bind:value={email} autocomplete="username" required />

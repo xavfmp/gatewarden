@@ -1044,6 +1044,7 @@
   "error.backup_key_missing": "Créez d’abord la clé de Gatewarden.",
   "error.invalid_keep": "Entre 0 et 366 jours, 520 semaines et 120 mois.",
   "error.invalid_https_url": "Adresse complète attendue, commençant par https://, sans identifiants.",
+  "login.back": "Retour",
   "login.code": "Ouvrez votre application d’authentification et saisissez le code de Gatewarden.",
   "code.label": "Code à six chiffres",
   "code.recovery": "Code de secours",

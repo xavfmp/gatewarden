@@ -68,6 +68,12 @@ describe("Login", () => {
     await vi.waitFor(() => expect(sent()[1][1].code).toBe("abcd-efgh"));
   });
 
+  it("permet de revenir au mot de passe", async () => {
+    await start(reply({ next: "code", ticket: "t1" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Retour" }));
+    expect((screen.getByLabelText("Mot de passe") as HTMLInputElement).value).toBe("");
+  });
+
   it("revient au mot de passe quand le délai est passé", async () => {
     await start(reply({ next: "code", ticket: "t1" }), reply({ error: "login_expired" }, 401));
     await screen.findByLabelText("Code à six chiffres");

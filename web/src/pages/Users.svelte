@@ -94,7 +94,7 @@
       <tbody>
         {#each users as u (u.id)}
           <tr>
-            <td><strong>{u.email}</strong>{#if u.email === email} <span class="meta">{t("users.you")}</span>{/if}</td>
+            <td><strong>{u.email}</strong>{#if u.email === email}{" "}<span class="meta">{t("users.you")}</span>{/if}</td>
             <td>{#if u.secondFactor}<span class="ok">{t("users.on")}</span>{:else}{t("users.off")}{/if}</td>
             <td class="buttons">{#if u.email !== email}
               {#if u.secondFactor}<button type="button" class="quiet" aria-label="{t('factor.disable')} : {u.email}" onclick={() => disable(u)}>{t("factor.disable")}</button>{/if}

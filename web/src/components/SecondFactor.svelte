@@ -108,7 +108,7 @@
     <label for="recovery-codes">{t("factor.codes")}</label>
     <textarea id="recovery-codes" class="codes" readonly rows="10" spellcheck="false" value={codes.join("\n")} {@attach (node) => node.focus()}></textarea>
     <p class="help">{t("factor.codesHelp")}</p>
-    <div class="row"><button type="button" class="quiet" onclick={copy}>{t(copied ? "members.copied" : "members.copy")}</button>
+    <div class="row handout"><button type="button" class="quiet" onclick={copy}>{t(copied ? "members.copied" : "members.copy")}</button>
       <button type="button" class="quiet" onclick={save}>{t("factor.download")}</button></div>
     <label class="check"><input id="noted" type="checkbox" bind:checked={noted} aria-describedby={hurried && !noted ? "error-noted" : undefined} />{t("factor.noted")}</label>
     {#if hurried && !noted}<p class="error" id="error-noted" role="alert">{t("factor.noteFirst")}</p>{/if}

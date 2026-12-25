@@ -1044,6 +1044,7 @@
   "error.backup_key_missing": "Create Gatewarden’s key first.",
   "error.invalid_keep": "Between 0 and 366 days, 520 weeks and 120 months.",
   "error.invalid_https_url": "Full address expected, starting with https://, without credentials.",
+  "login.back": "Back",
   "login.code": "Open your authenticator app and enter the code for Gatewarden.",
   "code.label": "Six-digit code",
   "code.recovery": "Recovery code",
