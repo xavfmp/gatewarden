@@ -118,6 +118,8 @@ Avant d'activer :
   l'image comme du texte et croit y voir des attaques, jamais les mêmes d'une image à
   l'autre : inutile d'écarter les règles une à une. C'est à l'application qui reçoit ces
   fichiers de vérifier qui les envoie et ce qu'ils contiennent.
+- **Mesures d'audience :** les navigateurs les envoient souvent en texte brut
+  (`text/plain`). Ce type est accepté et son contenu analysé.
 - **Données :** 1 Mio au plus par requête au départ, 16 Mio au maximum, et 5000
   valeurs par JSON ou formulaire (non réglable). En observation, au-delà, seul le
   début est analysé.

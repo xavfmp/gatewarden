@@ -51,6 +51,7 @@
   /** Nom en clair de ce que la règle a reconnu. */
   function name(r: WafRule): string {
     if (r.id === 1001) return t("security.rule.size");
+    if (r.id === 920420) return t("security.rule.type");
     if (r.id === 200005) return t("security.rule.arguments");
     const family = String(r.id).slice(0, 3);
     return t(`security.rule.${families.includes(family) ? family : "other"}`);

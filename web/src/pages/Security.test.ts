@@ -112,12 +112,13 @@ describe("Security", () => {
   it.each([
     ["image/jpeg", /cochez « Autoriser les envois binaires/],
     ["application/octet-stream", /cochez « Autoriser les envois binaires/],
-    ["text/plain", /n’attend pas ce type/],
-    ["", /n’attend pas ce type/],
+    ["text/csv", /annoncé par la requête/],
+    ["", /annoncé par la requête/],
   ])("montre le type %s et le conseil qui lui convient", async (type, advice) => {
     open([[{ ...blocked, type, rules: [{ ...rule, id: 920420 }] }]]);
     await fireEvent.click(await line("a.fr"));
     expect(screen.getByText(advice)).toBeTruthy();
+    expect(screen.getAllByText("Type de contenu non prévu").length).toBe(2);
     expect(screen.getByText(type || "–")).toBeTruthy();
   });
 

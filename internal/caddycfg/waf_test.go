@@ -372,6 +372,10 @@ func TestWAFEvents(t *testing.T) {
 		}{
 			{"normale", "GET", "/?q=bonjour", "", "", 0},
 			{"JSON", "POST", "/", js + "; charset=utf-8", `{"a":1}`, 0},
+			// Ce qu'envoie sendBeacon, des mesures d'audience ; son contenu reste analysé.
+			{"texte brut", "POST", "/", "text/plain;charset=UTF-8", `{"d":"a.fr","u":"https://a.fr/","w":412}`, 0},
+			{"injection en texte brut", "POST", "/", "text/plain;charset=UTF-8", `{"d":"1' OR '1'='1' UNION SELECT password FROM users--"}`, 942100},
+			{"type voisin", "POST", "/", "text/plainx", "abc", 920420},
 			{"injection", "GET", attack, "", "", 942100},
 			{"méthode", "DELETE", "/", "", "", 911100},
 			{"taille", "POST", "/", js, `{"q":"` + strings.Repeat("ab ", 700000) + `"}`, 1001},

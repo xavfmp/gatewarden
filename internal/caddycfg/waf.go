@@ -60,7 +60,12 @@ func wafHandler(s host.Security) object {
 	if s.WAFMethods {
 		lines = append(lines, `SecAction "id:900200,phase:1,pass,t:none,nolog,setvar:'tx.allowed_methods=|GET| |HEAD| |POST| |OPTIONS| |PUT| |PATCH| |DELETE|'"`)
 	}
-	lines = append(lines, "Include @owasp_crs/*.conf")
+	// Les navigateurs annoncent en texte brut ce qu'envoie sendBeacon, surtout des mesures
+	// d'audience. La variable est celle que CRS prévoit pour compléter sa liste de types ;
+	// le corps reste analysé.
+	lines = append(lines,
+		`SecAction "id:1009,phase:1,pass,t:none,nolog,setvar:'tx.plugin_allowed_request_content_type_1=|text/plain|'"`,
+		"Include @owasp_crs/*.conf")
 	// Les règles de base de Coraza (corps illisible, trop de paramètres…) refusent
 	// sans compter de points : on note leur passage. Les autres numéros de cette
 	// plage ne sont pas des refus, ou font double emploi avec CRS (200010).

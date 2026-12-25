@@ -3,6 +3,17 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
+## 0.6.4 (à venir)
+
+- Pare-feu applicatif : une requête en **texte brut** (`text/plain`) n'est plus signalée pour
+  son seul type. Les navigateurs annoncent ainsi les mesures d'audience de nombreux outils ;
+  en mode blocage, elles étaient perdues. Leur contenu reste analysé.
+- Page « Sécurité » : la règle des types de contenu porte un nom clair, et son conseil dit que
+  ni le contenu ni l'adresse ne sont en cause.
+
+Rien à faire pour mettre à jour depuis 0.6. Si vous aviez écarté la règle 920420 seulement
+pour cela, vous pouvez la remettre dans la fiche du site.
+
 ## 0.6.3 (2026-12-25)
 
 - Page « Requêtes » : quand une cible ne répond pas (502, 504), le détail dit **pourquoi** :
