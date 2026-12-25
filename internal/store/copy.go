@@ -23,7 +23,9 @@ func ClearSessions(tx *sql.Tx) error {
 }
 
 // CopyTo écrit dans path, qui ne doit pas exister, une copie cohérente de la base
-// prise en marche, sans les sessions ni les invitations : une sauvegarde ne doit connecter personne.
+// prise en marche, sans les sessions ni les invitations : une sauvegarde ne doit connecter
+// personne. Les alertes en cours n'y sont pas non plus : restaurée des semaines plus tard,
+// elle annoncerait la fin de problèmes oubliés.
 func (s *Store) CopyTo(ctx context.Context, path string) error {
 	// VACUUM INTO accepte un fichier vide ; créé ici, il est privé dès le départ.
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL, 0o600)
@@ -40,7 +42,7 @@ func (s *Store) CopyTo(ctx context.Context, path string) error {
 	}
 	// secure_delete remplace les lignes effacées par des zéros. Un VACUUM ferait
 	// de même, mais en passant par une copie en clair dans /var/tmp.
-	_, err = db.ExecContext(ctx, "PRAGMA secure_delete=ON;"+clearSessions)
+	_, err = db.ExecContext(ctx, "PRAGMA secure_delete=ON;"+clearSessions+"; DELETE FROM alerts WHERE ended = 0")
 	return errors.Join(err, db.Close())
 }
 
