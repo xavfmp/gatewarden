@@ -3,6 +3,18 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
+## 0.6.2 (à venir)
+
+- Pare-feu applicatif : l'option des envois binaires d'un site couvre aussi les **images,
+  vidéos et sons** envoyés tels quels, par exemple par une caméra. Comme pour les autres
+  envois binaires, leur contenu n'est alors ni analysé ni limité en taille ; l'adresse et
+  les en-têtes le restent. Un site où l'option est déjà cochée en profite aussitôt.
+- L'en-tête `Expect: 100-continue`, normal avant un gros envoi, n'est plus signalé.
+- Page « Sécurité » : type de contenu de chaque requête signalée, et conseil adapté.
+
+Rien à faire pour mettre à jour depuis 0.6. Si vous aviez écarté des règles à cause de ces
+envois, vous pouvez les remettre dans la fiche du site.
+
 ## 0.6.1 (2026-12-24)
 
 - Installation en **un seul fichier** : `deploy/docker-compose.yml` réunit Gatewarden,

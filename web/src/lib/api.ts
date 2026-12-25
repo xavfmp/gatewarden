@@ -217,6 +217,8 @@ export interface SecurityEvent {
   ref: string;
   host: string;
   path: string;
+  /** Type de contenu envoyé, sans ses paramètres ; vide si absent. */
+  type: string;
   ip: string;
   at: number;
   blocked: boolean;

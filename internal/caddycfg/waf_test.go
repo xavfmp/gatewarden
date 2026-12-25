@@ -228,6 +228,13 @@ func TestWAFSettings(t *testing.T) {
 		{"binary.fr", "POST", "/", bin, "abc", 200},
 		{"binary.fr", "POST", "/", bin, noise(2 << 20), 200},
 		{"binary.fr", "POST", "/", "Application/Octet-Stream", noise(60 << 10), 200},
+		{"binary.fr", "POST", "/", "image/jpeg", noise(300 << 10), 200},
+		{"binary.fr", "POST", "/", "Video/MP4", noise(300 << 10), 200},
+		{"binary.fr", "POST", "/", "audio/x-wav", noise(300 << 10), 200},
+		{"binary.fr", "POST", attack, "image/jpeg", "abc", 403},
+		{"binary.fr", "POST", "/", "image/", `q=1' OR '1'='1`, 403},
+		{"binary.fr", "POST", "/", "text/image/jpeg", `q=1' OR '1'='1`, 403},
+		{"block.fr", "POST", "/", "image/jpeg", "abc", 403},
 		{"binary.fr", "POST", "/", js, `{"q":"1' OR '1'='1"}`, 403},
 		{"binary.fr", "POST", "/", "application/octet-streams", `q=1' OR '1'='1`, 403},
 		{"block.fr", "POST", "/", js, numbers(4900), 200},
@@ -253,6 +260,39 @@ func TestWAFSettings(t *testing.T) {
 		// Un refus du WAF donne une référence ; une cible en panne, non.
 		if refused := code == 400 || code == 403 || code == 413; refused != strings.Contains(body, "Référence : ") {
 			t.Errorf("%s %s : page %q", tc.domain, tc.path, body)
+		}
+	}
+}
+
+// TestWAFExpect : « Expect: 100-continue », que caméras et curl envoient avant un gros
+// corps, est accepté ; toute autre valeur, et les autres en-têtes interdits, non.
+func TestWAFExpect(t *testing.T) {
+	s := serve(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { io.Copy(io.Discard, r.Body) }),
+		h(1, "a.fr", protected(host.WAFBlock)))
+	for _, tc := range []struct {
+		name    string
+		headers http.Header
+		want    int
+	}{
+		{"normal", http.Header{"Expect": {"100-continue"}}, 200},
+		{"majuscules", http.Header{"Expect": {"100-Continue"}}, 200},
+		{"double", http.Header{"Expect": {"100-continue", "100-continue"}}, 403},
+		{"avec un en-tête interdit", http.Header{"Expect": {"100-continue"}, "Proxy": {"x"}}, 403},
+		{"en-tête interdit seul", http.Header{"Proxy": {"x"}}, 403},
+	} {
+		req, _ := http.NewRequest("POST", "http://"+s.addr+"/", strings.NewReader(`{"a":1}`))
+		req.Host = "a.fr"
+		req.Header = tc.headers
+		req.Header.Set("User-Agent", "Mozilla/5.0")
+		req.Header.Set("Accept", "*/*")
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != tc.want {
+			t.Errorf("%s : %d, attendu %d", tc.name, resp.StatusCode, tc.want)
 		}
 	}
 }
@@ -339,6 +379,7 @@ func TestWAFEvents(t *testing.T) {
 			{"champ trop gros", "POST", "/", "multipart/form-data; boundary=x", field(3 << 20), 1001},
 			{"trop de valeurs", "POST", "/", js, numbers(6000), 200005},
 			{"JSON illisible", "POST", "/", js, `{"a"`, 200002},
+			{"image", "POST", "/", "Image/JPEG; q=secret", "abc", 920420},
 			{"jeu de caractères", "POST", "/", js + "; charset=utf-7", `{"a":1}`, 920480},
 		} {
 			before := len(events.Recent())
@@ -364,6 +405,14 @@ func TestWAFEvents(t *testing.T) {
 				continue
 			}
 			e := recent[0]
+			// Le type est noté sans ses paramètres, que le visiteur choisit.
+			want, _, _ := strings.Cut(strings.ToLower(tc.contentType), ";")
+			for deadline := time.Now().Add(2 * time.Second); e.Type != want && time.Now().Before(deadline); e = events.Recent()[0] {
+				time.Sleep(5 * time.Millisecond)
+			}
+			if e.Type != want {
+				t.Errorf("%s, %s : type %q, attendu %q", domain, tc.name, e.Type, want)
+			}
 			if !explained() || e.Host != domain || e.Blocked != (domain == "a.block.fr") || e.Blocked != strings.Contains(body, e.Ref) {
 				t.Errorf("%s, %s : %+v ; page %q", domain, tc.name, e, body)
 			}

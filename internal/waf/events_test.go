@@ -210,3 +210,20 @@ func TestOnEvent(t *testing.T) {
 		}
 	}
 }
+
+// TestMediaType : ce que le visiteur annonce n'est gardé que s'il ressemble à un type.
+func TestMediaType(t *testing.T) {
+	for in, want := range map[string]string{
+		"image/jpeg":                          "image/jpeg",
+		"Image/SVG+XML ; q=secret":            "image/svg+xml",
+		"":                                    "",
+		"secret":                              "",
+		"a/b c":                               "",
+		"text/<script>":                       "",
+		"a/" + strings.Repeat("b", maxTarget): "",
+	} {
+		if got := mediaType(in); got != want {
+			t.Errorf("%q : %q, attendu %q", in, got, want)
+		}
+	}
+}

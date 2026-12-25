@@ -2,7 +2,8 @@
 // applicatif a refusées, ou qu'il aurait refusées.
 //
 // Coraza y recopie ce qu'il a reconnu, qui peut être un mot de passe : ces lignes
-// s'arrêtent ici. On n'en garde que les règles, le site, le chemin et l'adresse.
+// s'arrêtent ici. On n'en garde que les règles, le site, le chemin, le
+// type de contenu et l'adresse.
 package waf
 
 import (
@@ -11,6 +12,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,6 +31,7 @@ type Event struct {
 	Ref     string `json:"ref"`  // donnée au visiteur par la page de blocage
 	Host    string `json:"host"` // nom demandé ; vide si inconnu
 	Path    string `json:"path"` // sans ses paramètres
+	Type    string `json:"type"` // type de contenu, sans ses paramètres ; vide si absent ou invraisemblable
 	IP      string `json:"ip"`
 	At      int64  `json:"at"` // secondes Unix
 	Blocked bool   `json:"blocked"`
@@ -39,7 +42,7 @@ const (
 	loggerName = "http.handlers.waf"
 	violation  = "WAF rule violation detected"
 	// Règles ajoutées par caddycfg : les deux premières refusent un corps trop
-	// gros et disent la même chose, la dernière donne le site.
+	// gros et disent la même chose, la dernière donne le site et le type de contenu.
 	bodySizeRule, readSizeRule, siteRule = 1001, 1002, 1003
 	// Une requête reste en attente tant qu'on ne sait pas si elle est refusée ;
 	// la plupart ne le sont pas, on oublie les plus anciennes.
@@ -153,7 +156,8 @@ func (c *Collector) line(line []byte) {
 	}
 	switch {
 	case id == siteRule:
-		p.Host = site(f["data"])
+		name, contentType, _ := strings.Cut(f["data"], " ")
+		p.Host, p.Type = site(name), mediaType(contentType)
 		c.publish(p, false)
 		if c.OnEvent != nil { // cette règle est la dernière
 			e := p.Event

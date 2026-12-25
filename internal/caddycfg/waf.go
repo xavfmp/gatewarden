@@ -13,7 +13,7 @@ import (
 const (
 	ruleBodySize = 1001 // corps trop gros, vu à l'analyse
 	ruleReadSize = 1002 // corps trop gros, vu à la lecture : aucune règle n'a encore tourné
-	ruleSite     = 1003 // donne le site d'une requête refusée, ou qui l'aurait été
+	ruleSite     = 1003 // donne le site et le type de contenu d'une requête refusée, ou qui l'aurait été
 )
 
 // maxArguments est le nombre de valeurs acceptées dans un JSON ou un formulaire.
@@ -36,11 +36,18 @@ func wafHandler(s host.Security) object {
 		fmt.Sprintf(`SecRule REQUEST_HEADERS:Content-Type "@beginsWith multipart/form-data" "t:none,t:lowercase,ctl:requestBodyLimit=%d"`, s.WAFFileMiB<<20),
 	}
 	if s.WAFBinary {
-		// Lu comme un formulaire, un fichier quelconque ressemble à une attaque.
+		// Lu comme un formulaire, un fichier quelconque ressemble à une attaque. CRS
+		// n'attend pas ces types (920420) et sa liste n'accepte pas de joker.
 		lines = append(lines,
 			`SecRule &REQUEST_HEADERS:Content-Type "@eq 1" "id:1007,phase:1,pass,t:none,nolog,chain"`,
-			`SecRule REQUEST_HEADERS:Content-Type "@rx ^application/octet-stream\s*(?:;|$)" "t:none,t:lowercase,ctl:requestBodyAccess=Off"`)
+			`SecRule REQUEST_HEADERS:Content-Type "@rx ^(?:application/octet-stream|(?:image|video|audio)/[a-z0-9.+-]+)\s*(?:;|$)" "t:none,t:lowercase,ctl:requestBodyAccess=Off,ctl:ruleRemoveById=920420"`)
 	}
+	// CRS interdit l'en-tête Expect, dont des valeurs trafiquées trompent certains
+	// serveurs. La valeur normale annonce seulement un gros corps : caméras et curl
+	// l'envoient.
+	lines = append(lines,
+		`SecRule &REQUEST_HEADERS:Expect "@eq 1" "id:1008,phase:1,pass,t:none,nolog,chain"`,
+		`SecRule REQUEST_HEADERS:Expect "@streq 100-continue" "t:none,t:lowercase,ctl:ruleRemoveTargetById=920450;REQUEST_HEADERS_NAMES:expect"`)
 	lines = append(lines,
 		// Un corps coupé est illisible : inutile de le dire aussi.
 		fmt.Sprintf(`SecRule INBOUND_DATA_ERROR "@eq 1" "id:%d,phase:2,deny,status:413,t:none,log,msg:'Request body too large',ctl:ruleRemoveById=200002-200003,setvar:tx.gw_hit=1"`, ruleBodySize),
@@ -52,10 +59,6 @@ func wafHandler(s host.Security) object {
 	// Les listes de CRS s'écrivent entre barres ; sans elles, tout est refusé.
 	if s.WAFMethods {
 		lines = append(lines, `SecAction "id:900200,phase:1,pass,t:none,nolog,setvar:'tx.allowed_methods=|GET| |HEAD| |POST| |OPTIONS| |PUT| |PATCH| |DELETE|'"`)
-	}
-	if s.WAFBinary {
-		// La liste par défaut de CRS, complétée.
-		lines = append(lines, `SecAction "id:900220,phase:1,pass,t:none,nolog,setvar:'tx.allowed_request_content_type=|application/x-www-form-urlencoded| |multipart/form-data| |text/xml| |application/xml| |application/soap+xml| |application/json| |application/octet-stream|'"`)
 	}
 	lines = append(lines, "Include @owasp_crs/*.conf")
 	// Les règles de base de Coraza (corps illisible, trop de paramètres…) refusent
@@ -76,7 +79,7 @@ func wafHandler(s host.Security) object {
 		fmt.Sprintf(`SecRule INBOUND_DATA_ERROR "@eq 1" "id:%d,phase:5,pass,t:none,log,msg:'Request body too large',setvar:tx.gw_hit=1"`, ruleReadSize),
 		// En observation, Coraza ne dit pas quel site est concerné.
 		`SecRule TX:DETECTION_INBOUND_ANOMALY_SCORE "@ge %{tx.inbound_anomaly_score_threshold}" "id:1004,phase:5,pass,t:none,nolog,setvar:tx.gw_hit=1"`,
-		fmt.Sprintf(`SecRule TX:GW_HIT "@eq 1" "id:%d,phase:5,pass,t:none,log,msg:'Gatewarden site',logdata:'%%{REQUEST_HEADERS.Host}'"`, ruleSite),
+		fmt.Sprintf(`SecRule TX:GW_HIT "@eq 1" "id:%d,phase:5,pass,t:none,log,msg:'Gatewarden site',logdata:'%%{REQUEST_HEADERS.Host} %%{REQUEST_HEADERS.Content-Type}'"`, ruleSite),
 		"SecRuleEngine "+mode,
 		// Analyser une réponse la retiendrait jusqu'à sa fin.
 		"SecResponseBodyAccess Off",

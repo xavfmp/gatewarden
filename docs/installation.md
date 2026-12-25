@@ -108,10 +108,15 @@ Avant d'activer :
   proxy. Sur la machine d'essai, il passe de 20 000 à 1 900 requêtes par seconde.
   Laissez-le désactivé sur un site à très fort trafic.
 - **API, Nextcloud, WebDAV, registre d'images :** cochez « Autoriser PUT, PATCH et
-  DELETE » et « Autoriser les envois binaires bruts ». Le contenu de ces envois n'est ni
-  analysé ni limité en taille ; l'adresse et les en-têtes le sont toujours. WebDAV et
+  DELETE » et « Autoriser les envois binaires bruts, images, vidéos et sons ». Le contenu
+  de ces envois n'est ni analysé ni limité en taille ; l'adresse et les en-têtes le sont
+  toujours. WebDAV et
   CalDAV utilisent d'autres méthodes (`PROPFIND`…) : écartez la règle 911100. S'il
   reste des blocages, gardez l'observation.
+- **Caméra ou appareil qui envoie des images :** même option. Sans elle, le pare-feu lit
+  l'image comme du texte et croit y voir des attaques, jamais les mêmes d'une image à
+  l'autre : inutile d'écarter les règles une à une. C'est à l'application qui reçoit ces
+  fichiers de vérifier qui les envoie et ce qu'ils contiennent.
 - **Données :** 1 Mio au plus par requête au départ, 16 Mio au maximum, et 5000
   valeurs par JSON ou formulaire (non réglable). En observation, au-delà, seul le
   début est analysé.

@@ -24,6 +24,15 @@
   // Règles qu'un réglage du site règle mieux qu'une exception.
   const hints: Record<number, string> = { 1001: "size", 911100: "methods", 920420: "binary", 200005: "arguments" };
 
+  // Types que couvre l'option « envois binaires » d'un site (voir caddycfg/waf.go).
+  const binary = /^(application\/octet-stream$|(image|video|audio)\/)/;
+
+  /** Conseil pour la règle id d'une requête de type type, ou "" s'il n'y en a pas. */
+  function hint(id: number, type: string): string {
+    if (hints[id] === "binary" && !binary.test(type)) return "type";
+    return hints[id] ?? "";
+  }
+
   /** Nom en clair de ce que la règle a reconnu. */
   function name(r: WafRule): string {
     if (r.id === 1001) return t("security.rule.size");
@@ -100,6 +109,7 @@
         <span class={["meta", { bad: e.blocked }]}>{t(e.blocked ? "security.blocked" : "security.observed")}</span>
         <span class="meta">{new Date(e.at * 1000).toLocaleString($locale)}</span>
         <span class="meta">{e.ip}</span>
+        {#if e.type}<span class="meta">{t("security.type")} <code>{e.type}</code></span>{/if}
         <span class="meta">{t("security.reference")} <code>{e.ref}</code></span>
         <a href={requestsLink({ text: e.ref })}>{t("security.request")}</a>
         {#each e.rules as r (r.id)}
@@ -107,7 +117,7 @@
             <div>
               <span>{name(r)}</span>{#if r.target}{" "}<span class="target">{r.target}</span>{/if}
               <small>{r.id} : {r.message}</small>
-              {#if hints[r.id]}<small>{t(`security.hint.${hints[r.id]}`)}</small>{/if}
+              {#if hint(r.id, e.type)}<small>{t(`security.hint.${hint(r.id, e.type)}`)}</small>{/if}
             </div>
             {#if r.excluded}
               <span class="meta">{t("security.excluded")}</span>

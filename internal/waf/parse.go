@@ -25,6 +25,7 @@ var (
 	targetRE = regexp.MustCompile(` found within ([A-Z_]+)(:[A-Za-z0-9_.\-\[\]]+)?: `)
 	bareRE   = regexp.MustCompile(` found within ([A-Z_]+)`)
 	hostRE   = regexp.MustCompile(`^[a-z0-9._-]{1,253}$`)
+	typeRE   = regexp.MustCompile(`^[a-z0-9.+-]+/[a-z0-9.+-]+$`)
 )
 
 // fields lit les champs du message d'une règle. Le texte qui les précède peut
@@ -63,6 +64,16 @@ func target(data string) string {
 func site(value string) string {
 	value, _, _ = strings.Cut(strings.ToLower(value), ":")
 	if !hostRE.MatchString(value) {
+		return ""
+	}
+	return value
+}
+
+// mediaType renvoie le type de contenu, sans ses paramètres, ou "" s'il est
+// invraisemblable.
+func mediaType(value string) string {
+	value, _, _ = strings.Cut(strings.ToLower(value), ";")
+	if value = strings.TrimSpace(value); len(value) > maxTarget || !typeRE.MatchString(value) {
 		return ""
 	}
 	return value

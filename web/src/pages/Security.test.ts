@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 const rule = { id: 942100, message: "SQL Injection Attack", target: "ARGS:q", excludable: true, excluded: false };
-const blocked = { ref: "abcDEF", host: "a.fr", path: "/chercher", ip: "192.0.2.1", at: 1798097172, blocked: true, hostId: 3, hostVersion: 7, rules: [rule] };
+const blocked = { ref: "abcDEF", host: "a.fr", path: "/chercher", type: "", ip: "192.0.2.1", at: 1798097172, blocked: true, hostId: 3, hostVersion: 7, rules: [rule] };
 
 const status = { waf: { protected: 1, observing: 0, blocked: 1, observed: 0, diskLow: false }, crowdsec: { state: "ok", protected: 1, active: 3, populated: true, sharedAddress: "" } };
 
@@ -66,6 +66,18 @@ describe("Security", () => {
     open([[{ ...blocked, rules: [{ ...rule, id: 1001, message: "Request body too large", excludable: false }] }]]);
     expect(await screen.findByText(/augmentez la taille/i)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Ne plus appliquer cette règle" })).toBeNull();
+  });
+
+  it.each([
+    ["image/jpeg", /cochez « Autoriser les envois binaires/],
+    ["application/octet-stream", /cochez « Autoriser les envois binaires/],
+    ["text/plain", /n’attend pas ce type/],
+    ["", /n’attend pas ce type/],
+  ])("montre le type %s et le conseil qui lui convient", async (type, advice) => {
+    open([[{ ...blocked, type, rules: [{ ...rule, id: 920420 }] }]]);
+    expect(await screen.findByText(advice)).toBeTruthy();
+    if (type) expect(screen.getByText(type)).toBeTruthy();
+    else expect(screen.queryByText("Type")).toBeNull();
   });
 
   it("affiche ce que le visiteur a envoyé comme du texte", async () => {

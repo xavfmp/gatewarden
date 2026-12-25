@@ -31,7 +31,7 @@ type Security struct {
 	WAFBodyMiB    int     `json:"wafBodyMib"`    // corps le plus gros, hors fichiers
 	WAFFileMiB    int     `json:"wafFileMib"`    // requête la plus grosse, fichiers compris
 	WAFMethods    bool    `json:"wafMethods"`    // autorise PUT, PATCH et DELETE
-	WAFBinary     bool    `json:"wafBinary"`     // autorise application/octet-stream
+	WAFBinary     bool    `json:"wafBinary"`     // autorise fichiers bruts, images, vidéos et sons, sans les analyser
 	WAFExclusions []int   `json:"wafExclusions"` // règles écartées, par numéro
 	CrowdSec      bool    `json:"crowdsec"`      // refuse les adresses bannies
 }
