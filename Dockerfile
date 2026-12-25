@@ -67,7 +67,8 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web ./
-RUN npm run build
+# Des bibliothèques ne livrent pas le texte de leur licence : web/licences le complète.
+RUN npm run build && cat licences/*.md >>dist/licences.md
 
 # --- Binaire Gatewarden ----------------------------------------------------
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
