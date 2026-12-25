@@ -492,9 +492,8 @@ func TestDuplicate(t *testing.T) {
 		return tk
 	}()
 	b.start(1)
-	// Il faut voir revenir le premier après le second : vingt secondes d'ordinaire, mais
-	// plusieurs tours, donc plus d'une minute parfois, sur une machine lente.
-	for end := time.Now().Add(3 * time.Minute); !b.g.Status()[1].Duplicate; time.Sleep(100 * time.Millisecond) {
+	// Il faut voir revenir le premier après le second : une quinzaine de secondes.
+	for end := time.Now().Add(time.Minute); !b.g.Status()[1].Duplicate; time.Sleep(100 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatalf("%+v", b.g.Status()[1])
 		}

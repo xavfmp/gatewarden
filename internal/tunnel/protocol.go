@@ -76,8 +76,9 @@ type TargetError struct{ Code string }
 // Error renvoie le code.
 func (e *TargetError) Error() string { return e.Code }
 
-// wordRE borne ce qu'un connecteur dit de lui-même, et que l'interface affiche.
-var wordRE = regexp.MustCompile(`^[0-9A-Za-z.+-]{1,40}$`)
+// wordRE borne ce qu'un connecteur dit de lui-même, et que l'interface affiche :
+// sa version, et son nom tiré au sort, où « _ » est permis (voir auth.NewToken).
+var wordRE = regexp.MustCompile(`^[0-9A-Za-z._+-]{1,40}$`)
 
 // word renvoie s s'il est présentable, sinon "".
 func word(s string) string {

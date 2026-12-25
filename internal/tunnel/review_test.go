@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/net/dns/dnsmessage"
 
+	"gatewarden/internal/auth"
 	"gatewarden/internal/connector"
 )
 
@@ -185,5 +186,15 @@ func TestNameServerFailure(t *testing.T) {
 	a := &Agent{Resolver: names(t)}
 	if _, code := a.dial(t.Context(), "tcp", "inconnue:80"); code != CodeUnknownName {
 		t.Fatal(code)
+	}
+}
+
+// TestInstanceName : tout nom qu'un connecteur peut tirer au sort est gardé tel quel.
+// Refusé, il deviendrait vide, et deux connecteurs au même jeton passeraient pour un seul.
+func TestInstanceName(t *testing.T) {
+	for range 1000 {
+		if name := auth.NewToken()[:16]; word(name) != name {
+			t.Fatalf("%q devient %q", name, word(name))
+		}
 	}
 }
