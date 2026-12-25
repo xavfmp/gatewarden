@@ -3,7 +3,7 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
-## 0.7.0 (non publiée)
+## 0.7.0 (2026-12-25)
 
 - **Alertes** : Gatewarden prévient par e-mail, sur téléphone avec ntfy, ou par webhook quand
   un site ne répond plus, qu'un connecteur est muet, qu'un certificat est en échec, qu'un site
