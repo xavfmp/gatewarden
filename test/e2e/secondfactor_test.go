@@ -122,7 +122,15 @@ func TestSecondFactorKept(t *testing.T) {
 	if _, me := s.call(t, "GET", "/api/me", nil); me["recoveryCodes"] != 8.0 {
 		t.Fatal(me)
 	}
-	if _, status := enterWith(t, totp(t, lines[0], time.Now())); status != 200 {
+	// L'activation a employé le code de la période suivante, et la restauration s'en souvient.
+	info, err := os.Stat(secondFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for time.Now().Unix()/30 <= info.ModTime().Unix()/30 {
+		time.Sleep(500 * time.Millisecond)
+	}
+	if _, status := enterWith(t, totp(t, lines[0], time.Now().Add(30*time.Second))); status != 200 {
 		t.Fatal("code du téléphone :", status)
 	}
 }
