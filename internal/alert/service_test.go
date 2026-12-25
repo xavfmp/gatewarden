@@ -306,6 +306,78 @@ func TestSilentEnd(t *testing.T) {
 	}
 }
 
+// TestCertificateForgotten : au redémarrage, Caddy a oublié ses échecs. Sans certificat
+// valide, rien n'est réglé.
+func TestCertificateForgotten(t *testing.T) {
+	r := newRig(t)
+	r.site("a.fr", "app", false)
+	r.w.certs = []CertState{{"a.fr", "failed"}}
+	r.expect(62, "+a.fr/certificate")
+	r.start()
+	r.w.certs = []CertState{{"a.fr", "pending"}}
+	r.expect(30, "")
+	r.w.certs = []CertState{{"a.fr", "valid"}}
+	r.expect(3, "-a.fr/certificate")
+}
+
+// TestNewChannel : un canal réglé pendant une panne en est averti, pas les autres.
+func TestNewChannel(t *testing.T) {
+	r := newRig(t)
+	r.site("a.fr", "app", false)
+	r.w.down["app:80"] = refused
+	real := r.channels
+	r.channels = func(store.AlertSettings) map[string]Channel { return map[string]Channel{"panne": failing{}} }
+	r.expect(10, "")
+	r.settings(func(*store.AlertSettings) {})
+	r.channels = real
+	r.expect(1, "+a.fr/target")
+	r.settings(func(*store.AlertSettings) {})
+	r.expect(5, "")
+}
+
+// TestStale : ce qui attend un canal en panne ne part plus si le site n'existe plus.
+func TestStale(t *testing.T) {
+	r := newRig(t)
+	a := r.site("a.fr", "app", false)
+	r.site("b.fr", "app", false)
+	r.w.down["app:80"] = refused
+	broken := true
+	r.channels = func(store.AlertSettings) map[string]Channel {
+		if broken {
+			return map[string]Channel{"test": failing{}}
+		}
+		return map[string]Channel{"test": r}
+	}
+	r.expect(4, "")
+	r.change(func(tx *sql.Tx) error { return store.DeleteHost(tx, a.ID, a.Version) })
+	r.expect(2, "")
+	broken = false
+	r.expect(20, "+b.fr/target")
+}
+
+// TestLogOff : un site dont on ne compte plus les requêtes ne passe pas pour réparé.
+func TestLogOff(t *testing.T) {
+	r := newRig(t)
+	h := r.site("a.fr", "app", false)
+	r.w.requests["a.fr"] = logs.Recent{Total: 200, Errors: 100, Blocked: 100}
+	r.expect(1, "+a.fr/errors +a.fr/waf")
+	r.w.requests = map[string]logs.Recent{}
+	r.change(func(tx *sql.Tx) error { h.Log = host.LogOff; return store.UpdateHost(tx, h) })
+	r.expect(40, "")
+	if open, _ := r.db.OpenAlerts(t.Context()); len(open) != 0 {
+		t.Fatal(open)
+	}
+}
+
+// TestConnectorOff : l'alerte des connecteurs coupée, leurs sites préviennent eux-mêmes.
+func TestConnectorOff(t *testing.T) {
+	r := newRig(t)
+	r.site("a.fr", "app", true)
+	r.settings(func(a *store.AlertSettings) { a.Off = []string{Connector} })
+	r.w.offline = true
+	r.expect(3, "+a.fr/target")
+}
+
 // TestRestart : après un redémarrage, ce qui a été annoncé ne l'est pas deux fois ; ce
 // qui n'a pas pu l'être l'est.
 func TestRestart(t *testing.T) {

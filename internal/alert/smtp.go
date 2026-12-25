@@ -33,6 +33,25 @@ type email struct {
 	roots    *x509.CertPool // autorités ; nil : celles du système
 }
 
+// maxSMTP borne ce qu'un serveur SMTP peut répondre en tout, négociation TLS comprise.
+const maxSMTP = 1 << 20
+
+// bounded est une connexion dont on ne lit pas plus de left octets : net/smtp garderait en
+// mémoire une ligne sans fin.
+type bounded struct {
+	net.Conn
+	left int
+}
+
+func (b *bounded) Read(p []byte) (int, error) {
+	if b.left <= 0 {
+		return 0, &SendError{Code: CodeRejected}
+	}
+	n, err := b.Conn.Read(p[:min(len(p), b.left)])
+	b.left -= n
+	return n, err
+}
+
 // Send envoie un e-mail à tous les destinataires.
 func (e *email) Send(ctx context.Context, title, body string, m *Message) error {
 	return failure(ctx, e.send(ctx, title, body, m == nil))
@@ -47,6 +66,8 @@ func (e *email) send(ctx context.Context, title, body string, test bool) error {
 	}
 	defer conn.Close()
 	defer context.AfterFunc(ctx, func() { conn.Close() })()
+	// Sous TLS, pas autour : net/smtp doit reconnaître une connexion chiffrée.
+	conn = &bounded{Conn: conn, left: maxSMTP}
 	config := &tls.Config{ServerName: e.Host, RootCAs: e.roots, MinVersion: tls.VersionTLS12}
 	if e.Security == SecurityTLS {
 		secure := tls.Client(conn, config)

@@ -113,6 +113,22 @@ func merge(older, m *Message) *Message {
 	return out
 }
 
+// without renvoie m sans les alertes de stale. m n'est pas modifié : les canaux le partagent.
+func (m *Message) without(stale map[alertKey]bool) *Message {
+	if len(stale) == 0 {
+		return m
+	}
+	keep := func(list []Alert) (out []Alert) {
+		for _, a := range list {
+			if !stale[keyOf(a)] {
+				out = append(out, a)
+			}
+		}
+		return out
+	}
+	return &Message{New: keep(m.New), Again: keep(m.Again), Solved: keep(m.Solved)}
+}
+
 // all renvoie toutes les alertes de m.
 func (m *Message) all() []Alert {
 	return append(append(append([]Alert{}, m.New...), m.Again...), m.Solved...)

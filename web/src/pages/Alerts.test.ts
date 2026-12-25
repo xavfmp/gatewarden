@@ -8,7 +8,7 @@ const blank = {
   lang: "", zone: "", off: [], ignoredHosts: [], wafThreshold: 100, version: 1,
   email: { enabled: false, host: "", port: 0, security: "", username: "", from: "", to: [] },
   ntfy: { enabled: false, server: "", topic: "" }, webhook: { enabled: false }, heartbeat: { enabled: false },
-  hasPassword: false, hasToken: false, hasAuthorization: false, webhookHost: "", heartbeatHost: "", status: {},
+  hasPassword: false, hasToken: false, hasAuthorization: false, webhookOrigin: "", heartbeatOrigin: "", status: {},
 };
 const mail = { enabled: true, host: "smtp.a.fr", port: 465, security: "tls", username: "u", from: "gw@a.fr", to: ["x@b.fr", "y@b.fr"] };
 const hosts = [{ id: 1, kind: "proxy", domains: ["a.fr"], enabled: true, log: "full" }, { id: 2, kind: "proxy", domains: ["b.fr"], enabled: true, log: "off" },
@@ -92,6 +92,26 @@ describe("Alerts", () => {
     await fireEvent.click(screen.getByRole("button", { name: /^Retirer/ }));
     await save();
     expect(sent["PUT /api/alerts/settings"].token).toBe("");
+  });
+
+  it("ne promet de garder l'en-tête que vers le même serveur, protocole compris", async () => {
+    await open({ ...blank, webhook: { enabled: true }, webhookOrigin: "http://n8n.lan", hasAuthorization: true });
+    const kept = () => screen.queryByText("Enregistré. Laissez vide pour le conserver.");
+    expect(kept()).toBeTruthy();
+    await type("Adresse à appeler", "http://n8n.lan:80/autre");
+    expect(kept()).toBeTruthy();
+    await type("Adresse à appeler", "https://n8n.lan/x");
+    expect(kept()).toBeNull();
+  });
+
+  it("garde le clavier sur le champ après « Retirer » et « Conserver »", async () => {
+    await open({ ...blank, ntfy: { enabled: true, server: "https://ntfy.sh", topic: "t" }, hasToken: true });
+    const field = screen.getByLabelText("Jeton d’accès (facultatif)");
+    await fireEvent.click(screen.getByRole("button", { name: /^Retirer/ }));
+    expect(document.activeElement).toBe(field);
+    (document.activeElement as HTMLElement).blur();
+    await fireEvent.click(screen.getByRole("button", { name: "Conserver" }));
+    expect(document.activeElement).toBe(field);
   });
 
   it("propose un sujet ntfy impossible à deviner", async () => {

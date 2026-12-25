@@ -162,9 +162,11 @@ func (s *Service) lookTargets(ctx context.Context, v *view, sites []host.Host, s
 			r.Target = targetOf(h)
 		}
 		if remote && silent[r.ConnectorID] {
-			v.doubt(Target, h.Domains[0]) // le connecteur, pas la cible
-			if !v.off[Connector] {
-				s.trouble[h.Domains[0]] = now
+			s.trouble[h.Domains[0]] = now
+			if v.off[Connector] { // sinon, personne ne dirait que le site est coupé
+				v.watch(Problem{Kind: Target, Subject: h.Domains[0], Detail: "unreachable"}, true)
+			} else {
+				v.doubt(Target, h.Domains[0]) // le connecteur, pas la cible
 			}
 			continue
 		}
@@ -257,6 +259,9 @@ func (s *Service) lookRequests(v *view, state store.Snapshot, sites []host.Host,
 	}
 	for _, h := range sites {
 		site := h.Domains[0]
+		if h.Log == host.LogOff { // pas compté : ni en panne, ni réparé
+			continue
+		}
 		if _, ok := s.trouble[site]; ok {
 			// Les erreurs viennent d'une panne déjà connue, et restent comptées dix
 			// minutes après elle.
@@ -267,7 +272,7 @@ func (s *Service) lookRequests(v *view, state store.Snapshot, sites []host.Host,
 		v.watch(Problem{Kind: Errors, Subject: site, Count: r.Errors}, r.Errors >= minErrors && r.Errors*100 >= r.Total*errorPercent)
 	}
 	for _, h := range state.Hosts {
-		if h.Enabled && h.Kind == host.KindProxy {
+		if h.Enabled && h.Kind == host.KindProxy && h.Log != host.LogOff {
 			site := h.Domains[0]
 			v.watch(Problem{Kind: WAF, Subject: site, Count: recent[site].Blocked}, recent[site].Blocked >= max(threshold, 1))
 		}
@@ -289,6 +294,10 @@ func (s *Service) lookCertificates(v *view, state store.Snapshot) {
 		return
 	}
 	for _, c := range list {
+		if c.State == "pending" { // pas de certificat, sans cause connue : au redémarrage, Caddy l'a oubliée
+			v.doubt(Certificate, c.Domain)
+			continue
+		}
 		present := c.State == "expired" || c.State == "expiring" || c.State == "failed"
 		v.watch(Problem{Kind: Certificate, Subject: c.Domain, Detail: c.State}, present)
 	}

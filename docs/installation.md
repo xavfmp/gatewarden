@@ -335,11 +335,11 @@ un moyen d'envoi, cliquez sur « Envoyer un essai », puis « Enregistrer ».
 |---|---|
 | Cible qui ne répond plus | 3 connexions manquées de suite, une par minute |
 | Connecteur muet | 5 minutes de silence, si un site ou un stream en dépend |
-| Certificat | expiré ou bientôt expiré ; impossible à obtenir depuis une heure |
+| Certificat | expiré ou bientôt expiré depuis 10 minutes ; impossible à obtenir depuis une heure |
 | Erreurs d'un site | au moins 20 erreurs 5xx et 10 % des requêtes, en 10 minutes |
 | Vague de blocages | 100 requêtes bloquées par le pare-feu sur un site en 10 minutes (réglable) |
 | Configuration refusée | Caddy refuse la configuration enregistrée |
-| CrowdSec | injoignable depuis 10 minutes, ou clé refusée |
+| CrowdSec | injoignable, ou clé refusée, depuis 10 minutes |
 | Disque presque plein | moins de 1 Gio libre |
 
 Un message annonce le problème, un autre qu'il est réglé, avec un rappel par jour entre les
@@ -396,6 +396,11 @@ s'il est rempli. Une réponse 2xx vaut réception ; les redirections ne sont pas
 - `status` du message : `problem`, `solved` ou `test`. D'une alerte : `new`, `ongoing` ou
   `solved`, et `ended` donne alors l'heure de fin.
 - `kind` : `target`, `connector`, `certificate`, `errors`, `waf`, `config`, `crowdsec` ou `disk`.
+- `detail` précise la cause : `refused`, `timeout`, `name`, `unreachable` ou `not_allowed` pour
+  `target` ; `failed`, `expiring` ou `expired` pour `certificate` ; `unreachable` ou `bad_key`
+  pour `crowdsec` ; vide sinon.
+- `count` : nombre d'erreurs (`errors`) ou de blocages (`waf`) en 10 minutes, Mio libres
+  (`disk`) ; 0 sinon.
 
 ### Si la machine entière tombe
 
@@ -410,9 +415,11 @@ rien : réglez-y un délai d'environ 15 minutes.
   pas que la page est bonne. L'alerte sur les erreurs 5xx complète, si le site a des visites.
 - **Requêtes non gardées :** un site au niveau « Aucune » n'a ni alerte d'erreurs, ni alerte de
   blocages. La page « Alertes » nomme ces sites.
+- **« Connecteur muet » décochée :** chacun de ses sites prévient alors pour lui-même.
 - **Machine éteinte exprès :** cochez le site dans « Sites à ne pas surveiller ».
-- **Message non parti :** nouvel essai après 1, 5, 15, puis toutes les 60 minutes, pendant un
-  jour. La page dit la cause du dernier échec.
+- **Message non parti :** nouvel essai après 1, 5, 15, puis toutes les 60 minutes, tant qu'il le
+  faut, avec un texte tenu à jour. Un « réglé » encore en attente est perdu si Gatewarden
+  redémarre. La page dit la cause du dernier échec.
 - **Secrets :** mots de passe, jetons et adresses à appeler sont enregistrés en clair dans
   `/data`, et jamais réaffichés. Changer de serveur demande de les saisir à nouveau.
 - **Restauration :** les réglages sont dans la sauvegarde. Une copie restaurée sur une autre

@@ -2,6 +2,7 @@ package alert
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -18,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -400,7 +402,7 @@ func TestHeartbeat(t *testing.T) {
 	}
 }
 
-// TestOutbox : un envoi raté est repris de plus en plus rarement, puis abandonné ; ce qui
+// TestOutbox : un envoi raté est repris de plus en plus rarement, jamais abandonné ; ce qui
 // arrive entre-temps rejoint le message en attente, à jour.
 func TestOutbox(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
@@ -438,16 +440,45 @@ func TestOutbox(t *testing.T) {
 	if m = o.take(now.Add(5 * time.Hour)); sizes(m) != "1 0 1" {
 		t.Fatal(m)
 	}
+	// Rien n'est perdu, même après des jours sans pouvoir écrire.
 	o.done(now.Add(25*time.Hour), false)
-	if m = o.take(now.Add(48 * time.Hour)); m != nil {
-		t.Fatal("jamais abandonné", m)
-	}
-	o.add(&Message{New: []Alert{a}})
-	if m = o.take(now.Add(49 * time.Hour)); sizes(m) != "1 0 0" {
+	o.add(&Message{New: []Alert{{Problem: Problem{Kind: Target, Subject: "c.fr"}, Since: now}}})
+	if m = o.take(now.Add(49 * time.Hour)); sizes(m) != "2 0 1" {
 		t.Fatal(m)
 	}
 	o.done(now.Add(49*time.Hour), true)
 	if o.take(now.Add(60*time.Hour)) != nil {
 		t.Fatal("envoyé deux fois")
+	}
+}
+
+// TestSMTPEndless : un serveur qui parle sans fin ne remplit pas la mémoire.
+func TestSMTPEndless(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	var sent atomic.Int64
+	go func() {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		for line := bytes.Repeat([]byte("a"), 64<<10); ; {
+			n, err := c.Write(line)
+			sent.Add(int64(n))
+			if err != nil {
+				return
+			}
+		}
+	}()
+	port := l.Addr().(*net.TCPAddr).Port
+	e := &email{AlertEmail: store.AlertEmail{Host: "127.0.0.1", Port: port, Security: SecurityNone, From: "a@b.fr", To: []string{"c@d.fr"}}}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if err := e.Send(ctx, "t", "b", nil); err == nil || sent.Load() > 32<<20 {
+		t.Fatal(err, sent.Load())
 	}
 }

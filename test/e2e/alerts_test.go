@@ -66,7 +66,7 @@ func mails(to string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		all += m.Subject + "\n" + mail.Text + "\n"
+		all += m.Subject + "\n" + strings.ReplaceAll(mail.Text, "\r\n", "\n") + "\n"
 	}
 	return all, nil
 }

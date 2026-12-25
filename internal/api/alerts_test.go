@@ -43,7 +43,7 @@ func TestAlertSettings(t *testing.T) {
 	out = c.expect(t, "PUT", "/api/alerts/settings", alertBody(1, mail+push+calls+
 		`,"password":"`+secrets[0]+`","token":"`+secrets[1]+`","webhookUrl":"`+secrets[2]+`","authorization":"`+secrets[3]+`","heartbeatUrl":"`+secrets[4]+`"`), 200, "")
 	if out["version"] != float64(2) || out["hasPassword"] != true || out["hasToken"] != true || out["hasAuthorization"] != true ||
-		out["webhookHost"] != "n8n.a.fr" || out["heartbeatHost"] != "hc.a.fr" || out["ntfy"].(map[string]any)["server"] != "https://ntfy.a.fr" {
+		out["webhookOrigin"] != "https://n8n.a.fr" || out["heartbeatOrigin"] != "https://hc.a.fr" || out["ntfy"].(map[string]any)["server"] != "https://ntfy.a.fr" {
 		t.Fatal(out)
 	}
 	c.expect(t, "PUT", "/api/alerts/settings", alertBody(1, ""), 409, "stale")
@@ -81,8 +81,18 @@ func TestAlertSettings(t *testing.T) {
 	if got := get(); got.Token != "" || got.Authorization != "" || got.WebhookURL != "https://evil.fr/x" {
 		t.Fatal(got)
 	}
+	// L'en-tête suit le serveur, écrit autrement ou non, mais pas vers du HTTP en clair.
+	c.expect(t, "PUT", "/api/alerts/settings", alertBody(4, calls+`,"authorization":"Bearer EnTeteSecret"`), 200, "")
+	c.expect(t, "PUT", "/api/alerts/settings", alertBody(5, calls+`,"webhookUrl":"https://EVIL.fr:443/y"`), 200, "")
+	if get().Authorization == "" {
+		t.Fatal("en-tête perdu pour le même serveur")
+	}
+	c.expect(t, "PUT", "/api/alerts/settings", alertBody(6, calls+`,"webhookUrl":"http://evil.fr/y"`), 200, "")
+	if get().Authorization != "" {
+		t.Fatal("en-tête gardé en clair")
+	}
 	// Vide n'est pas absent : c'est un retrait.
-	c.expect(t, "PUT", "/api/alerts/settings", alertBody(4, `,"heartbeatUrl":""`), 200, "")
+	c.expect(t, "PUT", "/api/alerts/settings", alertBody(7, `,"heartbeatUrl":""`), 200, "")
 	if get().HeartbeatURL != "" {
 		t.Fatal("non retiré")
 	}

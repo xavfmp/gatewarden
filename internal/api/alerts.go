@@ -101,26 +101,28 @@ type alertSettingsView struct {
 	HasPassword      bool                           `json:"hasPassword"`
 	HasToken         bool                           `json:"hasToken"`
 	HasAuthorization bool                           `json:"hasAuthorization"`
-	WebhookHost      string                         `json:"webhookHost"`
-	HeartbeatHost    string                         `json:"heartbeatHost"`
+	WebhookOrigin    string                         `json:"webhookOrigin"`
+	HeartbeatOrigin  string                         `json:"heartbeatOrigin"`
 	Status           map[string]alert.ChannelStatus `json:"status"`
 }
 
-// origin renvoie le protocole et le serveur de address, "" si elle est illisible.
-func origin(address string) (scheme, server string) {
+// origin renvoie le protocole et le serveur de address, écrits comme le fait un navigateur
+// (minuscules, sans le port habituel) : l'interface les compare. "" si elle est illisible.
+func origin(address string) string {
 	u, err := url.Parse(address)
-	if err != nil {
-		return "", ""
+	if err != nil || u.Host == "" {
+		return ""
 	}
-	return u.Scheme, u.Host
+	server, scheme := strings.ToLower(u.Host), strings.ToLower(u.Scheme)
+	return scheme + "://" + strings.TrimSuffix(server, map[string]string{"http": ":80", "https": ":443"}[scheme])
 }
 
 // alertSettingsView masque a.
 func (rt *router) alertSettingsView(a store.AlertSettings) alertSettingsView {
 	v := alertSettingsView{AlertSettings: a, HasPassword: a.Secrets.Password != "", HasToken: a.Secrets.Token != "",
 		HasAuthorization: a.Secrets.Authorization != "", Status: map[string]alert.ChannelStatus{}}
-	_, v.WebhookHost = origin(a.Secrets.WebhookURL)
-	_, v.HeartbeatHost = origin(a.Secrets.HeartbeatURL)
+	v.WebhookOrigin = origin(a.Secrets.WebhookURL)
+	v.HeartbeatOrigin = origin(a.Secrets.HeartbeatURL)
 	if rt.config.Alerts != nil {
 		v.Status = rt.config.Alerts.Status()
 	}
@@ -183,9 +185,7 @@ func (in alertInput) settings(previous store.AlertSettings) store.AlertSettings 
 	if e.Username == "" {
 		a.Secrets.Password = ""
 	}
-	scheme, server := origin(a.Secrets.WebhookURL)
-	oldScheme, oldServer := origin(old.WebhookURL)
-	a.Secrets.Authorization = kept(in.Authorization, old.Authorization, scheme == oldScheme && server == oldServer)
+	a.Secrets.Authorization = kept(in.Authorization, old.Authorization, origin(a.Secrets.WebhookURL) == origin(old.WebhookURL))
 	return a
 }
 

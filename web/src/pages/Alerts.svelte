@@ -8,6 +8,7 @@
   let t = $derived(translator($locale));
   let list = $state<AlertList | null>(null);
   let settings = $state<AlertSettings | null>(null);
+  let status = $state<AlertSettings["status"]>({});
   let hosts = $state<Host[]>([]);
   let error = $state("");
 
@@ -15,6 +16,8 @@
   async function load() {
     try {
       list = await api<AlertList>("GET", "/api/alerts");
+      const latest = await api<AlertSettings>("GET", "/api/alerts/settings");
+      status = latest.status;
       error = "";
     } catch (e) {
       error = (e as ApiError).code;
@@ -27,7 +30,7 @@
     return () => clearInterval(timer);
   });
   Promise.all([api<AlertSettings>("GET", "/api/alerts/settings"), api<Host[]>("GET", "/api/hosts")])
-    .then(([s, h]) => ([hosts, settings] = [h, s])).catch((e) => (error = (e as ApiError).code));
+    .then(([s, h]) => ([hosts, status, settings] = [h, s.status, s])).catch((e) => (error = (e as ApiError).code));
 
   /** Retient les réglages enregistrés ; le nombre de moyens d'envoi a pu changer. */
   function saved(s: AlertSettings) {
@@ -78,4 +81,4 @@
 {:else if !error}
   <p>{t("common.loading")}</p>
 {/if}
-{#if settings}<AlertSettingsForm {settings} {hosts} onsaved={saved} />{/if}
+{#if settings}<AlertSettingsForm {settings} {hosts} {status} onsaved={saved} />{/if}

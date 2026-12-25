@@ -137,8 +137,9 @@ type outbox struct {
 	waiting *Message
 	sending *Message  // confié à un envoi en cours
 	tries   int       // échecs de suite
-	first   time.Time // premier de ces échecs
 	next    time.Time // pas d'essai avant
+	// stale sont les alertes closes en silence depuis : les annoncer serait faux.
+	stale map[alertKey]bool
 }
 
 // retries sont les attentes après chaque échec, en minutes ; la dernière se répète.
@@ -157,23 +158,38 @@ func (o *outbox) take(now time.Time) *Message {
 	if now.Add(o.minute/2).Before(o.next) && o.next.Sub(now) <= time.Duration(hourMinutes)*o.minute {
 		return nil
 	}
-	o.sending, o.waiting = o.waiting, nil
-	return o.sending
+	m := o.waiting.without(o.stale)
+	o.waiting, o.stale = nil, nil
+	if len(m.all()) == 0 {
+		return nil
+	}
+	o.sending = m
+	return m
 }
 
-// done note le résultat de l'envoi. Un message qui ne part pas depuis un jour est
-// abandonné : le rappel quotidien et l'interface prennent la suite.
+// forget retire list de ce qui attend, ou reviendrait attendre après un échec.
+func (o *outbox) forget(list []Alert) {
+	if o.waiting == nil && o.sending == nil {
+		return
+	}
+	if o.stale == nil {
+		o.stale = map[alertKey]bool{}
+	}
+	for _, a := range list {
+		o.stale[keyOf(a)] = true
+	}
+}
+
+// maxSolved borne les retours à la normale gardés pour un canal en panne ; les problèmes
+// en cours le sont déjà par leur nombre.
+const maxSolved = 100
+
+// done note le résultat de l'envoi. Un message qui ne part pas attend, tenu à jour, aussi
+// longtemps qu'il le faut.
 func (o *outbox) done(now time.Time, sent bool) {
 	last := o.sending
 	o.sending = nil
 	if sent {
-		o.tries, o.next = 0, time.Time{}
-		return
-	}
-	if o.tries == 0 {
-		o.first = now
-	}
-	if now.Sub(o.first) >= time.Duration(dayMinutes)*o.minute {
 		o.tries, o.next = 0, time.Time{}
 		return
 	}
@@ -183,5 +199,10 @@ func (o *outbox) done(now time.Time, sent bool) {
 		o.waiting = last
 	} else {
 		o.waiting = merge(last, o.waiting)
+	}
+	if n := len(o.waiting.Solved); n > maxSolved {
+		m := *o.waiting // peut-être partagé avec un autre canal
+		m.Solved = m.Solved[n-maxSolved:]
+		o.waiting = &m
 	}
 }

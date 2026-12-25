@@ -457,6 +457,8 @@ func (l *link) request(ctx context.Context, req request) (*remoteConn, error) {
 	c := &remoteConn{halfCloser: raw, reader: newReader(raw)}
 	c.forget = l.conns.add(raw)
 	raw.SetDeadline(time.Now().Add(answerDelay))
+	stop := context.AfterFunc(ctx, func() { raw.SetDeadline(time.Unix(1, 0)) }) // abandonné : ne plus attendre
+	defer stop()
 	if err := writeLine(raw, req); err != nil {
 		c.Close()
 		return nil, &TargetError{CodeOffline}
@@ -464,6 +466,10 @@ func (l *link) request(ctx context.Context, req request) (*remoteConn, error) {
 	if c.answer, err = readResponse(c.reader); err != nil {
 		c.Close()
 		return nil, err
+	}
+	if !stop() {
+		c.Close()
+		return nil, &TargetError{CodeOffline}
 	}
 	raw.SetDeadline(time.Time{})
 	return c, nil

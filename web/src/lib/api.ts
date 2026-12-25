@@ -142,8 +142,9 @@ export interface AlertSettings {
   hasPassword: boolean;
   hasToken: boolean;
   hasAuthorization: boolean;
-  webhookHost: string;
-  heartbeatHost: string;
+  /** Protocole et serveur, comme URL.origin ; vide : pas d'adresse. */
+  webhookOrigin: string;
+  heartbeatOrigin: string;
   /** Dernier envoi de chaque canal ; code vide : réussi. */
   status: Record<string, { code: string; at: number }>;
 }

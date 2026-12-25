@@ -37,6 +37,7 @@ type Service struct {
 	// Ce qui suit n'appartient qu'au tour en cours.
 	tracker *Tracker             // nil jusqu'au premier tour
 	trouble map[string]time.Time // sites dont la cible a manqué récemment
+	started bool                 // un premier tour a abouti
 	version int                  // des réglages, au tour précédent
 	beat    time.Time            // dernier signe de vie
 	failing bool                 // le tour précédent n'a pas abouti
@@ -115,7 +116,8 @@ func (s *Service) round(ctx context.Context) error {
 		}
 	}
 	to := s.channels(settings)
-	s.queue(settings.Version, to, s.tracker.Message(now, len(to) == 0))
+	open := s.tracker.Open() // avant que Message ne les marque annoncées
+	s.queue(settings.Version, to, open, s.tracker.Message(now, len(to) == 0))
 	s.deliver(ctx, settings, to, now)
 	if settings.Heartbeat.Enabled && (s.beat.IsZero() || now.Sub(s.beat).Abs() >= time.Duration(heartbeatMinutes)*s.minute-s.minute/2) {
 		s.beat = now
@@ -124,8 +126,9 @@ func (s *Service) round(ctx context.Context) error {
 	return nil
 }
 
-// queue confie m à chaque canal. De nouveaux réglages valent un nouvel essai immédiat.
-func (s *Service) queue(version int, to map[string]Channel, m *Message) {
+// queue confie m à chaque canal. De nouveaux réglages valent un nouvel essai immédiat, et
+// un canal ajouté apprend d'abord les alertes déjà en cours, open.
+func (s *Service) queue(version int, to map[string]Channel, open []Alert, m *Message) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if version != s.version {
@@ -142,11 +145,17 @@ func (s *Service) queue(version int, to map[string]Channel, m *Message) {
 	for name := range to {
 		if s.boxes[name] == nil {
 			s.boxes[name] = &outbox{minute: s.minute}
+			// Au démarrage, elles sont déjà connues, ou m les contient.
+			if s.started && len(open) > 0 {
+				s.boxes[name].add(&Message{New: open})
+			}
 		}
+		s.boxes[name].forget(s.tracker.Silent())
 		if m != nil {
 			s.boxes[name].add(m)
 		}
 	}
+	s.started = true
 }
 
 // deliver lance les envois en attente, chacun à part : un canal lent ne retarde ni les

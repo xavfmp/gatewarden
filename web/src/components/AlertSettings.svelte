@@ -7,7 +7,7 @@
   import AlertChannel from "./AlertChannel.svelte";
   import SecretField from "./SecretField.svelte";
 
-  let { settings, hosts, onsaved }: { settings: AlertSettings; hosts: Host[]; onsaved: (s: AlertSettings) => void } = $props();
+  let { settings, hosts, status, onsaved }: { settings: AlertSettings; hosts: Host[]; /** derniers envois, relus régulièrement */ status: AlertSettings["status"]; onsaved: (s: AlertSettings) => void } = $props();
   let t = $derived(translator($locale));
   const kinds = ["connector", "target", "certificate", "errors", "waf", "config", "crowdsec", "disk"];
   const ports: Record<string, number> = { tls: 465, starttls: 587, none: 25 };
@@ -46,7 +46,7 @@
   let authorizationKept = $derived.by(() => {
     if (!settings.hasAuthorization || !secrets.webhookUrl) return settings.hasAuthorization;
     try {
-      return new URL(secrets.webhookUrl).host === settings.webhookHost;
+      return new URL(secrets.webhookUrl).origin === settings.webhookOrigin;
     } catch {
       return false;
     }
@@ -121,7 +121,7 @@
 <form class="alerting" onsubmit={save} novalidate>
   <section class="panel" aria-labelledby="alert-channels">
     <h2 id="alert-channels">{t("alerts.channels")}</h2>
-    <AlertChannel name="email" bind:enabled={form.email.enabled} status={settings.status.email} {busy} test={tester("email")}>
+    <AlertChannel name="email" bind:enabled={form.email.enabled} status={status.email} {busy} test={tester("email")}>
       <div class="row">
         <div class="grow"><label for="email.host">{t("alerts.host")}</label><input id="email.host" bind:value={form.email.host} placeholder="smtp.exemple.fr" spellcheck="false" {...invalid("email.host")} /></div>
         <div><label for="email.security">{t("alerts.security")}</label>
@@ -146,7 +146,7 @@
       {@render problem("email.to")}
     </AlertChannel>
 
-    <AlertChannel name="ntfy" bind:enabled={form.ntfy.enabled} status={settings.status.ntfy} {busy} test={tester("ntfy")}>
+    <AlertChannel name="ntfy" bind:enabled={form.ntfy.enabled} status={status.ntfy} {busy} test={tester("ntfy")}>
       <label for="ntfy.server">{t("alerts.server")}</label>
       <input id="ntfy.server" bind:value={form.ntfy.server} spellcheck="false" {...invalid("ntfy.server")} />
       {@render problem("ntfy.server")}
@@ -156,13 +156,13 @@
       <SecretField id="ntfy.token" label={t("alerts.token")} kept={tokenKept ? t("alerts.kept") : ""} removable error={errors["ntfy.token"]} bind:value={secrets.token} />
     </AlertChannel>
 
-    <AlertChannel name="webhook" bind:enabled={form.webhook.enabled} status={settings.status.webhook} {busy} test={tester("webhook")}>
-      <SecretField id="webhook.url" plain label={t("alerts.url")} kept={settings.webhookHost ? t("alerts.urlKept", { host: settings.webhookHost }) : ""} error={errors["webhook.url"]} bind:value={secrets.webhookUrl} />
+    <AlertChannel name="webhook" bind:enabled={form.webhook.enabled} status={status.webhook} {busy} test={tester("webhook")}>
+      <SecretField id="webhook.url" plain label={t("alerts.url")} kept={settings.webhookOrigin ? t("alerts.urlKept", { host: settings.webhookOrigin }) : ""} removable error={errors["webhook.url"]} bind:value={secrets.webhookUrl} />
       <SecretField id="webhook.authorization" label={t("alerts.authorization")} kept={authorizationKept ? t("alerts.kept") : ""} removable error={errors["webhook.authorization"]} bind:value={secrets.authorization} />
     </AlertChannel>
 
-    <AlertChannel name="heartbeat" bind:enabled={form.heartbeat.enabled} status={settings.status.heartbeat} {busy} test={tester("heartbeat")}>
-      <SecretField id="heartbeat.url" plain label={t("alerts.url")} kept={settings.heartbeatHost ? t("alerts.urlKept", { host: settings.heartbeatHost }) : ""} error={errors["heartbeat.url"]} bind:value={secrets.heartbeatUrl} />
+    <AlertChannel name="heartbeat" bind:enabled={form.heartbeat.enabled} status={status.heartbeat} {busy} test={tester("heartbeat")}>
+      <SecretField id="heartbeat.url" plain label={t("alerts.url")} kept={settings.heartbeatOrigin ? t("alerts.urlKept", { host: settings.heartbeatOrigin }) : ""} removable error={errors["heartbeat.url"]} bind:value={secrets.heartbeatUrl} />
     </AlertChannel>
   </section>
 

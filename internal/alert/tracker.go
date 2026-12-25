@@ -36,6 +36,7 @@ type Tracker struct {
 	solved []*Alert            // à annoncer
 	sent   []time.Time         // messages de la dernière heure
 	dirty  []*Alert            // à enregistrer
+	silent []Alert             // closes sans message au dernier tour
 }
 
 // key désigne un problème.
@@ -79,6 +80,7 @@ func (t *Tracker) Observe(now time.Time, seen []Problem, sight func(kind, subjec
 			delete(t.opened, k)
 		}
 	}
+	t.silent = nil
 	present := map[key]bool{}
 	for _, p := range seen {
 		k := key{p.Kind, p.Subject}
@@ -112,6 +114,7 @@ func (t *Tracker) Observe(now time.Time, seen []Problem, sight func(kind, subjec
 		case Unwatched:
 			if s.open {
 				t.end(s, now)
+				t.silent = append(t.silent, *s.alert)
 			}
 			delete(t.states, k)
 			continue
@@ -144,6 +147,20 @@ func (t *Tracker) end(s *state, now time.Time) {
 	if !slices.Contains(t.dirty, s.alert) {
 		t.dirty = append(t.dirty, s.alert)
 	}
+}
+
+// Silent renvoie les alertes que le dernier tour a closes sans rien en dire.
+func (t *Tracker) Silent() []Alert { return t.silent }
+
+// Open renvoie les alertes en cours.
+func (t *Tracker) Open() (list []Alert) {
+	for _, s := range t.states {
+		if s.open {
+			list = append(list, *s.alert)
+		}
+	}
+	slices.SortFunc(list, compare)
+	return list
 }
 
 // Changed renvoie les alertes ouvertes ou fermées depuis Saved, à enregistrer. Le
