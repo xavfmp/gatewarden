@@ -375,6 +375,7 @@ input.short, select.short { width: 9rem; }
 .channel .row .port { width: 6rem; }
 
 /* Sauvegardes automatiques. */
+.auto { margin-bottom: 1.5rem; }
 .auto h3 { margin: 1.75rem 0 0.5rem; }
 .auto h4 { margin: 1rem 0 0.4rem; }
 .auto td small { display: block; color: var(--muted); }

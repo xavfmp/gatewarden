@@ -51,7 +51,7 @@
 
 <AutoBackup />
 
-<form class="panel" onsubmit={save} novalidate>
+<form class="panel wide" onsubmit={save} novalidate>
   <h2>{t("backup.manual")}</h2>
   <p>{t("backup.content")}</p>
   {#if error && !field}<div class="alert" role="alert">{t(`error.${error}`)}</div>{/if}
@@ -63,7 +63,7 @@
   <div class="actions"><button type="submit" disabled={busy}>{t(busy ? "backup.busy" : "backup.submit")}</button></div>
 </form>
 
-<section class="panel add">
+<section class="panel wide add">
   <h2>{t("restore.title")}</h2>
   <p>{t("restore.intro")}</p>
   <RestoreForm ondone={onrestored} />

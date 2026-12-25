@@ -294,7 +294,7 @@
         {#if !form.keep.all}<p class="help">{t("auto.keepHelp", { n: copies })}</p>{/if}
         <label class="check"><input type="checkbox" bind:checked={form.keep.all} />{t("auto.keepAll")}</label>
 
-        <h3>{t("auto.phrase")}</h3>
+        <h3>{t("auto.lock")}</h3>
         <SecretField id="passphrase" label={t("auto.phrase")} kept={settings.hasPassphrase ? t("alerts.kept") : ""} error={errors.passphrase} bind:value={secrets.passphrase} />
         <p class="help">{t("auto.phraseHelp")}</p>
         {#if secrets.passphrase}

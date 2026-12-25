@@ -316,6 +316,36 @@ try {
   await cdp("Emulation.setEmulatedMedia", { features: [] });
   console.log("alertes : ok");
 
+  // Sauvegardes automatiques : réglées vers le dossier monté, faites, listées, téléchargées.
+  await open(`${ADMIN}/?12#/backup`);
+  await sees("Aucune destination activée");
+  for (const name of ["SFTP (comme scp)", "Stockage S3", "WebDAV"]) await focusCheck(name);
+  await button("Créer la clé de Gatewarden");
+  await until("clé de Gatewarden", () => run(`document.querySelector("[id='sftp.publicKey']")?.value.startsWith("ssh-ed25519 ")`));
+  await shot("admin-sauvegarde-reglages");
+  await run(`document.querySelector("[id='s3.endpoint']").scrollIntoView()`);
+  await shot("admin-sauvegarde-s3");
+  for (const name of ["SFTP (comme scp)", "Stockage S3", "WebDAV", "Dossier de la machine"]) await focusCheck(name);
+  await press("Essayer");
+  await sees("Fichier d’essai écrit, relu et effacé.");
+  await fill("#passphrase", "phrase secrète du banc");
+  await fill("#passphrase-again", "phrase secrète du banc");
+  await fill("#auto-account", account.password);
+  await run(`document.querySelector("#hour").scrollIntoView()`);
+  await shot("admin-sauvegarde-quand");
+  await press("Enregistrer");
+  await sees("Prochaine sauvegarde :");
+  await press("Sauvegarder maintenant");
+  await until("première sauvegarde", () => run(`[...document.querySelectorAll(".auto td .ok")].length === 1`), 30);
+  await press("Voir les copies");
+  await sees("Pour restaurer, téléchargez une copie");
+  await run(`document.querySelector("#auto-title").scrollIntoView()`);
+  await shot("admin-sauvegarde");
+  await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await shot("admin-sauvegarde-sombre");
+  await cdp("Emulation.setEmulatedMedia", { features: [] });
+  console.log("sauvegardes automatiques, au clavier aussi : ok");
+
   if (problems.length) throw new Error(problems.join("\n"));
   console.log("aucune erreur de script ni de politique de contenu");
 } catch (e) {

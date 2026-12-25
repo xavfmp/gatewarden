@@ -1004,6 +1004,7 @@
   "auto.months": "Months",
   "auto.keepHelp": "One copy per day, week and month: {n} at most per destination. The most recent is always kept.",
   "auto.keepAll": "Never delete anything",
+  "auto.lock": "Encryption",
   "auto.phrase": "Passphrase of the copies",
   "auto.phraseAgain": "Passphrase of the copies, once more",
   "auto.phraseHelp": "At least 12 characters. It is stored on this server and will never be shown: write it down elsewhere, without it the copies cannot be read.",

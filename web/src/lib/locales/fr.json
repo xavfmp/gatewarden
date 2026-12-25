@@ -1004,6 +1004,7 @@
   "auto.months": "Mois",
   "auto.keepHelp": "Une copie par jour, par semaine et par mois : {n} au plus par destination. La plus récente est toujours gardée.",
   "auto.keepAll": "Ne jamais rien effacer",
+  "auto.lock": "Chiffrement",
   "auto.phrase": "Phrase secrète des copies",
   "auto.phraseAgain": "Phrase secrète des copies, une seconde fois",
   "auto.phraseHelp": "12 caractères au moins. Elle est enregistrée sur ce serveur et ne sera jamais affichée : notez-la ailleurs, sans elle les copies sont illisibles.",
