@@ -154,6 +154,6 @@ describe("AutoBackup", () => {
     await type("Votre mot de passe, pour télécharger", "mdp");
     await fireEvent.click(button);
     await waitFor(() => expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled());
-    expect(sent.at(-1)![1]).toEqual({ destination: "s3", name: "x.age", password: "mdp" });
+    expect(sent.at(-1)![1]).toEqual({ destination: "s3", name: "x.age", password: "mdp", code: "" });
   });
 });

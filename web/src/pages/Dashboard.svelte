@@ -10,6 +10,8 @@
   import { locale, translator } from "../lib/i18n";
   import { allSites, logWarnings, requestsLink } from "../lib/requests";
   import { warnings } from "../lib/security";
+  import { session } from "../lib/session.svelte";
+  import { local } from "../lib/backup";
   import { failing } from "../lib/traffic";
 
   let t = $derived(translator($locale));
@@ -122,6 +124,10 @@
       if (!states.length) out.push({ tone: "warn", text: t("dashboard.noBackup"), ...see });
       for (const [name, s] of states) if (s.code) out.push({ tone: "bad", text: t("dashboard.backupFailed", { name: t(`auto.${name}`) }), detail: t(`error.${s.code}`), ...see });
     }
+    // Inutile de le rappeler à qui passe par un tunnel : le mot de passe ne voyage pas.
+    const account = { link: t("account.title"), href: "#/account" };
+    if (!session.secondFactor && !local(location.hostname)) out.push({ tone: "warn", text: t("dashboard.noSecondFactor"), ...account });
+    if (session.secondFactor && session.recoveryCodes <= 3) out.push({ tone: "warn", text: t("dashboard.fewCodes", { n: String(session.recoveryCodes) }), ...account });
     if (log) for (const w of logWarnings(log)) out.push({ tone: "warn", text: t(w.key, { ...w.params }) });
     return out.sort((a, b) => Number(a.tone === "warn") - Number(b.tone === "warn"));
   });

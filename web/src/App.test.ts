@@ -10,12 +10,12 @@ afterEach(() => {
 });
 
 /** Serveur factice connecté ; la déconnexion se comporte selon logout. */
-function server(logout: () => Promise<Response>) {
+function server(logout: () => Promise<Response>, me: object = {}) {
   const reply = (body: unknown) => new Response(JSON.stringify(body));
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     if (path === "/api/logout") return logout();
     if (path === "/api/setup") return reply({ needed: false });
-    if (path === "/api/me") return reply({ email: "a@b.fr", csrf: "c" });
+    if (path === "/api/me") return reply({ email: "a@b.fr", csrf: "c", ...me });
     if (path === "/api/status") return reply({ caddy: true, lastError: "" });
     if (path === "/api/security/status") {
       return reply({ waf: { protected: 0, observing: 0, blocked: 0, observed: 0, diskLow: false }, crowdsec: { state: "disabled", protected: 0, active: 0, populated: false, sharedAddress: "" } });
@@ -66,5 +66,25 @@ describe("changement de page", () => {
     await fireEvent.click(dialog.querySelector(".danger")!);
     await screen.findByRole("button", { name: "Ajouter un hôte" });
     expect(location.hash).toBe("#/hosts");
+  });
+});
+
+describe("double authentification exigée de tous", () => {
+  it("n'ouvre que son activation à qui ne l'a pas", async () => {
+    setLocale("fr");
+    server(async () => new Response("{}"), { secondFactor: false, required: true });
+    render(App);
+    expect(await screen.findByText(/exigée de tous les administrateurs/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Configurer" })).toBeTruthy();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Se déconnecter" }));
+    expect(await screen.findByRole("button", { name: "Se connecter" })).toBeTruthy();
+  });
+
+  it("laisse entrer qui l'a", async () => {
+    setLocale("fr");
+    server(async () => new Response("{}"), { secondFactor: true, required: true, recoveryCodes: 10 });
+    render(App);
+    expect(await screen.findByRole("navigation")).toBeTruthy();
   });
 });

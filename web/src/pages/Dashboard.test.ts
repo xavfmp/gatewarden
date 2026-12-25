@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../lib/i18n";
+import { remember } from "../lib/session.svelte";
 import Dashboard from "./Dashboard.svelte";
 
 beforeEach(() => {
@@ -11,6 +12,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  remember();
   vi.unstubAllGlobals();
 });
 
@@ -42,6 +44,26 @@ function open(replies: Record<string, unknown> = {}) {
 const tasks = async () => within((await screen.findByRole("heading", { name: "À traiter" })).parentElement!).queryAllByRole("listitem").map((li) => li.textContent!);
 
 describe("Dashboard", () => {
+  it("rappelle la double authentification si l'administration est ouverte au réseau", async () => {
+    const reminder = "votre mot de passe suffit pour y entrer";
+    const noisy = { "/api/backup/auto": { states: {} } }; // au moins une ligne à attendre
+    open(noisy);
+    expect((await tasks()).join()).not.toContain(reminder); // localhost
+    cleanup();
+    vi.stubGlobal("location", { hostname: "192.168.1.10", hash: "" });
+    open(noisy);
+    expect((await tasks()).join()).toContain(reminder);
+    cleanup();
+    const me = { email: "", csrf: "", version: "", source: "", secondFactor: true, required: false };
+    remember({ ...me, recoveryCodes: 4 });
+    open(noisy);
+    expect((await tasks()).join()).not.toMatch(/votre mot de passe suffit|Codes de secours/);
+    cleanup();
+    remember({ ...me, recoveryCodes: 3 });
+    open(noisy);
+    expect((await tasks()).join()).toContain("Codes de secours restants : 3.");
+  });
+
   it("signale l'absence de sauvegarde automatique, ou son échec", async () => {
     open({ "/api/backup/auto": { states: {} } });
     expect((await tasks()).join()).toContain("Aucune sauvegarde automatique.");

@@ -70,7 +70,7 @@ describe("Sauvegarde", () => {
     expect(await screen.findByText(/gatewarden-2026\.age/)).toBeTruthy();
     expect(click).toHaveBeenCalledTimes(1);
     expect(sent(spy, "/api/backup")).toHaveLength(1);
-    expect(JSON.parse(sent(spy, "/api/backup")[0][1].body)).toEqual({ password: "mot de passe", passphrase: "une phrase secrète" });
+    expect(JSON.parse(sent(spy, "/api/backup")[0][1].body)).toEqual({ code: "", password: "mot de passe", passphrase: "une phrase secrète" });
     for (const label of ["Phrase secrète", "Phrase secrète, une seconde fois", "Votre mot de passe"]) {
       expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe("");
     }

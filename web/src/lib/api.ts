@@ -1,4 +1,5 @@
 /** Client de l'API JSON de Gatewarden. */
+import { learn } from "./session.svelte";
 
 /** Session ouverte ; source est l'adresse du code servi, "" si inconnue. */
 export interface Session {
@@ -6,7 +7,13 @@ export interface Session {
   csrf: string;
   version: string;
   source: string;
+  secondFactor: boolean; // le compte a la double authentification
+  required: boolean; // elle est exigée de tous
+  recoveryCodes: number; // codes de secours restants
 }
+
+/** Réponse à la connexion : une session, ou un ticket à échanger contre un code. */
+export type LoginAnswer = Session | { next: "code"; ticket: string };
 
 /** Erreur de champ renvoyée par la validation. */
 export interface FieldError {
@@ -448,6 +455,7 @@ async function send(method: string, path: string, body?: string | FormData, sign
   const data = await response.json().catch(() => null);
   const code: string = data?.error ?? "internal";
   if (code === "unauthorized") expired();
+  learn(code, data?.now);
   throw new ApiError(code, data?.fields ?? [], data?.detail ?? "", data?.hostKey ? { key: data.hostKey, fingerprint: data.fingerprint } : null);
 }
 

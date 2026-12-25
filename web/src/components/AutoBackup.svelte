@@ -4,7 +4,9 @@
   import { bytes, moment, timeZone } from "../lib/format";
   import { locale, translator } from "../lib/i18n";
   import BackupList from "./BackupList.svelte";
+  import { isConfirmError } from "../lib/session.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import ConfirmFields from "./ConfirmFields.svelte";
   import SecretField from "./SecretField.svelte";
 
   let t = $derived(translator($locale));
@@ -16,7 +18,7 @@
   // Secrets saisis ; null : ne pas y toucher.
   const untouched = { passphrase: null, s3Secret: null, webdavPassword: null } as Record<string, string | null>;
   let secrets = $state({ ...untouched });
-  let again = $state(""), password = $state("");
+  let again = $state(""), password = $state(""), code = $state("");
   let errors = $state<Record<string, string>>({});
   let failure = $state(""), saved = $state(false), busy = $state(false);
   let results = $state<Partial<Record<Destination, ApiError | "sending" | "ok" | "keep">>>({});
@@ -92,15 +94,14 @@
     }
     busy = true;
     try {
-      settings = await api<AutoBackup>("PUT", "/api/backup/auto", body({ password }));
+      settings = await api<AutoBackup>("PUT", "/api/backup/auto", body({ password, code }));
       prepare(settings);
       secrets = { ...untouched };
-      again = password = "";
+      again = password = code = "";
       saved = true;
     } catch (e) {
       const err = e as ApiError;
       explain(err);
-      if (err.code === "invalid_credentials") errors = { account: "wrong" };
       failure = err.code;
     } finally {
       busy = false;
@@ -139,11 +140,11 @@
     errors = {};
     failure = "";
     try {
-      settings!.publicKey = (await api<{ publicKey: string }>("POST", "/api/backup/auto/key", { renew, password })).publicKey;
+      settings!.publicKey = (await api<{ publicKey: string }>("POST", "/api/backup/auto/key", { renew, password, code })).publicKey;
+      code = "";
       renewed = renew;
     } catch (e) {
       failure = (e as ApiError).code;
-      if (failure === "invalid_credentials") errors = { account: "wrong" };
     }
   }
 
@@ -176,7 +177,7 @@
 </script>
 
 {#snippet problem(field: string)}
-  {#if errors[field]}<p class="error" id="error-{field}">{t(errors[field] === "wrong" ? "backup.wrongPassword" : `error.${errors[field]}`)}</p>{/if}
+  {#if errors[field]}<p class="error" id="error-{field}">{t(`error.${errors[field]}`)}</p>{/if}
 {/snippet}
 
 {#snippet trial(name: Destination)}
@@ -327,12 +328,10 @@
           <div role="status">{#if proved === "yes"}<span class="ok">{t("auto.checked")}</span>{:else if proved === "no"}<span class="error">{t("auto.checkFailed")}</span>{:else if proved}<span class="error">{t(`error.${proved}`)}</span>{/if}</div>
         {/if}
 
-        <label for="auto-account">{t("auto.account")}</label>
-        <input id="auto-account" type="password" autocomplete="current-password" bind:value={password} {...invalid("account")} />
-        {@render problem("account")}
+        <ConfirmFields id="auto-account" label={t("auto.account")} bind:password bind:code error={failure} />
         <div class="actions">
           <button type="submit" disabled={busy}>{t("common.save")}</button>
-          <span role="status">{#if failure && !errors.account}<span class="error">{t(`error.${failure}`)}</span>{:else if saved}<span class="ok">{t("alerts.saved")}</span>{/if}</span>
+          <span role="status">{#if failure && !isConfirmError(failure)}<span class="error">{t(`error.${failure}`)}</span>{:else if saved}<span class="ok">{t("alerts.saved")}</span>{/if}</span>
         </div>
       </form>
     </details>

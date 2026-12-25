@@ -7,18 +7,20 @@
   import { ApiError, instance, upload } from "../lib/api";
   import { MAX_BACKUP, restarted } from "../lib/backup";
   import { locale, translator } from "../lib/i18n";
+  import { isConfirmError } from "../lib/session.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import ConfirmFields from "./ConfirmFields.svelte";
 
   let { setup = false, ondone, oncancel }: { setup?: boolean; ondone: () => void; oncancel?: () => void } = $props();
   let t = $derived(translator($locale));
-  let secret = $state(""), passphrase = $state("");
+  let secret = $state(""), passphrase = $state(""), code = $state("");
   let file = $state<File | null>(null);
   let step = $state<"form" | "confirm" | "sending" | "waiting" | "done" | "lost">("form");
   let error = $state("");
 
   /** Champ auquel se rapporte chaque erreur ; les autres s'affichent en tête. */
   const fields: Record<string, string> = {
-    invalid_credentials: "secret", bad_token: "secret", backup_passphrase: "restore-passphrase",
+    bad_token: "secret", backup_passphrase: "restore-passphrase",
     file_required: "file", backup_too_large: "file", backup_invalid: "file", backup_too_new: "file",
   };
   let field = $derived(fields[error] ?? "");
@@ -41,6 +43,7 @@
       before = await instance();
       const form = new FormData();
       form.set(setup ? "token" : "password", setup ? secret.trim() : secret);
+      if (code) form.set("code", code);
       form.set("passphrase", passphrase);
       form.set("file", file!); // en dernier : le serveur juge les champs avant de le lire
       await upload(setup ? "/api/setup/restore" : "/api/restore", form);
@@ -49,7 +52,7 @@
       step = "form";
       return;
     }
-    secret = passphrase = "";
+    secret = passphrase = code = "";
     step = "waiting";
     step = (await restarted(before)) ? "done" : "lost";
   }
@@ -59,7 +62,7 @@
 </script>
 
 {#snippet problem(name: string)}
-  {#if field === name}<p class="error" id="error-{name}">{t(error === "invalid_credentials" ? "backup.wrongPassword" : `error.${error}`)}</p>{/if}
+  {#if field === name}<p class="error" id="error-{name}">{t(`error.${error}`)}</p>{/if}
 {/snippet}
 
 {#if step === "waiting"}
@@ -71,7 +74,7 @@
   <div class="alert" role="alert">{t("restore.lost")}</div>
 {:else}
   <form onsubmit={submit} novalidate>
-    {#if error && !field}<div class="alert" role="alert">{t(`error.${error}`)}</div>{/if}
+    {#if error && !field && (setup || !isConfirmError(error))}<div class="alert" role="alert">{t(`error.${error}`)}</div>{/if}
     {#if setup}
       <label for="secret">{t("field.token")}</label>
       <input id="secret" bind:value={secret} autocomplete="off" {...invalid("secret")} />
@@ -85,9 +88,7 @@
     <input id="restore-passphrase" type="password" bind:value={passphrase} autocomplete="off" {...invalid("restore-passphrase")} />
     {@render problem("restore-passphrase")}
     {#if !setup}
-      <label for="secret">{t("restore.password")}</label>
-      <input id="secret" type="password" bind:value={secret} autocomplete="current-password" {...invalid("secret")} />
-      {@render problem("secret")}
+      <ConfirmFields id="secret" label={t("restore.password")} bind:password={secret} bind:code {error} />
     {/if}
     <div class="actions">
       {#if oncancel}<button type="button" class="quiet" onclick={oncancel} disabled={step === "sending"}>{t("setup.back")}</button>{/if}

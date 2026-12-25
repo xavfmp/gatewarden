@@ -382,3 +382,9 @@ input.short, select.short { width: 9rem; }
 .auto .row > input.grow { width: auto; }
 .auto .actions { display: flex; align-items: center; gap: 1rem; }
 .mono { overflow-wrap: anywhere; }
+
+/* Double authentification. Le QR code garde son fond blanc dans le thème sombre. */
+.qr { display: block; width: 13rem; margin: 0 auto 1rem; border: 1px solid var(--line); border-radius: 4px; }
+.key { overflow-wrap: anywhere; user-select: all; }
+textarea.codes { font-family: ui-monospace, monospace; resize: none; }
+.panel.gate.enroll { max-width: 30rem; margin: 5vh auto; }

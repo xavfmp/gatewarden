@@ -5,10 +5,12 @@
   import { saveFile } from "../lib/backup";
   import { bytes, moment } from "../lib/format";
   import { locale, translator } from "../lib/i18n";
+  import { isConfirmError } from "../lib/session.svelte";
+  import ConfirmFields from "./ConfirmFields.svelte";
 
   let t = $derived(translator($locale));
   let copies = $state<Copies[] | null>(null);
-  let error = $state(""), password = $state(""), fetching = $state(""), loading = $state(false);
+  let error = $state(""), password = $state(""), code = $state(""), fetching = $state(""), loading = $state(false);
 
   /** Demande le contenu des destinations. */
   async function load() {
@@ -29,14 +31,14 @@
     fetching = destination + name;
     error = "";
     try {
-      saveFile(await download("/api/backup/files/download", { destination, name, password }));
+      saveFile(await download("/api/backup/files/download", { destination, name, password, code }));
+      code = ""; // il ne sert qu'une fois
     } catch (e) {
       error = (e as ApiError).code;
     } finally {
       fetching = "";
     }
   }
-  let refused = $derived(error === "invalid_credentials");
 </script>
 
 <h3>{t("auto.copies")}</h3>
@@ -44,8 +46,7 @@
   <button type="button" class="quiet" onclick={load} disabled={loading}>{t(loading ? "common.loading" : "auto.showCopies")}</button>
 {:else}
   <p class="help">{t("auto.copiesHelp")}</p>
-  <label for="copies-password">{t("auto.downloadPassword")}</label>
-  <input id="copies-password" type="password" autocomplete="current-password" bind:value={password} aria-invalid={refused ? true : undefined} aria-describedby={refused ? "copies-error" : undefined} />
+  <ConfirmFields id="copies-password" label={t("auto.downloadPassword")} bind:password bind:code {error} />
   {#each copies as c (c.destination)}
     <h4>{t(`auto.${c.destination}`)}</h4>
     {#if c.code}<p class="error">{t(`error.${c.code}`)}</p>
@@ -66,4 +67,4 @@
     {/if}
   {/each}
 {/if}
-{#if error}<p class="error" id="copies-error" role="alert">{t(refused ? "backup.wrongPassword" : `error.${error}`)}</p>{/if}
+{#if error && !isConfirmError(error)}<p class="error" role="alert">{t(`error.${error}`)}</p>{/if}

@@ -1,9 +1,12 @@
 <!-- Choisit l'écran : initialisation, connexion ou application. -->
 <script lang="ts">
+  import Logo from "./components/Logo.svelte";
+  import SecondFactor from "./components/SecondFactor.svelte";
   import Layout from "./components/Layout.svelte";
   import { ApiError, api, onUnauthorized, setCsrf, type Session } from "./lib/api";
   import { locale, translator } from "./lib/i18n";
   import { retained } from "./lib/leave";
+  import { remember, session as factor } from "./lib/session.svelte";
   import Account from "./pages/Account.svelte";
   import Alerts from "./pages/Alerts.svelte";
   import Audit from "./pages/Audit.svelte";
@@ -37,8 +40,17 @@
   function enter(session: Session) {
     ({ email, version, source } = session);
     setCsrf(session.csrf);
+    remember(session);
     screen = "app";
   }
+
+  // Exigée de tous, et pas encore activée : rien d'autre n'est possible. L'écran reste jusqu'à
+  // ce que les codes de secours soient notés.
+  let enrolling = $state(false);
+  $effect(() => {
+    if (screen !== "app") enrolling = false;
+    else if (factor.required && !factor.secondFactor) enrolling = true;
+  });
 
   /** Détermine l'écran de départ. */
   async function boot() {
@@ -93,10 +105,19 @@
   <Setup ondone={() => (screen = "login")} />
 {:else if screen === "login"}
   <Login ondone={enter} />
+{:else if screen === "app" && enrolling}
+  <div class="panel gate enroll">
+    <p class="brand"><Logo />{t("app.name")}</p>
+    <h1>{t("factor.title")}</h1>
+    <p>{t("factor.mustEnroll")}</p>
+    <SecondFactor {email} ondone={() => (enrolling = false)} />
+    {#if logoutError}<div class="alert" role="alert">{t(`error.${logoutError}`)}</div>{/if}
+    <p class="add"><button type="button" class="quiet" onclick={logout}>{t("nav.logout")}</button></p>
+  </div>
 {:else if screen === "app"}
   <Layout {route} {email} {version} {source} onlogout={logout}>
     {#if logoutError}<div class="alert" role="alert">{t(`error.${logoutError}`)}</div>{/if}
-    {#if route === "#/hosts"}<Hosts />{:else if route === "#/redirects"}<Hosts kind="redirect" />{:else if route === "#/notfound"}<Hosts kind="notfound" />{:else if route === "#/streams"}<Streams />{:else if route === "#/connectors"}<Connectors />{:else if route === "#/requests"}<Requests {hash} />{:else if route === "#/stats"}<Stats {hash} />{:else if route === "#/alerts"}<Alerts />{:else if route === "#/security"}<Security {hash} />{:else if route === "#/audit"}<Audit />{:else if route === "#/certificates"}<Certificates />{:else if route === "#/dns"}<DnsAccounts />{:else if route === "#/backup"}<Backup onrestored={restored} />{:else if route === "#/account"}<Account />{:else if route === "#/members"}<Members />{:else if route === "#/directory"}<Directory />{:else if route === "#/users"}<Users {email} />{:else}<Dashboard />{/if}
+    {#if route === "#/hosts"}<Hosts />{:else if route === "#/redirects"}<Hosts kind="redirect" />{:else if route === "#/notfound"}<Hosts kind="notfound" />{:else if route === "#/streams"}<Streams />{:else if route === "#/connectors"}<Connectors />{:else if route === "#/requests"}<Requests {hash} />{:else if route === "#/stats"}<Stats {hash} />{:else if route === "#/alerts"}<Alerts />{:else if route === "#/security"}<Security {hash} />{:else if route === "#/audit"}<Audit />{:else if route === "#/certificates"}<Certificates />{:else if route === "#/dns"}<DnsAccounts />{:else if route === "#/backup"}<Backup onrestored={restored} />{:else if route === "#/account"}<Account {email} />{:else if route === "#/members"}<Members />{:else if route === "#/directory"}<Directory />{:else if route === "#/users"}<Users {email} />{:else}<Dashboard />{/if}
   </Layout>
 {:else}
   <p class="gate">{t("common.loading")}</p>

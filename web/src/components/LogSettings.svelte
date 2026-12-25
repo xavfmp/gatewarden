@@ -4,14 +4,16 @@
   import { ApiError, api, type LogSettings } from "../lib/api";
   import { bytes, moment } from "../lib/format";
   import { locale, translator } from "../lib/i18n";
+  import { isConfirmError } from "../lib/session.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import ConfirmFields from "./ConfirmFields.svelte";
 
   let { settings, onsaved, oncleared }: { settings: LogSettings; onsaved: (s: LogSettings) => void; oncleared: () => void } = $props();
   let t = $derived(translator($locale));
   let form = $state(untrack(() => ({ days: settings.days, sizeMib: settings.sizeMib, maskIp: settings.maskIp })));
   let errors = $state<Record<string, string>>({});
   let failure = $state(""), done = $state("");
-  let password = $state("");
+  let password = $state(""), code = $state("");
   let confirming = $state(false), busy = $state(false);
 
   /** Enregistre les réglages. */
@@ -39,8 +41,8 @@
     busy = true;
     failure = done = "";
     try {
-      await api("DELETE", "/api/logs", { password });
-      password = "";
+      await api("DELETE", "/api/logs", { password, code });
+      password = code = "";
       done = "logs.cleared";
       oncleared();
     } catch (e) {
@@ -61,7 +63,7 @@
 {/snippet}
 
 <section class="panel settings" aria-label={t("logs.settings")}>
-  {#if failure}<div class="alert" role="alert"><p>{t(`error.${failure}`)}</p></div>{/if}
+  {#if failure && !isConfirmError(failure)}<div class="alert" role="alert"><p>{t(`error.${failure}`)}</p></div>{/if}
   <p class="help" role="status">{#if done}{t(done)}{/if}</p>
   {#if !settings.unavailable}
     <form onsubmit={save} novalidate>
@@ -79,9 +81,9 @@
     </form>
     <h3>{t("logs.clear")}</h3>
     <p class="help">{t("logs.clearHelp")}</p>
-    <form class="row" onsubmit={(e) => { e.preventDefault(); if (password) confirming = true; }}>
-      <div class="grow"><label for="clear-password">{t("logs.password")}</label><input id="clear-password" type="password" autocomplete="current-password" bind:value={password} /></div>
-      <button type="submit" class="danger" disabled={busy || !password}>{t("logs.clear")}</button>
+    <form onsubmit={(e) => { e.preventDefault(); if (password) confirming = true; }}>
+      <ConfirmFields id="clear-password" label={t("logs.password")} bind:password bind:code error={failure} />
+      <div class="actions"><button type="submit" class="danger" disabled={busy || !password}>{t("logs.clear")}</button></div>
     </form>
   {/if}
 </section>

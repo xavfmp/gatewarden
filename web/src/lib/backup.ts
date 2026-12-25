@@ -10,8 +10,11 @@ export const restartDelays = { poll: 1000, limit: 60_000 };
 
 /** Dit si ce qu'on saisit ici circule en clair sur le réseau. */
 export function insecure({ protocol, hostname }: { protocol: string; hostname: string }): boolean {
-  return protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+  return protocol === "http:" && !local(hostname);
 }
+
+/** Dit si l'interface est ouverte depuis la machine elle-même, ou par un tunnel. */
+export const local = (hostname: string) => ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
 
 /** Remet un fichier au navigateur, qui le télécharge. */
 export function saveFile({ blob, name }: { blob: Blob; name: string }): void {
