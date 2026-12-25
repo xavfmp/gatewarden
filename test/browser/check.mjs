@@ -335,7 +335,7 @@ try {
   await run(`document.querySelector("#hour").scrollIntoView()`);
   await shot("admin-sauvegarde-quand");
   await press("Enregistrer");
-  await sees("Prochaine sauvegarde :");
+  await sees("Une première copie part d’ici quelques minutes.");
   await press("Sauvegarder maintenant");
   await until("première sauvegarde", () => run(`[...document.querySelectorAll(".auto td .ok")].length === 1`), 30);
   await press("Voir les copies");
