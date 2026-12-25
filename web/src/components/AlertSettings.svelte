@@ -157,12 +157,12 @@
     </AlertChannel>
 
     <AlertChannel name="webhook" bind:enabled={form.webhook.enabled} status={settings.status.webhook} {busy} test={tester("webhook")}>
-      <SecretField id="webhook.url" label={t("alerts.url")} kept={settings.webhookHost ? t("alerts.urlKept", { host: settings.webhookHost }) : ""} error={errors["webhook.url"]} bind:value={secrets.webhookUrl} />
+      <SecretField id="webhook.url" plain label={t("alerts.url")} kept={settings.webhookHost ? t("alerts.urlKept", { host: settings.webhookHost }) : ""} error={errors["webhook.url"]} bind:value={secrets.webhookUrl} />
       <SecretField id="webhook.authorization" label={t("alerts.authorization")} kept={authorizationKept ? t("alerts.kept") : ""} removable error={errors["webhook.authorization"]} bind:value={secrets.authorization} />
     </AlertChannel>
 
     <AlertChannel name="heartbeat" bind:enabled={form.heartbeat.enabled} status={settings.status.heartbeat} {busy} test={tester("heartbeat")}>
-      <SecretField id="heartbeat.url" label={t("alerts.url")} kept={settings.heartbeatHost ? t("alerts.urlKept", { host: settings.heartbeatHost }) : ""} error={errors["heartbeat.url"]} bind:value={secrets.heartbeatUrl} />
+      <SecretField id="heartbeat.url" plain label={t("alerts.url")} kept={settings.heartbeatHost ? t("alerts.urlKept", { host: settings.heartbeatHost }) : ""} error={errors["heartbeat.url"]} bind:value={secrets.heartbeatUrl} />
     </AlertChannel>
   </section>
 
@@ -188,7 +188,9 @@
     <label for="alert-lang">{t("alerts.lang")}</label>
     <select id="alert-lang" class="short" bind:value={form.lang}><option value="fr">Français</option><option value="en">English</option></select>
     <p class="help">{t("alerts.zone", { zone: timeZone() })}</p>
-    {#if failure}<div class="alert" role="alert"><p>{t(`error.${failure.code}`)}</p></div>{/if}
-    <div class="actions">{#if saved}<span class="ok" role="status">{t("alerts.saved")}</span>{/if}<button type="submit" disabled={busy}>{t("common.save")}</button></div>
   </section>
+  <div class="bar">
+    <div role="status">{#if failure}<span class="error">{t(`error.${failure.code}`)}</span>{:else if saved}<span class="ok">{t("alerts.saved")}</span>{/if}</div>
+    <button type="submit" disabled={busy}>{t("common.save")}</button>
+  </div>
 </form>

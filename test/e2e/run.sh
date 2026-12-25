@@ -29,7 +29,7 @@ trap cleanup EXIT
 
 mkdir -p certs
 docker compose --profile test build
-docker compose up -d upstream dnsserver pebble crowdsec lldap
+docker compose up -d upstream dnsserver pebble crowdsec lldap mailpit ntfy
 # Racine qui signe le certificat HTTPS de l'API de Pebble.
 docker compose cp pebble:/test/certs/pebble.minica.pem certs/
 docker compose up -d gatewarden
@@ -67,10 +67,15 @@ for name in maison bureau; do
   ports=$(docker inspect -f '{{len .NetworkSettings.Ports}}' "$(remote $name ps -q connector)")
   [ "$ports" = 0 ] || { echo "le connecteur $name ouvre un port" >&2; exit 1; }
 done
+phase alerts-watch TestAlertsWatchConnector
 remote maison stop
 phase connector-down TestConnectorDown
+phase alerts-down TestAlertsConnectorDown
+docker compose restart gatewarden
+phase alerts-restarted TestAlertsRestarted
 remote maison start
 phase connector-back TestConnectorBack
+phase alerts-back TestAlertsConnectorBack
 
 # CrowdSec : adresses bannies à la main (tout le réseau du banc), puis panne. Le
 # redémarrage vide les bannissements que Caddy connaissait.
@@ -104,6 +109,6 @@ rm certs/logs.db
 if docker compose --profile test logs gatewarden fresh 2>&1 | grep -q "Z2F0ZXdhcmRlbi1lMmUtdHNpZy1rZXktMDEyMzQ1Njc="; then
   echo "secret DNS présent dans les journaux" >&2; exit 1
 fi
-if docker compose --profile test logs gatewarden fresh 2>&1 | grep -qE "PRIVATE KEY|MIGHAgEAMBMGByqG|ucWaaJDfXSbqiNx7|I8NnipJz|phrase secrète des tests|cle-crowdsec-e2e|mot-de-passe-lldap-e2e|gwc1_|#invite=|ne-pas-garder"; then
+if docker compose --profile test logs gatewarden fresh 2>&1 | grep -qE "PRIVATE KEY|MIGHAgEAMBMGByqG|ucWaaJDfXSbqiNx7|I8NnipJz|phrase secrète des tests|cle-crowdsec-e2e|mot-de-passe-lldap-e2e|gwc1_|#invite=|ne-pas-garder|chemin-secret-e2e|entete-secret-e2e|tk_e2e0"; then
   echo "clé ou phrase secrète présente dans les journaux" >&2; exit 1
 fi

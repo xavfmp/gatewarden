@@ -222,6 +222,11 @@ try {
   console.log("adresses bannies, au clavier aussi : ok");
 
   // --- Connecteur : créé, lancé avec le fichier affiché, puis employé par un site.
+  /** Coche au clavier la case nommée label. */
+  const focusCheck = async (label) => {
+    await run(`[...document.querySelectorAll("label.check")].find((l) => l.innerText.trim() === ${JSON.stringify(label)}).querySelector("input").focus()`);
+    for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: " ", code: "Space", windowsVirtualKeyCode: 32, text: type === "keyDown" ? " " : undefined });
+  };
   const fill = (selector, value) => run(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await open(`${ADMIN}/?6#/connectors`);
   await sees("Aucun connecteur");
@@ -291,6 +296,25 @@ try {
   await sees("Réouverture en mai.");
   await shot("ferme");
   console.log("page d'un domaine en 404 : ok");
+
+  // Alertes : l'état, puis chaque moyen d'envoi ouvert, et un essai qui échoue.
+  await open(`${ADMIN}/?11#/alerts`);
+  await sees("Aucun problème en cours.");
+  await sees("Personne n’est prévenu");
+  await shot("admin-alertes");
+  for (const name of ["Par e-mail", "Par ntfy, sur téléphone", "Par webhook", "Signe de vie"]) await focusCheck(name);
+  await fill("[id='email.host']", "app");
+  await fill("[id='email.from']", "gatewarden@exemple.test");
+  await fill("[id='email.to']", "essai@exemple.test");
+  await button("Envoyer un essai");
+  await sees("Connexion refusée : rien n’écoute sur ce port");
+  await run(`document.querySelector("#alert-channels").scrollIntoView()`);
+  await shot("admin-alertes-reglages");
+  await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await run(`document.querySelector("#alert-what").scrollIntoView()`);
+  await shot("admin-alertes-sombre");
+  await cdp("Emulation.setEmulatedMedia", { features: [] });
+  console.log("alertes : ok");
 
   if (problems.length) throw new Error(problems.join("\n"));
   console.log("aucune erreur de script ni de politique de contenu");

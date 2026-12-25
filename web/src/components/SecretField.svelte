@@ -3,13 +3,13 @@
 <script lang="ts">
   import { locale, translator } from "../lib/i18n";
 
-  let { id, label, kept = "", removable = false, error = "", value = $bindable(null) }:
-    { id: string; label: string; /** ce qui est enregistré, en clair ; vide : rien */ kept?: string; removable?: boolean; error?: string; value?: string | null } = $props();
+  let { id, label, kept = "", removable = false, plain = false, error = "", value = $bindable(null) }:
+    { id: string; label: string; /** ce qui est enregistré, en clair ; vide : rien */ kept?: string; removable?: boolean; /** lisible pendant la saisie : une adresse */ plain?: boolean; error?: string; value?: string | null } = $props();
   let t = $derived(translator($locale));
 </script>
 
 <label for={id}>{label}</label>
-<input {id} type="password" autocomplete="new-password" spellcheck="false" value={value ?? ""} oninput={(e) => (value = e.currentTarget.value || null)}
+<input {id} type={plain ? "text" : "password"} autocomplete={plain ? "off" : "new-password"} spellcheck="false" value={value ?? ""} oninput={(e) => (value = e.currentTarget.value || null)}
   aria-invalid={error ? true : undefined} aria-describedby={error ? `error-${id}` : undefined} />
 {#if error}<p class="error" id="error-{id}">{t(`error.${error}`)}</p>{/if}
 {#if kept && value === ""}

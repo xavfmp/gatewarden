@@ -1,6 +1,6 @@
 # Installer Gatewarden
 
-Version 0.6, jeune : à réserver aux essais.
+Version 0.7, jeune : à réserver aux essais.
 
 ## Prérequis
 
@@ -326,6 +326,98 @@ Pour en garder moins :
   tant que le conteneur existe, sauf si vous
   [limitez leur taille](https://docs.docker.com/engine/logging/drivers/json-file/).
 
+## Être prévenu
+
+La page « Alertes » montre les problèmes en cours et passés. Pour recevoir un message, activez
+un moyen d'envoi, cliquez sur « Envoyer un essai », puis « Enregistrer ».
+
+| Alerte | Quand |
+|---|---|
+| Cible qui ne répond plus | 3 connexions manquées de suite, une par minute |
+| Connecteur muet | 5 minutes de silence, si un site ou un stream en dépend |
+| Certificat | expiré ou bientôt expiré ; impossible à obtenir depuis une heure |
+| Erreurs d'un site | au moins 20 erreurs 5xx et 10 % des requêtes, en 10 minutes |
+| Vague de blocages | 100 requêtes bloquées par le pare-feu sur un site en 10 minutes (réglable) |
+| Configuration refusée | Caddy refuse la configuration enregistrée |
+| CrowdSec | injoignable depuis 10 minutes, ou clé refusée |
+| Disque presque plein | moins de 1 Gio libre |
+
+Un message annonce le problème, un autre qu'il est réglé, avec un rappel par jour entre les
+deux. Un problème qui va et vient est dit « instable » et ne fait plus de bruit. Il part au
+plus 6 messages par heure ; au-delà, les nouvelles attendent et partent ensemble.
+
+### Par e-mail
+
+Gatewarden passe par votre fournisseur, avec les réglages qu'il donne pour un logiciel de
+messagerie. Par exemple :
+
+| Champ | Exemple |
+|---|---|
+| Serveur SMTP | `smtp.exemple.fr` |
+| Chiffrement et port | TLS, 465 ; ou STARTTLS, 587 |
+| Identifiant et expéditeur | `alertes@exemple.fr` |
+| Mot de passe | souvent un **mot de passe d'application**, à créer chez le fournisseur |
+
+« Aucun » chiffrement ne sert qu'à un relais local sans identifiant : Gatewarden n'envoie
+jamais un mot de passe en clair.
+
+### Sur téléphone, avec ntfy
+
+1. Installez l'application [ntfy](https://ntfy.sh) et abonnez-vous au sujet proposé par la page.
+2. Gardez `https://ntfy.sh`, ou indiquez votre propre serveur et, s'il en demande un, un jeton.
+
+Sur le serveur public, qui connaît le nom du sujet lit les messages : gardez le nom proposé,
+impossible à deviner. Les messages contiennent le nom de vos sites.
+
+### Par webhook
+
+Gatewarden envoie une requête `POST` en JSON à l'adresse choisie, avec l'en-tête `Authorization`
+s'il est rempli. Une réponse 2xx vaut réception ; les redirections ne sont pas suivies.
+
+```json
+{
+  "status": "problem",
+  "title": "Gatewarden : photos.exemple.fr ne répond plus",
+  "text": "Le texte complet, dans la langue réglée.",
+  "alerts": [
+    {
+      "status": "new",
+      "kind": "target",
+      "subject": "photos.exemple.fr",
+      "detail": "refused",
+      "count": 0,
+      "since": "2026-12-25T10:00:00Z",
+      "ended": null
+    }
+  ]
+}
+```
+
+- `status` du message : `problem`, `solved` ou `test`. D'une alerte : `new`, `ongoing` ou
+  `solved`, et `ended` donne alors l'heure de fin.
+- `kind` : `target`, `connector`, `certificate`, `errors`, `waf`, `config`, `crowdsec` ou `disk`.
+
+### Si la machine entière tombe
+
+Gatewarden ne peut pas annoncer sa propre panne. Le « signe de vie » appelle toutes les
+5 minutes l'adresse que vous donne un service placé **ailleurs** (healthchecks.io, ou Uptime
+Kuma en mode « push » sur une autre machine). C'est lui qui vous alerte quand il n'entend plus
+rien : réglez-y un délai d'environ 15 minutes.
+
+### À savoir
+
+- **Répondre n'est pas fonctionner.** Gatewarden vérifie que la cible accepte une connexion,
+  pas que la page est bonne. L'alerte sur les erreurs 5xx complète, si le site a des visites.
+- **Requêtes non gardées :** un site au niveau « Aucune » n'a ni alerte d'erreurs, ni alerte de
+  blocages. La page « Alertes » nomme ces sites.
+- **Machine éteinte exprès :** cochez le site dans « Sites à ne pas surveiller ».
+- **Message non parti :** nouvel essai après 1, 5, 15, puis toutes les 60 minutes, pendant un
+  jour. La page dit la cause du dernier échec.
+- **Secrets :** mots de passe, jetons et adresses à appeler sont enregistrés en clair dans
+  `/data`, et jamais réaffichés. Changer de serveur demande de les saisir à nouveau.
+- **Restauration :** les réglages sont dans la sauvegarde. Une copie restaurée sur une autre
+  machine enverra donc aussi des alertes, si l'ancienne tourne encore.
+
 ## Rediriger ou fermer un domaine
 
 - « Redirections » : le domaine renvoie vers une autre adresse. « Conserver le
@@ -587,7 +679,7 @@ printf 'net.core.rmem_max=7500000\nnet.core.wmem_max=7500000\n' | sudo tee /etc/
 | `GATEWARDEN_STREAM_PORTS` | Port ou plage pour les streams, avec `docker-compose.streams.yml` |
 | `GATEWARDEN_WIREGUARD_PORT` | Port UDP des connecteurs, avec `docker-compose.connectors.yml` (défaut 51820) |
 | `GATEWARDEN_CONNECTOR_IMAGE` | Image écrite dans le fichier des connecteurs, si vous construisez la vôtre (`docker build --target connector`) |
-| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.6`) |
+| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.7`) |
 | `GATEWARDEN_ACME_CA_ROOT` | Certificat racine de ce serveur, s'il est privé : chemin dans le conteneur, où il faut monter le fichier |
 
 ## Exposer l'interface au réseau local
@@ -675,8 +767,8 @@ Faites une sauvegarde, puis :
 docker compose pull && docker compose up -d
 ```
 
-`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.6`, par défaut, suit les
-corrections de la version 0.6 ; `0.6.0` ne suit rien. Lisez `CHANGELOG.md` avant de
+`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.7`, par défaut, suit les
+corrections de la version 0.7 ; `0.7.0` ne suit rien. Lisez `CHANGELOG.md` avant de
 changer le deuxième nombre. Si vous construisez l'image :
 
 ```sh
@@ -687,6 +779,10 @@ La base est migrée au démarrage, après copie dans `gatewarden.db.vN.bak`. Une
 version plus ancienne refuse de démarrer sur une base plus récente. Pour revenir à
 une ancienne version, il faut donc repartir d'un volume `data` vide et y restaurer
 la sauvegarde faite avant la mise à jour.
+
+Depuis la version 0.6 : remplacez `0.6` par `0.7` dans le fichier Compose, ou dans
+`GATEWARDEN_VERSION`, sinon vous restez en 0.6. Aucune [alerte](#être-prévenu) ne part tant que
+vous ne l'avez pas réglée.
 
 Depuis la version 0.4 : rien à faire. Aucun port de plus n'est ouvert.
 

@@ -3,6 +3,23 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
+## 0.7.0 (non publiée)
+
+- **Alertes** : Gatewarden prévient par e-mail, sur téléphone avec ntfy, ou par webhook quand
+  un site ne répond plus, qu'un connecteur est muet, qu'un certificat est en échec, qu'un site
+  répond trop d'erreurs, que le pare-feu bloque une vague de requêtes, ou que le disque est
+  presque plein. Un message suit quand c'est réglé. La nouvelle page « Alertes » montre les
+  problèmes en cours et passés, et permet d'essayer chaque envoi.
+- **Signe de vie** : un service extérieur peut vous prévenir quand la machine entière tombe.
+- Tableau de bord : une cible qui ne répond plus figure dans ce qui demande une action.
+
+**À faire :** passer de `0.6` à `0.7` dans votre fichier Compose, ou dans `GATEWARDEN_VERSION`.
+Sans cela, vous restez en 0.6. Aucun message ne part tant que vous n'avez rien réglé.
+
+**À savoir :** Gatewarden ouvre désormais une connexion par minute vers la cible de chaque site
+activé, sans rien lui demander. Décochez « Cible qui ne répond plus » dans « Alertes » pour
+l'arrêter. La base de données change : pour revenir à 0.6.5, il faut une sauvegarde faite avant.
+
 ## 0.6.5 (2026-12-25)
 
 - Un **domaine en 404** montre une vraie page au lieu d'une réponse vide. Sa fiche permet d'en

@@ -17,6 +17,8 @@ services:
       GATEWARDEN_CROWDSEC_KEY: cle-crowdsec-e2e-0123456789
       GATEWARDEN_WIREGUARD_PORT: 51820
       GATEWARDEN_CONNECTOR_IMAGE: gatewarden-connector:e2e
+      # Les délais des alertes, comptés en minutes, passent en secondes.
+      GATEWARDEN_ALERT_MINUTE: 1s
     # Les connecteurs sont sur d'autres réseaux : ils appellent la machine, comme en vrai.
     ports: ["${BRIDGE:?lancer par run.sh}:51871:51820/udp"]
     volumes:
@@ -25,7 +27,7 @@ services:
       - ./certs:/certs:ro
     networks:
       e2e:
-        aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test, app.dns01.test, old.test, closed.test, app.import.test, own.import.test, later.test, waf.test, observe.test, crowdsec.test, free.test, auth.portal.test, photos.site-a.test, files.site-b.test, ldap.site-c.test, traffic.test, direct.test, maison.test, maison-tls.test, sni.test, bureau.test, machine.test]
+        aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test, app.dns01.test, old.test, closed.test, app.import.test, own.import.test, later.test, waf.test, observe.test, crowdsec.test, free.test, auth.portal.test, photos.site-a.test, files.site-b.test, ldap.site-c.test, traffic.test, direct.test, maison.test, maison-tls.test, sni.test, bureau.test, machine.test, alert.test]
 
   # Machine neuve, pour la restauration depuis l'écran d'initialisation. Les mêmes
   # réglages : elle ne doit s'adresser qu'à Pebble.
@@ -79,6 +81,21 @@ services:
       LLDAP_KEY_SEED: graine-des-tests-e2e-0123456789
       LLDAP_LDAP_BASE_DN: dc=e2e,dc=test
       LLDAP_LDAP_USER_PASS: mot-de-passe-lldap-e2e
+    networks: [e2e]
+
+  # Reçoivent les alertes.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    networks: [e2e]
+  ntfy:
+    image: binwiederhier/ntfy:v2.39.0
+    command: serve
+    environment:
+      NTFY_AUTH_FILE: /tmp/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      # Compte jetable « gatewarden » ; seul son jeton sert.
+      NTFY_AUTH_USERS: "gatewarden:$$2a$$10$$4NaU2.yV.vg5OGNxg187tOiWEdwvwYVf.p/0dJaEWboxsjyfaYqNy:admin"
+      NTFY_AUTH_TOKENS: "gatewarden:tk_e2e0jeton0ntfy0gatewarden0abc:e2e"
     networks: [e2e]
 
   # Autorité de la zone dns01.test, modifiable avec une clé TSIG (RFC 2136).
