@@ -132,7 +132,7 @@ func TestFolder(t *testing.T) {
 type blocked struct{ release chan struct{} }
 
 func (b blocked) Seek(int64, int) (int64, error) { return 0, nil }
-func (b blocked) Read([]byte) (int, error) { <-b.release; return 0, io.EOF }
+func (b blocked) Read([]byte) (int, error)       { <-b.release; return 0, io.EOF }
 
 // TestFolderStuck : un partage figé est abandonné, sans empiler les appels ni laisser
 // ensuite un fichier qui ait l'air d'une copie.

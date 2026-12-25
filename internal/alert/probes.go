@@ -30,6 +30,9 @@ const (
 	windowMinutes = 10
 	// minFreeDisk est la place en dessous de laquelle prévenir.
 	minFreeDisk = 1 << 30
+	// backupMinutes est l'âge à partir duquel la dernière sauvegarde inquiète : un jour, et
+	// le temps des nouveaux essais.
+	backupMinutes = 30 * 60
 )
 
 // CertState est l'état du certificat d'un nom, tel que l'API le juge.
@@ -121,9 +124,32 @@ func (s *Service) look(ctx context.Context, settings store.AlertSettings, now ti
 	} else {
 		v.watch(Problem{Kind: Disk, Count: int(free >> 20)}, free < minFreeDisk)
 	}
+	if err := s.lookBackups(ctx, v, now); err != nil {
+		return nil, err
+	}
 	// Un arrêt pendant le tour a fait échouer des sondes : elles ne prouvent rien.
 	return v, ctx.Err()
 }
+
+// lookBackups regarde l'âge de la dernière sauvegarde automatique vers chaque destination
+// activée. Une destination nouvelle a le même délai.
+func (s *Service) lookBackups(ctx context.Context, v *view, now time.Time) error {
+	states, err := s.db.BackupStates(ctx)
+	if err != nil {
+		return err
+	}
+	for name, b := range states {
+		last := b.OKAt
+		if b.Since.After(last) {
+			last = b.Since
+		}
+		v.watch(Problem{Kind: Backup, Subject: BackupNames[name], Detail: b.Code}, now.Sub(last) > backupMinutes*s.minute)
+	}
+	return nil
+}
+
+// BackupNames nomme les destinations dans les messages et l'interface, dans toutes les langues.
+var BackupNames = map[string]string{store.BackupFolder: "/backups", store.BackupSFTP: "SFTP", store.BackupS3: "S3", store.BackupWebDAV: "WebDAV"}
 
 // lookConnectors regarde les connecteurs dont dépend un site surveillé ou un stream, et
 // renvoie ceux qui se taisent.

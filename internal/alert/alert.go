@@ -31,10 +31,11 @@ const (
 	Config      = "config"      // configuration refusée par Caddy
 	CrowdSec    = "crowdsec"    // CrowdSec ne répond plus, ou refuse la clé
 	Disk        = "disk"        // disque presque plein
+	Backup      = "backup"      // plus de sauvegarde automatique depuis 30 heures
 )
 
 // Kinds les énumère, dans l'ordre où un message en parle.
-var Kinds = []string{Config, Disk, CrowdSec, Connector, Target, Errors, Certificate, WAF}
+var Kinds = []string{Config, Disk, Backup, CrowdSec, Connector, Target, Errors, Certificate, WAF}
 
 // rule dit combien de minutes un problème doit durer avant l'alerte, puis être absent
 // avant d'être réglé.
@@ -61,6 +62,9 @@ func ruleFor(p Problem) rule {
 		return rule{10, 0}
 	case Disk:
 		return rule{0, 10}
+	case Backup:
+		// Après un long arrêt, la sauvegarde manquée est rattrapée au bout de dix minutes.
+		return rule{30, 0}
 	}
 	return rule{}
 }

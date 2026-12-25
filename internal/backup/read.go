@@ -3,6 +3,7 @@ package backup
 import (
 	"archive/tar"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,8 @@ import (
 	"strings"
 
 	"filippo.io/age"
+
+	"gatewarden/internal/store"
 )
 
 // Raisons de refuser une sauvegarde. Les autres erreurs viennent de la machine
@@ -127,6 +130,28 @@ func Extract(r io.Reader, passphrase, dir string) (Manifest, error) {
 		return m, invalid(errors.New("base absente"))
 	}
 	return m, nil
+}
+
+// Verify relit la sauvegarde r comme le ferait une restauration : tout est déchiffré, et la
+// base vérifiée. Rien n'en reste.
+func Verify(ctx context.Context, r io.Reader, passphrase, dataDir string) error {
+	dir, err := os.MkdirTemp(TempDir(dataDir), "verify-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	if _, err := Extract(r, passphrase, dir); err != nil {
+		return err
+	}
+	db, err := store.Open(filepath.Join(dir, databaseName))
+	if err != nil {
+		return unusable(err)
+	}
+	defer db.Close()
+	if err := db.Check(ctx); err != nil {
+		return unusable(err)
+	}
+	return nil
 }
 
 // extractFile écrit une entrée dans un nouveau fichier privé de root.

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"gatewarden/internal/store"
 )
@@ -82,7 +83,10 @@ func (d *webDAV) Put(ctx context.Context, name string, r io.ReadSeeker, size int
 		err = d.call(ctx, "MOVE", tmp, map[string]string{"Destination": d.address(name), "Overwrite": "T"}, nil, 0)
 	}
 	if err != nil {
-		remove(context.WithoutCancel(ctx), d, name+unfinished) // au mieux ; sinon au prochain tri
+		// Au mieux, et vite, car Gatewarden s'arrête peut-être ; sinon au prochain tri.
+		clean, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		d.Delete(clean, name+unfinished)
 	}
 	return err
 }

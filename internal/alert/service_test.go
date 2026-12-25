@@ -539,9 +539,33 @@ func TestHeartbeatStops(t *testing.T) {
 	}
 }
 
+// TestBackups : trente heures sans sauvegarde, puis une réussite ; rien sans destination.
+func TestBackups(t *testing.T) {
+	r := newRig(t)
+	r.expect(3, "")
+	r.change(func(tx *sql.Tx) error {
+		a, err := store.AutoBackupIn(t.Context(), tx)
+		if err != nil {
+			return err
+		}
+		a.S3.Enabled = true
+		return store.SaveAutoBackup(tx, &a, nil, r.now)
+	})
+	r.now = r.now.Add(29 * time.Hour)
+	r.expect(40, "")
+	r.now = r.now.Add(time.Hour)
+	r.db.BackupFailed(t.Context(), store.BackupS3, "backup_auth", r.now)
+	r.expect(31, "+S3/backup")
+	if title, body := r.got[0].Text("fr", time.UTC); title != "Gatewarden : aucune sauvegarde vers S3 depuis plus de 30 heures" || !strings.Contains(body, "(accès refusé)") {
+		t.Error(title, body)
+	}
+	r.db.BackupDone(t.Context(), store.BackupS3, "x", 1, "", r.now)
+	r.expect(3, "-S3/backup")
+}
+
 // TestKindsKnown : chaque sorte a sa place dans les messages.
 func TestKindsKnown(t *testing.T) {
-	for _, k := range []string{Connector, Target, Certificate, Errors, WAF, Config, CrowdSec, Disk} {
+	for _, k := range []string{Connector, Target, Certificate, Errors, WAF, Config, CrowdSec, Disk, Backup} {
 		if !slices.Contains(Kinds, k) {
 			t.Error(k)
 		}
