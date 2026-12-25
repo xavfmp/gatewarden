@@ -56,6 +56,15 @@ func (t *Throttle) Allow(key string) bool {
 	return c.n <= t.max
 }
 
+// Exhausted dit si le dernier essai permis de key vient d'être compté : vrai une fois par
+// fenêtre.
+func (t *Throttle) Exhausted(key string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	c := t.attempts[key]
+	return c != nil && c.n == t.max
+}
+
 // Reset efface le compte de key, après une connexion réussie.
 func (t *Throttle) Reset(key string) {
 	t.mu.Lock()

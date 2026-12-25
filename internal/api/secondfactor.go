@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"strconv"
 	"sync"
@@ -101,46 +102,54 @@ func (rt *router) secondFactorRoutes() {
 
 // spend vérifie et consomme, dans tx, un code à six chiffres ou un code de secours de
 // userID. Renvoie store.ErrNotFound si le compte n'a pas la double authentification,
-// errBadCode ou errUsedCode si le code ne passe pas.
-func (rt *router) spend(tx *sql.Tx, userID int64, email, code string) error {
+// errBadCode ou errUsedCode si le code ne passe pas. left est le nombre de codes de secours
+// restants si c'en était un, -1 sinon.
+func (rt *router) spend(tx *sql.Tx, userID int64, email, code string) (left int, err error) {
 	factor, err := store.SecondFactorIn(tx, userID)
 	if err != nil {
-		return err
+		return -1, err
 	}
 	now := rt.config.Now()
 	if hash := auth.HashRecoveryCode(code); hash != "" {
 		left, err := store.UseRecoveryCode(tx, userID, hash)
 		if errors.Is(err, store.ErrCodeInvalid) {
-			return errBadCode
+			return -1, errBadCode
 		}
 		if err != nil {
-			return err
+			return -1, err
 		}
-		return store.AddAudit(tx, now, email, "user.2fa.recovery", email, "left: "+strconv.Itoa(left))
+		return left, store.AddAudit(tx, now, email, "user.2fa.recovery", email, "left: "+strconv.Itoa(left))
 	}
 	step, ok := auth.CheckCode(factor.Secret, code, now, factor.LastStep)
 	switch {
 	case ok:
-		return store.UseStep(tx, userID, step)
+		return -1, store.UseStep(tx, userID, step)
 	case step != 0:
-		return errUsedCode
+		return -1, errUsedCode
 	}
-	return errBadCode
+	return -1, errBadCode
 }
 
-// codeAllowed compte un essai de code du compte userID. La limite est par compte et non par
-// adresse : derrière Docker, tous les visiteurs peuvent avoir la même. En cas de refus, la
-// réponse est écrite.
-func (rt *router) codeAllowed(w http.ResponseWriter, userID int64) bool {
-	if rt.codes.Allow(strconv.FormatInt(userID, 10)) {
+// Essais de code : comptés par compte et non par adresse, car derrière Docker tous les
+// visiteurs peuvent avoir la même. Ceux de la connexion et ceux d'une session ouverte ont
+// chacun leur compte : qui n'a que le mot de passe ne doit pas empêcher le propriétaire,
+// encore connecté, d'en changer.
+
+// loginAttempts est la clé des essais de connexion de t. Elle suit le mot de passe : en
+// changer rend aussitôt la main au propriétaire.
+func loginAttempts(t ticket) string { return "login:" + strconv.FormatInt(t.userID, 10) + ":" + t.hash }
+
+// sessionAttempts est la clé des essais du compte userID dans une session ouverte.
+func sessionAttempts(userID int64) string { return "session:" + strconv.FormatInt(userID, 10) }
+
+// codeAllowed compte un essai sous key. En cas de refus, la réponse est écrite.
+func (rt *router) codeAllowed(w http.ResponseWriter, key string) bool {
+	if rt.codes.Allow(key) {
 		return true
 	}
 	fail(w, http.StatusTooManyRequests, "code_throttled")
 	return false
 }
-
-// codeAccepted remet à zéro le compte des essais de userID.
-func (rt *router) codeAccepted(userID int64) { rt.codes.Reset(strconv.FormatInt(userID, 10)) }
 
 // badCode refuse un code, avec l'heure du serveur : une horloge fausse les refuse tous, et
 // rien d'autre ne le montrerait.
@@ -191,14 +200,22 @@ func (rt *router) confirm(w http.ResponseWriter, r *http.Request, s store.Sessio
 		fail(w, http.StatusUnauthorized, "code_required") // pas un essai
 		return 0, "", false
 	}
-	if !rt.codeAllowed(w, id) {
+	if !rt.codeAllowed(w, sessionAttempts(id)) {
 		return 0, "", false
 	}
-	if err := rt.service.store.Tx(r.Context(), func(tx *sql.Tx) error { return rt.spend(tx, id, s.Email, code) }); err != nil {
+	left := -1
+	err = rt.service.store.Tx(r.Context(), func(tx *sql.Tx) (err error) {
+		left, err = rt.spend(tx, id, s.Email, code)
+		return err
+	})
+	if err != nil {
 		rt.codeFailure(w, err)
 		return 0, "", false
 	}
-	rt.codeAccepted(id)
+	if left >= 0 {
+		w.Header().Set("X-Recovery-Codes", strconv.Itoa(left)) // vrai même si l'action échoue ensuite
+	}
+	rt.codes.Reset(sessionAttempts(id))
 	return id, hash, true
 }
 
@@ -214,11 +231,15 @@ func (rt *router) loginCode(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, "login_expired")
 		return
 	}
-	if !rt.codeAllowed(w, t.userID) {
+	if in.Code == "" {
+		fail(w, http.StatusUnauthorized, "code_required") // Entrée trop tôt : pas un essai
+		return
+	}
+	if !rt.codeAllowed(w, loginAttempts(t)) {
 		return
 	}
 	err := rt.openSession(w, r, t, func(tx *sql.Tx) error {
-		if err := rt.spend(tx, t.userID, t.email, in.Code); err != nil {
+		if _, err := rt.spend(tx, t.userID, t.email, in.Code); err != nil {
 			return err
 		}
 		if !rt.tickets.take(key) {
@@ -228,14 +249,29 @@ func (rt *router) loginCode(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case err == nil:
-		rt.codeAccepted(t.userID)
+		rt.codes.Reset(loginAttempts(t))
 	case errors.Is(err, store.ErrPasswordChanged), errors.Is(err, store.ErrNotFound):
 		// Mot de passe changé, compte supprimé ou double authentification retirée entre les
 		// deux étapes : la première est à refaire.
 		rt.tickets.take(key)
 		fail(w, http.StatusUnauthorized, "login_expired")
 	default:
+		if rt.codes.Exhausted(loginAttempts(t)) {
+			rt.reportGuesses(r, t.email)
+		}
 		rt.codeFailure(w, err)
+	}
+}
+
+// reportGuesses inscrit au journal que les codes de email sont bloqués : quelqu'un a son mot
+// de passe, et le propriétaire doit pouvoir le voir.
+func (rt *router) reportGuesses(r *http.Request, email string) {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	err := rt.service.store.Tx(r.Context(), func(tx *sql.Tx) error {
+		return store.AddAudit(tx, rt.config.Now(), email, "user.2fa.blocked", email, ip)
+	})
+	if err != nil {
+		log.Printf("journal : %v", err)
 	}
 }
 

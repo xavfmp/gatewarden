@@ -1,5 +1,5 @@
 /** Client de l'API JSON de Gatewarden. */
-import { learn } from "./session.svelte";
+import { learn, session } from "./session.svelte";
 
 /** Session ouverte ; source est l'adresse du code servi, "" si inconnue. */
 export interface Session {
@@ -451,6 +451,8 @@ async function send(method: string, path: string, body?: string | FormData, sign
   } catch {
     throw new ApiError("network");
   }
+  const left = response.headers.get("X-Recovery-Codes"); // un code de secours vient de servir
+  if (left) session.recoveryCodes = Number(left);
   if (response.ok) return response;
   const data = await response.json().catch(() => null);
   const code: string = data?.error ?? "internal";

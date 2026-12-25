@@ -2,12 +2,16 @@
      redemandés avant une action sensible. -->
 <script lang="ts">
   import { locale, translator } from "../lib/i18n";
-  import { session } from "../lib/session.svelte";
+  import { isConfirmError, session } from "../lib/session.svelte";
   import CodeField from "./CodeField.svelte";
 
   let { id, label, password = $bindable(""), code = $bindable(""), error = "" }:
     { id: string; label: string; password?: string; code?: string; /** dernier refus du serveur */ error?: string } = $props();
   let t = $derived(translator($locale));
+  // Refusé pour une autre raison : le code, lui, a servi et ne vaut plus rien.
+  $effect(() => {
+    if (error && !isConfirmError(error)) code = "";
+  });
   let wrong = $derived(error === "invalid_credentials");
 </script>
 

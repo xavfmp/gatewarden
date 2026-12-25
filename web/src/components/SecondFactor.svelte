@@ -31,6 +31,7 @@
     } catch (e) {
       error = (e as ApiError).code;
       if (error === "enroll_expired" || error === "second_factor_on") key = null;
+      if (error === "second_factor_on") ondone(); // activée dans un autre onglet
     } finally {
       busy = false;
     }

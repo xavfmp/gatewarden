@@ -1091,6 +1091,7 @@
   "action.user.2fa.enable": "Two-factor authentication turned on",
   "action.user.2fa.disable": "Two-factor authentication turned off",
   "action.user.2fa.recovery": "Recovery code used",
+  "action.user.2fa.blocked": "Codes blocked after five refusals at sign-in: the password is known",
   "action.user.2fa.codes": "Recovery codes replaced",
   "action.user.2fa.required": "Two-factor requirement changed",
   "error.code_required": "Enter the code too.",

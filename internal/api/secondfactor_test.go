@@ -432,3 +432,45 @@ func TestClearLogsCode(t *testing.T) {
 	}
 	c.expect(t, "DELETE", "/api/logs", body(codes[0]), 204, "")
 }
+
+// TestStolenPassword : qui n'a que le mot de passe peut bloquer la connexion, mais ni les
+// actions d'une session ouverte, ni la connexion une fois le mot de passe changé ; et le
+// journal le dit, une fois.
+func TestStolenPassword(t *testing.T) {
+	c, _, _, now := signedIn(t)
+	p, codes := enroll(t, c, adminPassword, now)
+	thief := &client{h: c.h, remote: "192.168.1.66:9"}
+	for range 5 {
+		thief.expect(t, "POST", "/api/login/code", second(firstStep(t, thief, loginBody), ""), 401, "code_required") // pas un essai
+	}
+	for range 5 {
+		thief.expect(t, "POST", "/api/login/code", second(firstStep(t, thief, loginBody), "000000"), 401, "bad_code")
+	}
+	for range 3 {
+		thief.expect(t, "POST", "/api/login/code", second(firstStep(t, thief, loginBody), "000000"), 429, "code_throttled")
+	}
+	if audit := c.list(t, "/api/audit"); strings.Count(audit, "user.2fa.blocked") != 1 || !strings.Contains(audit, "192.168.1.66") {
+		t.Fatal(audit)
+	}
+	c.expect(t, "POST", "/api/me/password", `{"current":"`+adminPassword+`","new":"`+newPassword+`","code":"`+p.code(t)+`"}`, 200, "")
+	owner := &client{h: c.h, remote: c.remote}
+	owner.expect(t, "POST", "/api/login/code", second(firstStep(t, owner, strings.Replace(loginBody, adminPassword, newPassword, 1)), codes[0]), 200, "")
+	thief.expect(t, "POST", "/api/login", loginBody, 401, "invalid_credentials")
+}
+
+// TestCodesLeft : une action confirmée par un code de secours dit combien il en reste, même
+// si elle échoue ensuite.
+func TestCodesLeft(t *testing.T) {
+	c, _, _, now := signedIn(t)
+	p, codes := enroll(t, c, adminPassword, now)
+	ask := func(path, body, want string) {
+		t.Helper()
+		if got := c.post(path, "application/json", strings.NewReader(body)).Header().Get("X-Recovery-Codes"); got != want {
+			t.Fatalf("%q, attendu %q", got, want)
+		}
+	}
+	creds := func(code string) string { return `{"password":"` + adminPassword + `","code":"` + code + `"}` }
+	ask("/api/users/99/second-factor/disable", creds(codes[0]), "9") // compte inconnu
+	ask("/api/users/99/second-factor/disable", creds(p.code(t)), "")
+	ask("/api/users/99/second-factor/disable", creds(codes[0]), "")
+}

@@ -85,8 +85,13 @@ Le code est ensuite redemandé partout où le mot de passe l'est : sauvegarder, 
 de mot de passe, gérer les administrateurs, effacer les requêtes. **Un code ne sert qu'une
 fois** : pour deux de ces actions de suite, attendez le suivant, 30 secondes au plus.
 
-Après cinq codes refusés, ceux de ce compte sont bloqués pendant 15 minutes ; ses sessions déjà
-ouvertes continuent.
+Après cinq codes refusés à la connexion, ceux de ce compte sont bloqués pendant 15 minutes ; ses
+sessions déjà ouvertes gardent tous leurs droits. Le « Journal » le note, avec l'adresse.
+
+**Vos codes sont bloqués, ou le journal le dit, sans que vous vous soyez trompé ?** Quelqu'un a
+votre mot de passe. Changez-le dans « Mon compte », ou depuis la machine avec
+[`reset-password`](#mot-de-passe-oublié) : le blocage tombe avec l'ancien. Gardez surtout la
+double authentification, c'est elle qui l'arrête.
 
 **L'exiger de tous :** page « Utilisateurs », une fois que vous l'avez vous-même. Qui ne l'a pas
 devra l'activer avant toute autre chose.
@@ -757,7 +762,8 @@ GATEWARDEN_ADMIN_BIND=192.168.1.10 docker compose up -d
 Mettez l'adresse de la machine sur ce réseau, jamais `0.0.0.0` sur une machine
 exposée à Internet, et ne redirigez pas le port 81 sur votre routeur. Le mot de
 passe et la session circulent en clair sur ce réseau : activez la
-[double authentification](#double-authentification), qui rend un mot de passe volé inutile. Pour un accès distant,
+[double authentification](#double-authentification), pour qu'un mot de passe volé ne suffise
+plus à entrer. Elle n'empêche pas de voler une session ouverte. Pour un accès distant,
 passez par un tunnel SSH ou un VPN.
 
 Gatewarden refuse par défaut les requêtes relayées par un proxy (en-têtes

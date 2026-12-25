@@ -1091,6 +1091,7 @@
   "action.user.2fa.enable": "Double authentification activée",
   "action.user.2fa.disable": "Double authentification désactivée",
   "action.user.2fa.recovery": "Code de secours utilisé",
+  "action.user.2fa.blocked": "Codes bloqués après cinq refus à la connexion : le mot de passe est connu",
   "action.user.2fa.codes": "Codes de secours refaits",
   "action.user.2fa.required": "Double authentification exigée ou non",
   "error.code_required": "Saisissez aussi le code.",

@@ -97,6 +97,23 @@ describe("SecondFactor", () => {
     expect(sent()[1]).toEqual(["/api/me/second-factor/disable", { password: "secret", code: "123456" }]);
   });
 
+  it("laisse continuer si un autre onglet l'a activée", async () => {
+    const { ondone } = show({ "/api/me/second-factor": () => [409, { error: "second_factor_on" }] });
+    await click("Configurer");
+    await vi.waitFor(() => expect(ondone).toHaveBeenCalledOnce());
+  });
+
+  it("suit le nombre de codes de secours, et vide un code qui a servi pour rien", async () => {
+    remember({ ...base, secondFactor: true, recoveryCodes: 4 });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('{"error":"internal"}', { status: 500, headers: { "X-Recovery-Codes": "3" } })));
+    render(SecondFactor, { props: { email: "a@b.fr" } });
+    await click("Désactiver");
+    await type("Code à six chiffres", "123456");
+    await fireEvent.submit(screen.getByRole("alertdialog").querySelector("form")!);
+    expect(await screen.findByText("Codes de secours restants : 3")).toBeTruthy();
+    await vi.waitFor(() => expect((screen.getByLabelText("Code à six chiffres") as HTMLInputElement).value).toBe(""));
+  });
+
   it("refait les codes de secours", async () => {
     remember({ ...base, secondFactor: true, recoveryCodes: 2 });
     show({ "/api/me/second-factor/codes": () => [200, { codes }] });
