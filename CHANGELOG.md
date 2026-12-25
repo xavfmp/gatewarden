@@ -3,7 +3,7 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
-## 0.9.0 (à paraître)
+## 0.9.0 (2026-12-25)
 
 - **Double authentification** des administrateurs, facultative : après le mot de passe, la
   connexion demande un code de votre téléphone. Dix codes de secours servent si vous le perdez.
