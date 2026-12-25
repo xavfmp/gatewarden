@@ -422,6 +422,27 @@ func TestStageMigratesAndAudits(t *testing.T) {
 	}
 }
 
+// TestStageRenamesInstallation : la machine restaurée ne range pas ses copies sous le nom
+// de celle d'où vient la sauvegarde, dont elle effacerait les anciennes.
+func TestStageRenamesInstallation(t *testing.T) {
+	from, s := instance(t, "a.fr")
+	before, err := s.AutoBackup(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := Stage(t.Context(), bytes.NewReader(write(t, from, s)), phrase, dir, "a@b.fr", moment); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Apply(dir); err != nil {
+		t.Fatal(err)
+	}
+	after, err := openDB(t, dir).AutoBackup(t.Context())
+	if err != nil || len(after.Installation) != 8 || after.Installation == before.Installation {
+		t.Fatal(before.Installation, after.Installation, err)
+	}
+}
+
 // TestRestoreClosesSessions : une base glissée dans une archive avec ses sessions
 // de membres et ses invitations n'ouvre rien une fois restaurée.
 func TestRestoreClosesSessions(t *testing.T) {
