@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"gatewarden/internal/alert"
 	"gatewarden/internal/api"
 	"gatewarden/internal/auth"
 	"gatewarden/internal/backup"
@@ -181,6 +182,14 @@ func run(ctx context.Context) (restart bool, err error) {
 	}()
 	service.Reapply(startup)
 
+	certDir := filepath.Join(cfg.DataDir, "caddy", "certificates")
+	// Les alertes regardent tout ce qui précède : elles s'arrêtent les premières.
+	alerts := alert.New(db, alertSources(service, tunnels, requestLog, cs, failures, certDir, cfg.DataDir), cfg.AlertMinute)
+	watching, stopWatching := context.WithCancel(ctx)
+	watched := make(chan struct{})
+	go func() { defer close(watched); alerts.Run(watching) }()
+	defer func() { stopWatching(); <-watched }()
+
 	// Tant qu'aucun compte n'existe, un jeton affiché ici permet de le créer.
 	setupToken := ""
 	if has, err := db.HasUsers(ctx); err != nil {
@@ -196,7 +205,8 @@ func run(ctx context.Context) (restart bool, err error) {
 	restarting := make(chan struct{}) // fermé quand une restauration est prête
 	handler := api.NewRouter(service, api.RouterConfig{SetupToken: setupToken, Static: ui,
 		AllowProxied: cfg.AdminAllowProxy,
-		CertDir:      filepath.Join(cfg.DataDir, "caddy", "certificates"), CertErrors: failures, WAFEvents: events,
+		Alerts:       alerts,
+		CertDir:      certDir, CertErrors: failures, WAFEvents: events,
 		Directory: people, CrowdSec: cs, Blocklist: caddy, SharedAddress: func() string { return crowdsec.SharedAddress(cfg.AccessLog) },
 		FreeDisk:   func() (uint64, error) { return freeDisk(cfg.DataDir) },
 		RequestLog: requestLog, RequestLogError: requestLogError,
@@ -235,6 +245,30 @@ func run(ctx context.Context) (restart bool, err error) {
 	// avant de fermer Caddy et la base.
 	<-stopped
 	return restart, crashed
+}
+
+// alertSources dit aux alertes où regarder.
+func alertSources(service *api.Service, tunnels *tunnel.Gateway, requests *logs.Service, cs *crowdsec.Client, failures api.CertErrors, certDir, dataDir string) alert.Sources {
+	out := alert.Sources{
+		Connectors:  tunnels.Status,
+		Dial:        tunnels.Dial,
+		ConfigError: func() bool { return service.LastError() != "" },
+		FreeDisk:    func() (uint64, error) { return freeDisk(dataDir) },
+		Certificates: func(state store.Snapshot) (states []alert.CertState, err error) {
+			list, err := api.Certificates(state, certDir, failures, time.Now())
+			for _, c := range list {
+				states = append(states, alert.CertState{Domain: c.Domain, State: c.State})
+			}
+			return states, err
+		},
+	}
+	if requests != nil {
+		out.Requests = requests.Recent
+	}
+	if cs != nil {
+		out.CrowdSec = cs.State
+	}
+	return out
 }
 
 // freeDisk renvoie la place libre du disque de dir, en octets.

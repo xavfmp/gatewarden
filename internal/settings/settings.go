@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Settings rassemble les réglages fixés au démarrage.
@@ -39,6 +40,9 @@ type Settings struct {
 	CrowdSecURL, CrowdSecKey string
 	// journal d'accès lu par CrowdSec (GATEWARDEN_ACCESS_LOG)
 	AccessLog string
+	// durée d'une « minute » des alertes (GATEWARDEN_ALERT_MINUTE), réservée aux
+	// essais : tous leurs délais raccourcissent avec elle
+	AlertMinute time.Duration
 }
 
 // PortalSocket est la socket Unix du portail, à côté de celle de Caddy.
@@ -94,6 +98,14 @@ func Load(getenv func(string) string) (Settings, error) {
 		if !crowdsecKeyRE.MatchString(s.CrowdSecKey) {
 			return Settings{}, errors.New("GATEWARDEN_CROWDSEC_KEY : 16 lettres ou chiffres au moins, par exemple le résultat de « openssl rand -hex 32 »")
 		}
+	}
+	s.AlertMinute = time.Minute
+	if v := getenv("GATEWARDEN_ALERT_MINUTE"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 100*time.Millisecond || d > time.Minute {
+			return Settings{}, fmt.Errorf("GATEWARDEN_ALERT_MINUTE : durée de 100ms à 1m attendue, reçu %q", v)
+		}
+		s.AlertMinute = d
 	}
 	var err error
 	if s.StreamPorts, err = parsePortRange(strings.TrimSpace(getenv("GATEWARDEN_STREAM_PORTS")), 80, 443, s.AdminPort()); err != nil {

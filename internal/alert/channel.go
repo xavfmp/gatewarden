@@ -33,13 +33,13 @@ type Channel interface {
 
 // Causes d'un envoi raté, traduites par l'interface.
 const (
-	CodeAuth        = "auth"        // identifiants refusés
-	CodeRefused     = "refused"     // rien n'écoute sur ce port
-	CodeTLS         = "tls"         // pas de chiffrement possible
-	CodeCertificate = "certificate" // certificat du serveur non valide
-	CodeTimeout     = "timeout"
-	CodeUnreachable = "unreachable" // nom introuvable, ou autre échec du réseau
-	CodeRejected    = "rejected"    // le serveur a répondu non
+	CodeAuth        = "alert_auth"        // identifiants refusés
+	CodeRefused     = "alert_refused"     // rien n'écoute sur ce port
+	CodeTLS         = "alert_tls"         // pas de chiffrement possible
+	CodeCertificate = "alert_certificate" // certificat du serveur non valide
+	CodeTimeout     = "alert_timeout"
+	CodeUnreachable = "alert_unreachable" // nom introuvable, ou autre échec du réseau
+	CodeRejected    = "alert_rejected"    // le serveur a répondu non
 )
 
 // SendError dit pourquoi un envoi a échoué, sans citer ni l'adresse ni un secret : les
@@ -153,7 +153,8 @@ func (o *outbox) take(now time.Time) *Message {
 		return nil
 	}
 	// next est aussi oublié si l'horloge a reculé : il serait trop loin.
-	if now.Before(o.next) && o.next.Sub(now) <= time.Duration(hourMinutes)*o.minute {
+	// Une demi-minute de tolérance : les tours ne sont pas réguliers à la milliseconde.
+	if now.Add(o.minute/2).Before(o.next) && o.next.Sub(now) <= time.Duration(hourMinutes)*o.minute {
 		return nil
 	}
 	o.sending, o.waiting = o.waiting, nil

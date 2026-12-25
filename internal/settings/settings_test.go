@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // env construit une fonction de lecture d'environnement à partir d'une table.
@@ -17,7 +18,7 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Settings{DataDir: "/data", AdminAddr: ":81", CaddyBin: "/usr/bin/caddy", CaddySocket: "/run/gatewarden/caddy.sock", AccessLog: "/var/log/gatewarden/access.log"}
+	want := Settings{DataDir: "/data", AdminAddr: ":81", CaddyBin: "/usr/bin/caddy", CaddySocket: "/run/gatewarden/caddy.sock", AccessLog: "/var/log/gatewarden/access.log", AlertMinute: time.Minute}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -81,6 +82,16 @@ func TestWireGuardPort(t *testing.T) {
 		s, err := Load(env(map[string]string{"GATEWARDEN_WIREGUARD_PORT": in, "GATEWARDEN_STREAM_PORTS": "20000-20009"}))
 		if want < 0 && err == nil || want >= 0 && (err != nil || s.WireGuardPort != want) {
 			t.Errorf("%q : %d %v", in, s.WireGuardPort, err)
+		}
+	}
+}
+
+// TestAlertMinute : raccourcie pour les essais, sans jamais tourner à vide.
+func TestAlertMinute(t *testing.T) {
+	for in, want := range map[string]time.Duration{"1s": time.Second, "0s": 0, "2h": 0, "x": 0} {
+		s, err := Load(env(map[string]string{"GATEWARDEN_ALERT_MINUTE": in}))
+		if s.AlertMinute != want || (err == nil) != (want != 0) {
+			t.Errorf("%q : %v %v", in, s.AlertMinute, err)
 		}
 	}
 }

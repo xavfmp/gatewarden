@@ -161,7 +161,7 @@ func codeOf(t *testing.T, err error) string {
 	if !errors.As(err, &e) {
 		t.Fatalf("%T %v", err, err)
 	}
-	return e.Code
+	return strings.TrimPrefix(e.Code, "alert_")
 }
 
 // TestSMTP : un vrai dialogue, chiffré des deux façons, avec les deux authentifications.

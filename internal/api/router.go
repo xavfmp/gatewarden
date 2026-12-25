@@ -41,6 +41,7 @@ type RouterConfig struct {
 	RequestLog    *logs.Service          // requêtes reçues par les sites ; nil si leur base n'a pas pu être ouverte
 	// ConnectorImage est l'image des connecteurs, écrite dans le fichier à lancer.
 	ConnectorImage string
+	Alerts         Alerts // envois des alertes ; état inconnu si nil
 	// RequestLogError dit pourquoi, par un code d'erreur.
 	RequestLogError string
 }
@@ -81,6 +82,7 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt.backupRoutes()
 	rt.securityRoutes()
 	rt.logRoutes()
+	rt.alertRoutes()
 	rt.mux.HandleFunc("GET /api/certificates", rt.requireUser(rt.certificates))
 	rt.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusNotFound, "not_found") })
 	if cfg.Static != nil {

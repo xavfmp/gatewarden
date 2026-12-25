@@ -26,8 +26,8 @@ const (
 	stateFailed   = "failed"
 )
 
-// certificate est l'état du certificat d'un nom.
-type certificate struct {
+// Certificate est l'état du certificat d'un nom.
+type Certificate struct {
 	Domain   string       `json:"domain"`
 	HostID   int64        `json:"hostId"`
 	Mode     host.TLSMode `json:"mode"`
@@ -58,31 +58,27 @@ func certState(cert *certs.Info, failedAt, now time.Time) string {
 	return stateValid
 }
 
-// certificates liste les certificats des noms servis en HTTPS.
-func (rt *router) certificates(w http.ResponseWriter, r *http.Request, _ store.Session) {
-	state, err := rt.service.store.Snapshot(r.Context())
-	if err != nil {
-		internalError(w, err)
-		return
-	}
+// Certificates juge le certificat de chaque nom servi en HTTPS par les hôtes de state.
+// dir est le dossier « certificates » de Caddy ; failures, facultatif, ses échecs, dont
+// le message peut citer un secret.
+func Certificates(state store.Snapshot, dir string, failures CertErrors, now time.Time) ([]Certificate, error) {
 	imported := map[int64]certs.Parsed{}
 	for _, c := range state.Certificates {
+		var err error
 		if imported[c.ID], err = certs.Describe(c.CertPEM); err != nil {
-			internalError(w, err)
-			return
+			return nil, err
 		}
 	}
-	dir := rt.config.CertDir
-	out := []certificate{}
+	out := []Certificate{}
 	for _, h := range state.Hosts {
 		if !h.Enabled || h.TLS == host.TLSNone {
 			continue
 		}
 		for _, domain := range h.Domains {
-			c := certificate{Domain: domain, HostID: h.ID, Mode: h.TLS}
+			c := Certificate{Domain: domain, HostID: h.ID, Mode: h.TLS}
 			if h.CertificateID != nil {
 				p := imported[*h.CertificateID]
-				c.State, c.NotAfter, c.Issuer = customState(p, rt.config.Now()), p.NotAfter.Unix(), p.Issuer
+				c.State, c.NotAfter, c.Issuer = customState(p, now), p.NotAfter.Unix(), p.Issuer
 				out = append(out, c)
 				continue
 			}
@@ -92,17 +88,34 @@ func (rt *router) certificates(w http.ResponseWriter, r *http.Request, _ store.S
 			}
 			var message string
 			var at time.Time
-			if rt.config.CertErrors != nil {
-				if m, when, ok := rt.config.CertErrors.Error(domain, h.TLS == host.TLSInternal); ok {
+			if failures != nil {
+				if m, when, ok := failures.Error(domain, h.TLS == host.TLSInternal); ok {
 					message, at = m, when
 				}
 			}
-			c.State = certState(info, at, rt.config.Now())
-			if c.State == stateFailed {
-				c.Error = rt.service.Secrets.Redact(message)
+			if c.State = certState(info, at, now); c.State == stateFailed {
+				c.Error = message
 			}
 			out = append(out, c)
 		}
+	}
+	return out, nil
+}
+
+// certificates liste les certificats des noms servis en HTTPS.
+func (rt *router) certificates(w http.ResponseWriter, r *http.Request, _ store.Session) {
+	state, err := rt.service.store.Snapshot(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	out, err := Certificates(state, rt.config.CertDir, rt.config.CertErrors, rt.config.Now())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	for i := range out {
+		out[i].Error = rt.service.Secrets.Redact(out[i].Error)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
