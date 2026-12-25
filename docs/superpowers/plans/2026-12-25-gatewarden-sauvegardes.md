@@ -4,9 +4,9 @@
 
 **Goal:** qu'une sauvegarde chiffrée, vérifiée et rangée hors de la machine existe chaque jour sans que personne n'y pense, et qu'une alerte parte si ce n'est plus le cas.
 
-**Architecture:** `internal/autobackup` décide quand sauvegarder, appelle `backup.Write`, relit le résultat, puis le confie à des **destinations** (dossier, S3, WebDAV) derrière une même interface. Le tri des anciennes est une fonction pure. L'état (dernière réussite) est lu par une sonde de `internal/alert`.
+**Architecture:** `internal/autobackup` décide quand sauvegarder, appelle `backup.Write`, relit le résultat, puis le confie à des **destinations** (dossier, SFTP, S3, WebDAV) derrière une même interface. Le tri des anciennes est une fonction pure. L'état (dernière réussite) est lu par une sonde de `internal/alert`.
 
-**Tech Stack:** bibliothèque standard de Go ; la signature S3 (SigV4) est écrite ici. Aucune dépendance de plus. MinIO et un serveur WebDAV dans les essais seulement.
+**Tech Stack:** bibliothèque standard de Go ; la signature S3 (SigV4) est écrite ici. Une dépendance de plus, `github.com/pkg/sftp` (BSD-2), sur `golang.org/x/crypto/ssh`, déjà là. OpenSSH, MinIO et un serveur WebDAV dans les essais seulement.
 
 **Spec:** `docs/superpowers/specs/2026-12-23-gatewarden-design.md` ne prévoit que la sauvegarde à la demande : « Choix de ce plan » en tient lieu. Demandé par l'auteur le 2026-12-25.
 
@@ -25,13 +25,19 @@
 ## Choix de ce plan (à contester)
 
 1. **La phrase secrète est enregistrée dans `/data`**, en clair comme le reste. Elle protège les copies une fois sorties de la machine, pas la machine elle-même : qui lit `/data` a déjà tout. C'est ce que fait déjà `phrase.txt` avec `cron`. Elle n'est jamais réaffichée : l'interface demande de la saisir deux fois et de confirmer qu'elle est notée ailleurs. **Perdue, les sauvegardes le sont aussi.** Un bouton « Vérifier ma phrase » permet de s'en assurer.
-2. **Trois destinations**, une de chaque sorte, cumulables :
+2. **Quatre destinations**, une de chaque sorte, cumulables :
 
    | Destination | Pour qui | À savoir |
    |---|---|---|
    | Dossier `/backups` | NAS déjà monté sur la machine, second disque | à monter dans le fichier Compose ; refusé s'il n'est pas monté, sinon les copies resteraient dans le conteneur |
+   | SFTP | toute machine où `scp` marche : autre serveur, NAS, hébergeur | par clé seulement ; voir ci-dessous |
    | S3 | OVH, Scaleway, Backblaze, MinIO… | HTTP permis sur le réseau local : le secret n'y circule pas |
    | WebDAV | Nextcloud, NAS | HTTPS exigé, car le mot de passe y circule |
+
+   **SFTP plutôt que `scp`** : même serveur SSH, même port, mêmes clés, et c'est ce que la commande `scp` emploie elle-même depuis OpenSSH 9. L'ancien protocole ne sait ni lister ni effacer sans ouvrir un shell sur la machine distante ; SFTP permet au contraire un compte enfermé dans son dossier, sans shell.
+
+   - Gatewarden **crée sa propre clé** (Ed25519) et affiche la ligne à coller dans `authorized_keys`. Aucune clé existante n'est à lui confier, et aucun mot de passe n'est accepté.
+   - **L'empreinte du serveur** est montrée au premier essai et doit être acceptée. Si elle change ensuite, rien n'est envoyé et une alerte part.
 
    L'interface dit clairement qu'un dossier sur le même disque ne protège pas de la panne de ce disque.
 3. **Une par jour**, à l'heure choisie (3 h par défaut). Machine éteinte à cette heure : rattrapée dix minutes après le démarrage. « Sauvegarder maintenant » lance la même opération.
@@ -71,7 +77,7 @@
 
 - `autobackup.Due(now, last time.Time, hour int, loc *time.Location) bool` : `last` est la dernière réussite.
 - `autobackup.Keep{Days, Weeks, Months int}` ; `Expired(names []string, id string, k Keep, now time.Time) []string`, fonction pure ; `Name(id string, at time.Time) string`.
-- `store.AutoBackup{Enabled bool; Hour int; Zone string; Keep; Folder, S3, WebDAV; Secrets json:"-"; Installation string; Version int}`, une ligne ; table `backup_runs(destination, at, name, size, code)`, 100 lignes gardées.
+- `store.AutoBackup{Enabled bool; Hour int; Zone string; Keep; Folder, SFTP, S3, WebDAV; Secrets json:"-"; Installation string; Version int}`, une ligne ; table `backup_runs(destination, at, name, size, code)`, 100 lignes gardées.
 
 - [ ] **Step 1 :** `TestDue` : heure atteinte, déjà faite aujourd'hui, machine éteinte trois jours, passages à l'heure d'été et d'hiver à 2 h 30, horloge reculée d'un an.
 - [ ] **Step 2 :** `TestExpired` : 400 jours simulés, un fichier par jour, donnent 17 fichiers au plus ; trous dans la série ; noms étrangers, autre installation et dates futures jamais rendus ; la plus récente jamais rendue, même avec tout à zéro.
@@ -79,14 +85,15 @@
 
 ### Tâche 2 : les destinations
 
-**Files:** Create `internal/autobackup/{destination,folder,s3,webdav}.go`, et tests.
+**Files:** Create `internal/autobackup/{destination,folder,sftp,s3,webdav}.go`, et tests.
 
-**Interfaces — Produces:** `Destination interface{ Put(ctx, name string, r io.ReadSeeker, size int64) error; List(ctx) ([]File, error); Get(ctx, name string) (io.ReadCloser, error); Delete(ctx, name string) error }` ; `File{Name string; Size int64}` ; `Error{Code string; Status int}` : `backup_auth`, `backup_missing`, `backup_full`, `backup_readonly`, `backup_unmounted`, `backup_unreachable`, `backup_timeout`, `backup_certificate`, `backup_clock`, `backup_rejected`.
+**Interfaces — Produces:** `Destination interface{ Put(ctx, name string, r io.ReadSeeker, size int64) error; List(ctx) ([]File, error); Get(ctx, name string) (io.ReadCloser, error); Delete(ctx, name string) error }` ; `File{Name string; Size int64}` ; `Error{Code string; Status int}` : `backup_auth`, `backup_missing`, `backup_full`, `backup_readonly`, `backup_unmounted`, `backup_unreachable`, `backup_timeout`, `backup_certificate`, `backup_clock`, `backup_host_key`, `backup_rejected`.
 
-- [ ] **Step 1 :** une même suite `testDestination` jouée contre les trois : écrire, lister, relire, effacer ; plus de 1 000 objets ; noms étrangers laissés de côté.
+- [ ] **Step 1 :** une même suite `testDestination` jouée contre les quatre : écrire, lister, relire, effacer ; plus de 1 000 objets ; noms étrangers laissés de côté.
 - [ ] **Step 2 :** dossier : fichier temporaire, `fsync`, puis renommage ; `/backups` non monté refusé (lecture de `/proc/self/mountinfo`) ; lecture seule ; partage figé, abandonné après le délai.
-- [ ] **Step 3 :** S3 : signature vérifiée avec les exemples publiés par AWS ; adresse par chemin et par sous-domaine ; région ; préfixe ; `RequestTimeTooSkewed` devient `backup_clock`.
-- [ ] **Step 4 :** WebDAV : HTTPS exigé, `MKCOL` du dossier, envoi sous un nom provisoire puis `MOVE`. Partout : redirections non suivies, réponses bornées, aucune erreur contenant un secret. Commit `feat: backup destinations`.
+- [ ] **Step 3 :** SFTP : envoi sous un nom provisoire puis renommage, y compris vers un serveur sans l'extension `posix-rename` ; empreinte inconnue ou changée refusée avant toute authentification ; compte limité à SFTP et enfermé dans son dossier ; quota atteint ; serveur qui se fige.
+- [ ] **Step 4 :** S3 : signature vérifiée avec les exemples publiés par AWS ; adresse par chemin et par sous-domaine ; région ; préfixe ; `RequestTimeTooSkewed` devient `backup_clock`.
+- [ ] **Step 5 :** WebDAV : HTTPS exigé, `MKCOL` du dossier, envoi sous un nom provisoire puis `MOVE`. Partout : redirections non suivies, réponses bornées, aucune erreur contenant un secret. Commit `feat: backup destinations`.
 
 ### Tâche 3 : le service et l'alerte
 
@@ -107,6 +114,7 @@
 |---|---|
 | `GET`, `PUT /api/backup/auto` | réglages et état ; le mot de passe du compte est redemandé pour changer phrase ou destination |
 | `POST /api/backup/auto/test` | écrit, relit et efface un petit fichier avec les réglages saisis |
+| `POST /api/backup/auto/key` | crée ou renouvelle la clé SSH ; seule la partie publique est rendue |
 | `POST /api/backup/auto/run` | sauvegarde maintenant |
 | `POST /api/backup/auto/check` | dit si une phrase est la bonne ; mêmes limites d'essais qu'une connexion |
 | `GET /api/backup/files`, `POST …/download` | copies de cette installation ; le téléchargement redemande le mot de passe |
@@ -119,8 +127,8 @@
 
 **Files:** Modify `README.md`, `CHANGELOG.md`, `docs/installation.md`, `docker-compose.yml`, `deploy/docker-compose.yml`, `test/{e2e,browser,upgrade,compose}/*`.
 
-- [ ] **Step 1 :** guide : un exemple complet par destination, la clé S3 sans droit d'effacer, « Tester sa sauvegarde » (la restaurer sur une machine d'essai), et le passage de `cron` à l'automatique. Ligne `/backups` présente mais commentée dans les fichiers Compose.
-- [ ] **Step 2 :** E2E avec de vrais MinIO et WebDAV : sauvegarde, destination arrêtée → alerte, retour ; **copie téléchargée puis restaurée sur la machine neuve du banc**.
+- [ ] **Step 1 :** guide : un exemple complet par destination, le compte SFTP sans shell et enfermé dans son dossier (`internal-sftp`, `ChrootDirectory`), la clé S3 sans droit d'effacer, « Tester sa sauvegarde » (la restaurer sur une machine d'essai), et le passage de `cron` à l'automatique. Ligne `/backups` présente mais commentée dans les fichiers Compose.
+- [ ] **Step 2 :** E2E avec de vrais OpenSSH, MinIO et WebDAV : sauvegarde, destination arrêtée → alerte, retour ; **copie téléchargée puis restaurée sur la machine neuve du banc**.
 - [ ] **Step 3 :** mise à jour depuis la 0.7.0 : rien d'activé, sauvegarde manuelle inchangée.
 - [ ] **Step 4 :** Chromium à 1440 et 1024 px, au clavier aussi ; suites complètes. Commit `docs: describe automatic backups`, puis relecture indépendante.
 
@@ -130,7 +138,8 @@
 
 ## Hors de ce plan
 
-- SFTP, Google Drive, Dropbox : un partage monté ou WebDAV en attendant.
+- Google Drive, Dropbox : un partage monté ou WebDAV en attendant.
+- SFTP avec un mot de passe, ou avec une clé apportée.
 - Restaurer directement depuis la destination, sur une machine neuve comprise.
 - Sauvegarder les services situés derrière Gatewarden, ou les requêtes enregistrées.
 - Certificat privé d'un NAS en WebDAV : passer par le dossier monté.
