@@ -24,20 +24,60 @@
   let connectors = $state<Connector[]>([]);
   let error = $state(""), trafficError = $state("");
 
-  // À part : CrowdSec en panne met trois secondes à ne pas répondre.
-  api<SecurityStatus>("GET", "/api/security/status").then((s) => (security = s)).catch(() => {});
-  loadConnectors().then((list) => (connectors = list));
-  // Sans journal, le reste du tableau de bord vaut toujours.
-  api<LogSettings>("GET", "/api/logs/settings").then((s) => (log = s)).catch(() => {});
-  Promise.all([api<Host[]>("GET", "/api/hosts"), api<{ caddy: boolean; lastError: string }>("GET", "/api/status"), api<Certificate[]>("GET", "/api/certificates")])
-    .then(([hosts, status, certificates]) => (data = { hosts, certificates, ...status }))
-    .catch((e: ApiError) => (error = e.code));
+  // Relecture toute seule, page visible seulement. Une lecture coûte quelques millisecondes
+  // au serveur, un quart de seconde pour 30 jours et 50 sites.
+  const refreshPeriod = 30_000;
+  let updated = $state(0); // dernière lecture réussie, millisecondes Unix
+  let reading = false, tried = 0; // une relecture à la fois
+
+  /** Lit tout sauf le trafic. Un échec laisse ce qui est affiché, et le dit. */
+  async function load() {
+    // À part : CrowdSec en panne met trois secondes à ne pas répondre.
+    const extras = [
+      api<SecurityStatus>("GET", "/api/security/status").then((s) => (security = s)).catch(() => {}),
+      // Sans journal, le reste du tableau de bord vaut toujours.
+      api<LogSettings>("GET", "/api/logs/settings").then((s) => (log = s)).catch(() => {}),
+    ];
+    const list = loadConnectors(); // vide en cas d'échec : à n'afficher que si le reste répond
+    try {
+      const [hosts, status, certificates] = await Promise.all([api<Host[]>("GET", "/api/hosts"), api<{ caddy: boolean; lastError: string }>("GET", "/api/status"), api<Certificate[]>("GET", "/api/certificates")]);
+      data = { hosts, certificates, ...status };
+      connectors = await list;
+      updated = Date.now();
+      error = "";
+    } catch (e) {
+      error = (e as ApiError).code;
+    }
+    await Promise.all(extras);
+  }
+
+  /** Relit tout, si la dernière lecture date et que quelqu'un regarde. */
+  async function refresh() {
+    if (document.hidden || reading || Date.now() - tried < refreshPeriod) return;
+    reading = true;
+    tried = Date.now();
+    // Les alertes portent sur 24 heures, même quand on regarde un mois.
+    await Promise.all([load(), read(period), period !== "24h" && readDay()]);
+    reading = false;
+  }
+
+  $effect(() => {
+    tried = Date.now();
+    load();
+    const timer = setInterval(refresh, 1000);
+    return () => clearInterval(timer);
+  });
+
+  const statsOf = (wanted: Period) => api<Stats>("GET", `/api/stats?period=${wanted}&tz=${encodeURIComponent(timeZone())}`);
+
+  /** Relit les dernières 24 heures, pour les alertes. */
+  const readDay = () => statsOf("24h").then((s) => (day = s)).catch(() => {});
 
   /** Lit le trafic de la période choisie. */
   async function read(wanted: Period) {
     period = wanted;
     try {
-      const stats = await api<Stats>("GET", `/api/stats?period=${wanted}&tz=${encodeURIComponent(timeZone())}`);
+      const stats = await statsOf(wanted);
       if (wanted === "24h") day = stats;
       if (wanted !== period) return;
       traffic = stats;
@@ -90,15 +130,19 @@
 
 <div class="heading">
   <h1>{t("nav.dashboard")}</h1>
-  <div class="choice" role="group" aria-label={t("stats.period")}>
-    {#each choices as p}<button type="button" aria-pressed={period === p} onclick={() => read(p)}>{t(`stats.period.${p}`)}</button>{/each}
+  <div class="tools">
+    {#if updated}<span class="help">{t("dashboard.updated", { time: new Date(updated).toLocaleTimeString($locale) })}</span>{/if}
+    <div class="choice" role="group" aria-label={t("stats.period")}>
+      {#each choices as p}<button type="button" aria-pressed={period === p} onclick={() => read(p)}>{t(`stats.period.${p}`)}</button>{/each}
+    </div>
   </div>
 </div>
 
 {#if error}
   <div class="alert" role="alert">{t(`error.${error}`)}</div>
-{:else if data}
-  {#if trafficError}
+{/if}
+{#if data}
+  {#if trafficError && !error}
     <div class="alert" role="alert"><p>{t(`error.${trafficError}`)}</p></div>
   {:else if data.hosts.length === 0}
     <div class="box start">
@@ -167,6 +211,6 @@
       </section>
     </div>
   </div>
-{:else}
+{:else if !error}
   <p>{t("common.loading")}</p>
 {/if}

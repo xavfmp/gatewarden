@@ -10,6 +10,8 @@ demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
   en mode blocage, elles étaient perdues. Leur contenu reste analysé.
 - Page « Sécurité » : la règle des types de contenu porte un nom clair, et son conseil dit que
   ni le contenu ni l'adresse ne sont en cause.
+- Le tableau de bord **se met à jour tout seul** toutes les 30 secondes, tant que sa page est
+  affichée, et dit de quand datent ses chiffres.
 - Page « Requêtes » : nouveau filtre **« Durée »**, pour ne voir que les réponses lentes. Le
   chiffre « Réponses lentes » du tableau de bord et des statistiques y mène d'un clic.
 

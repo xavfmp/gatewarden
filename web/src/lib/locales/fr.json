@@ -797,6 +797,7 @@
   "dashboard.unreachable": "En panne",
   "dashboard.outOf": "{n} sur {of}",
   "dashboard.waf": "Sites derrière le pare-feu",
+  "dashboard.updated": "Mis à jour à {time}",
   "dashboard.welcome": "Publiez votre premier site",
   "dashboard.welcomeHelp": "Indiquez un domaine et l’adresse du service : Gatewarden s’occupe du certificat. Le trafic s’affichera ici.",
   "hosts.domain": "Domaine",

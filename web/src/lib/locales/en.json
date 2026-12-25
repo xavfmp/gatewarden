@@ -797,6 +797,7 @@
   "dashboard.unreachable": "Down",
   "dashboard.outOf": "{n} of {of}",
   "dashboard.waf": "Sites behind the firewall",
+  "dashboard.updated": "Updated at {time}",
   "dashboard.welcome": "Publish your first site",
   "dashboard.welcomeHelp": "Enter a domain and the address of the service: Gatewarden takes care of the certificate. Traffic will show up here.",
   "hosts.domain": "Domain",

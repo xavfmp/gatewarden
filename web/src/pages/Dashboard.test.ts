@@ -67,6 +67,34 @@ describe("Dashboard", () => {
     expect((await screen.findAllByText(/que les 7 jours d’avant/)).length).toBe(1);
   });
 
+  it("se relit tout seul, sauf page cachée, et garde ses chiffres si le serveur se tait", async () => {
+    vi.useFakeTimers();
+    try {
+      const spy = open();
+      const reads = () => spy.mock.calls.filter(([p]) => p === "/api/hosts").length;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(reads()).toBe(1);
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(reads()).toBe(2);
+      expect(spy.mock.calls.filter(([p]) => p.startsWith("/api/stats")).length).toBe(2);
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(reads()).toBe(2);
+      hidden.mockRestore(); // de retour sur la page : relue aussitôt
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(reads()).toBe(3);
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error()));
+      await vi.advanceTimersByTimeAsync(32_000);
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
+      expect(screen.getByRole("link", { name: /^1\s200$/ })).toBeTruthy();
+      vi.stubGlobal("fetch", spy);
+      await vi.advanceTimersByTimeAsync(32_000);
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("garde l'alerte du jour quand on regarde un mois", async () => {
     const calm = { ...traffic, sites: [{ site: "a.fr", bars: [], ...some, requests: 99999 }] };
     open();
