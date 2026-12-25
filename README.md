@@ -4,7 +4,7 @@
 
 Gestionnaire de reverse proxy avec interface web, sur une base Caddy.
 
-**Statut : version 0.10, jeune.** À réserver aux essais pour l'instant.
+**Statut : version 0.9, jeune.** À réserver aux essais pour l'instant.
 
 Ce qui marche aujourd'hui :
 

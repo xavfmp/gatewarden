@@ -5,8 +5,8 @@
 # Services distants : ajouter docker-compose.connectors.yml (voir docs/installation.md).
 services:
   gatewarden:
-    # 0.10 suit les corrections de la version 0.10 ; indiquer 0.10.0 pour ne rien suivre.
-    image: ghcr.io/xavfmp/gatewarden:${GATEWARDEN_VERSION:-0.10}
+    # 0.9 suit les corrections de la version 0.9 ; indiquer 0.9.0 pour ne rien suivre.
+    image: ghcr.io/xavfmp/gatewarden:${GATEWARDEN_VERSION:-0.9}
     restart: unless-stopped
     # Laisse finir les requêtes et arrête Caddy proprement avant d'être tué.
     stop_grace_period: 30s
