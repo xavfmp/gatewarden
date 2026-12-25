@@ -3,6 +3,21 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
+## 0.8.0 (à paraître)
+
+- **Sauvegardes automatiques** : chaque nuit, une sauvegarde chiffrée est faite, relue, puis
+  copiée vers une autre machine par SFTP (comme `scp`), un stockage S3, un dossier WebDAV
+  (Nextcloud) ou un dossier monté (NAS), à votre choix, à plusieurs si vous voulez. Les anciennes
+  copies sont triées : 7 jours, 4 semaines et 6 mois, réglables.
+- La page « Sauvegarde » montre la dernière réussite et la cause d'un échec, liste les copies et
+  permet de les télécharger. Une alerte part après 30 heures sans réussite.
+
+**À faire :** passer de `0.7` à `0.8` dans votre fichier Compose, ou dans `GATEWARDEN_VERSION`.
+Rien n'est sauvegardé tout seul tant que vous n'avez rien réglé ; une ligne `cron` marche toujours.
+
+**À savoir :** la phrase secrète des copies automatiques est enregistrée sur le serveur. Notez-la
+ailleurs. La base de données change : pour revenir à 0.7.0, il faut une sauvegarde faite avant.
+
 ## 0.7.0 (2026-12-25)
 
 - **Alertes** : Gatewarden prévient par e-mail, sur téléphone avec ntfy, ou par webhook quand

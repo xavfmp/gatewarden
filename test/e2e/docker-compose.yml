@@ -19,12 +19,15 @@ services:
       GATEWARDEN_CONNECTOR_IMAGE: gatewarden-connector:e2e
       # Les délais des alertes, comptés en minutes, passent en secondes.
       GATEWARDEN_ALERT_MINUTE: 1s
+      # Certificat du serveur WebDAV du banc, en plus des autorités habituelles.
+      SSL_CERT_DIR: /certs/webdav
     # Les connecteurs sont sur d'autres réseaux : ils appellent la machine, comme en vrai.
     ports: ["${BRIDGE:?lancer par run.sh}:51871:51820/udp"]
     volumes:
       - data:/data
       - logs:/var/log/gatewarden
       - ./certs:/certs:ro
+      - backups:/backups
     networks:
       e2e:
         aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test, app.dns01.test, old.test, closed.test, app.import.test, own.import.test, later.test, waf.test, observe.test, crowdsec.test, free.test, auth.portal.test, photos.site-a.test, files.site-b.test, ldap.site-c.test, traffic.test, direct.test, maison.test, maison-tls.test, sni.test, bureau.test, machine.test, alert.test]
@@ -98,6 +101,25 @@ services:
       NTFY_AUTH_TOKENS: "gatewarden:tk_e2e0jeton0ntfy0gatewarden0abc:e2e"
     networks: [e2e]
 
+  # Reçoivent les sauvegardes automatiques.
+  sftp:
+    build: ./sftp
+    volumes:
+      - keys:/keys:ro
+    networks: [e2e]
+  # Un S3 indépendant, qui vérifie les signatures ; un dossier y vaut un bucket.
+  s3:
+    image: versity/versitygw:v1.12.0
+    entrypoint: sh -c 'mkdir -p /data/copies && exec versitygw --port :7070 --access gatewarden-e2e --secret cle-secrete-s3-e2e --region gra posix /data'
+    volumes: [s3:/data]
+    networks: [e2e]
+  webdav:
+    image: rclone/rclone:1.71
+    command: serve webdav /data --addr :443 --cert /certs/webdav/cert.pem --key /certs/webdav/key.pem --user gatewarden --pass mot-de-passe-webdav-e2e
+    volumes:
+      - ./certs:/certs:ro
+    networks: [e2e]
+
   # Autorité de la zone dns01.test, modifiable avec une clé TSIG (RFC 2136).
   dnsserver:
     build: ./dns
@@ -119,6 +141,8 @@ services:
       - data:/gwdata:ro
       - logs:/gwlogs:ro
       - scratch:/scratch
+      - keys:/keys
+      - backups:/backups:ro
     networks: [e2e]
 
 networks:
@@ -128,4 +152,7 @@ volumes:
   data:
   logs:
   scratch:
+  keys:
+  backups:
+  s3:
   gomod:

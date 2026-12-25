@@ -5,8 +5,8 @@
 # Services distants : ajouter docker-compose.connectors.yml (voir docs/installation.md).
 services:
   gatewarden:
-    # 0.7 suit les corrections de la version 0.7 ; indiquer 0.7.0 pour ne rien suivre.
-    image: ghcr.io/xavfmp/gatewarden:${GATEWARDEN_VERSION:-0.7}
+    # 0.8 suit les corrections de la version 0.8 ; indiquer 0.8.0 pour ne rien suivre.
+    image: ghcr.io/xavfmp/gatewarden:${GATEWARDEN_VERSION:-0.8}
     restart: unless-stopped
     # Laisse finir les requêtes et arrête Caddy proprement avant d'être tué.
     stop_grace_period: 30s
@@ -29,6 +29,9 @@ services:
       GATEWARDEN_ADMIN_ALLOW_PROXY: ${GATEWARDEN_ADMIN_ALLOW_PROXY:-}
     volumes:
       - data:/data
+      # Sauvegardes automatiques vers un NAS ou un second disque (facultatif) : ôtez le #
+      # et l'espace qui le suit, et mettez votre dossier.
+      # - /mnt/nas/gatewarden:/backups
 
 volumes:
   data:

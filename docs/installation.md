@@ -1,6 +1,6 @@
 # Installer Gatewarden
 
-Version 0.7, jeune : à réserver aux essais.
+Version 0.8, jeune : à réserver aux essais.
 
 ## Prérequis
 
@@ -341,6 +341,7 @@ un moyen d'envoi, cliquez sur « Envoyer un essai », puis « Enregistrer ».
 | Configuration refusée | Caddy refuse la configuration enregistrée |
 | CrowdSec | injoignable, ou clé refusée, depuis 10 minutes |
 | Disque presque plein | moins de 1 Gio libre |
+| Sauvegarde automatique en retard | 30 heures sans réussite vers une destination activée |
 
 Un message annonce le problème, un autre qu'il est réglé, avec un rappel par jour entre les
 deux. Un problème qui va et vient est dit « instable » et ne fait plus de bruit. Il part au
@@ -395,10 +396,12 @@ s'il est rempli. Une réponse 2xx vaut réception ; les redirections ne sont pas
 
 - `status` du message : `problem`, `solved` ou `test`. D'une alerte : `new`, `ongoing` ou
   `solved`, et `ended` donne alors l'heure de fin.
-- `kind` : `target`, `connector`, `certificate`, `errors`, `waf`, `config`, `crowdsec` ou `disk`.
+- `kind` : `target`, `connector`, `certificate`, `errors`, `waf`, `config`, `crowdsec`, `disk`
+  ou `backup`.
 - `detail` précise la cause : `refused`, `timeout`, `name`, `unreachable` ou `not_allowed` pour
   `target` ; `failed`, `expiring` ou `expired` pour `certificate` ; `unreachable` ou `bad_key`
-  pour `crowdsec` ; vide sinon.
+  pour `crowdsec` ; un code `backup_…` (par exemple `backup_auth`, `backup_full` ou
+  `backup_unreachable`) pour `backup` ; vide sinon.
 - `count` : nombre d'erreurs (`errors`) ou de blocages (`waf`) en 10 minutes, Mio libres
   (`disk`) ; 0 sinon.
 
@@ -686,7 +689,7 @@ printf 'net.core.rmem_max=7500000\nnet.core.wmem_max=7500000\n' | sudo tee /etc/
 | `GATEWARDEN_STREAM_PORTS` | Port ou plage pour les streams, avec `docker-compose.streams.yml` |
 | `GATEWARDEN_WIREGUARD_PORT` | Port UDP des connecteurs, avec `docker-compose.connectors.yml` (défaut 51820) |
 | `GATEWARDEN_CONNECTOR_IMAGE` | Image écrite dans le fichier des connecteurs, si vous construisez la vôtre (`docker build --target connector`) |
-| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.7`) |
+| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.8`) |
 | `GATEWARDEN_ACME_CA_ROOT` | Certificat racine de ce serveur, s'il est privé : chemin dans le conteneur, où il faut monter le fichier |
 
 ## Exposer l'interface au réseau local
@@ -735,18 +738,6 @@ sauvegarde redevient **public**, et un membre supprimé depuis réapparaît.
 - **Taille :** 64 Mio au plus pour le fichier, 512 Mio une fois ouvert. Au-delà,
   la sauvegarde est refusée dès sa création.
 
-Pour une sauvegarde automatique, mettez la phrase secrète dans un fichier
-`phrase.txt` lisible par vous seul, dans le dossier de `docker-compose.yml`, et
-ajoutez cette ligne avec `crontab -e` (tous les jours à 3 h 15 ; adaptez le chemin,
-et gardez le `\%`, que `cron` exige) :
-
-```
-15 3 * * * cd /chemin/gatewarden && umask 077 && docker compose exec -T gatewarden gatewarden backup < phrase.txt > partiel.age && mv partiel.age "gatewarden-$(date +\%F).age"
-```
-
-Un échec ne remplace donc jamais une bonne sauvegarde, et `cron` vous envoie le
-message d'erreur. Copiez les sauvegardes sur une autre machine.
-
 Pour annuler la dernière restauration, remettez l'état précédent en place ; celui
 de la restauration est gardé dans `/data/replaced` (supprimez ce dossier s'il existe
 déjà) :
@@ -766,6 +757,120 @@ docker compose start
 Le format est celui de [age](https://age-encryption.org) : `age -d fichier.age |
 tar -xz` ouvre une sauvegarde sans Gatewarden.
 
+### Sauvegardes automatiques
+
+La page « Sauvegarde » les règle. Chaque nuit à 3 h (l'heure est au choix), Gatewarden fait
+une sauvegarde chiffrée, la **relit entièrement**, la copie vers chaque destination activée,
+vérifie que la copie est complète, puis seulement efface les anciennes. Rien n'est actif au
+départ. La première a lieu dans la minute qui suit l'enregistrement, ou dix minutes après le
+démarrage si Gatewarden vient de démarrer.
+
+- **Phrase secrète :** enregistrée sur le serveur, en clair dans `/data`, et jamais
+  réaffichée. **Notez-la ailleurs**, et contrôlez votre note avec « Vérifier » : sans elle, les
+  copies sont illisibles. Si vous la changez, les anciennes copies gardent l'ancienne.
+- **Copies gardées :** 7 jours, 4 semaines et 6 mois, soit 17 fichiers au plus. Seuls les
+  fichiers de cette installation sont effacés ; le dossier peut contenir autre chose.
+- **Échec :** nouvel essai après 5, 15, puis toutes les 60 minutes, sans gêner les autres
+  destinations. Après 30 heures sans réussite, une [alerte](#être-prévenu) part, si vous avez
+  réglé un moyen d'envoi. Le tableau de bord montre l'échec aussitôt.
+- **Après une restauration**, l'installation prend un nouveau nom : les copies d'avant ne sont
+  plus ni listées ni effacées. Ainsi, une machine d'essai restaurée depuis votre sauvegarde ne
+  touche jamais aux copies de la vraie. Mais elle fait aussi les siennes : coupez-les-y.
+
+#### Vers une autre machine, par SFTP (comme `scp`)
+
+Toute machine que vous joignez avec `scp` convient presque toujours. Dans Gatewarden, cochez
+« SFTP », indiquez le serveur et l'utilisateur, puis « Créer la clé de Gatewarden » : ajoutez la
+ligne affichée à `~/.ssh/authorized_keys` de cet utilisateur. « Essayer » montre l'empreinte du
+serveur, à comparer avec celle qu'il donne lui-même :
+
+```sh
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+Si cette empreinte change un jour, plus rien n'est envoyé.
+
+Mieux qu'un compte ordinaire : un compte sans shell, enfermé dans son dossier. Sur le serveur
+qui reçoit, en root :
+
+```sh
+useradd --system --home-dir /srv/gatewarden --shell /usr/sbin/nologin gatewarden
+```
+
+```sh
+mkdir -p /srv/gatewarden/copies /etc/ssh/keys && chown gatewarden /srv/gatewarden/copies
+```
+
+Collez la ligne de la clé dans `/etc/ssh/keys/gatewarden`, ajoutez ceci à la fin de
+`/etc/ssh/sshd_config`, puis rechargez le service SSH. Le dossier à indiquer dans Gatewarden est
+alors `copies`.
+
+```
+Match User gatewarden
+    AuthorizedKeysFile /etc/ssh/keys/%u
+    ChrootDirectory /srv/gatewarden
+    ForceCommand internal-sftp
+    AllowTcpForwarding no
+    X11Forwarding no
+```
+
+#### Vers un stockage S3
+
+OVH, Scaleway, Backblaze, MinIO… Indiquez l'adresse du service (`https://s3.gra.io.cloud.ovh.net`),
+la région (`gra`), le bucket, déjà créé, et une clé réservée à cet usage.
+
+**Une clé qui ne peut pas effacer** protège vos copies d'un intrus maître de Gatewarden :
+donnez-lui seulement `s3:ListBucket`, `s3:GetObject` et `s3:PutObject`, activez les **versions**
+du bucket (sans elles, réécrire un fichier l'efface), et laissez une règle de l'hébergeur retirer
+les vieux fichiers. Gatewarden signale alors que l'effacement est refusé ; c'est voulu.
+
+#### Vers Nextcloud ou un autre WebDAV
+
+L'adresse d'un dossier Nextcloud a la forme
+`https://cloud.exemple.fr/remote.php/dav/files/UTILISATEUR/gatewarden`. Créez un mot de passe
+d'application (Paramètres, Sécurité) au lieu de donner le vôtre. HTTPS est exigé, avec un
+certificat valide. Le dernier dossier est créé s'il manque.
+
+#### Vers un dossier de la machine
+
+Pour un NAS déjà monté ou un second disque, ajoutez cette ligne sous `volumes:` du service
+`gatewarden`, puis `docker compose up -d` :
+
+```yaml
+      - /mnt/nas/gatewarden:/backups
+```
+
+- Un dossier **sur le même disque** ne protège pas de la panne de ce disque.
+- Un NAS monté **après** Gatewarden n'est pas vu : redémarrez alors le conteneur. Et si le NAS
+  n'est pas monté du tout, les fichiers vont sur le disque local, à la place. Un
+  [volume NFS ou CIFS de Docker](https://docs.docker.com/engine/storage/volumes/) évite les deux.
+- Les fichiers appartiennent à root. Un partage NFS le refuse souvent (`root_squash`).
+
+#### Tester sa sauvegarde
+
+Une sauvegarde jamais restaurée n'est qu'un espoir. De temps en temps, téléchargez une copie
+depuis la page « Sauvegarde », puis restaurez-la sur une machine d'essai ou, sans rien toucher à
+la vraie, dans un Gatewarden jetable :
+
+```sh
+docker run --rm --name gatewarden-essai -p 127.0.0.1:8181:81 ghcr.io/xavfmp/gatewarden:0.8
+```
+
+Ouvrez `http://127.0.0.1:8181`, « Restaurer une sauvegarde », avec le jeton affiché dans le
+terminal. `Ctrl+C` efface le tout. Cet essai emploie vos vrais réglages : il peut envoyer des
+alertes et, au bout de dix minutes, des sauvegardes. Arrêtez-le avant.
+
+#### Avec `cron`
+
+La commande `gatewarden backup` existe toujours, pour qui préfère ses propres scripts. Elle lit
+la phrase secrète sur son entrée et écrit la sauvegarde sur sa sortie :
+
+```
+15 3 * * * cd /chemin/gatewarden && umask 077 && docker compose exec -T gatewarden gatewarden backup < phrase.txt > partiel.age && mv partiel.age "gatewarden-$(date +\%F).age"
+```
+
+Pour passer à l'automatique, reprenez la même phrase, puis retirez cette ligne de `crontab -e`.
+
 ## Mettre à jour
 
 Faites une sauvegarde, puis :
@@ -774,8 +879,8 @@ Faites une sauvegarde, puis :
 docker compose pull && docker compose up -d
 ```
 
-`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.7`, par défaut, suit les
-corrections de la version 0.7 ; `0.7.0` ne suit rien. Lisez `CHANGELOG.md` avant de
+`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.8`, par défaut, suit les
+corrections de la version 0.8 ; `0.8.0` ne suit rien. Lisez `CHANGELOG.md` avant de
 changer le deuxième nombre. Si vous construisez l'image :
 
 ```sh
@@ -787,8 +892,11 @@ version plus ancienne refuse de démarrer sur une base plus récente. Pour reven
 une ancienne version, il faut donc repartir d'un volume `data` vide et y restaurer
 la sauvegarde faite avant la mise à jour.
 
-Depuis la version 0.6 : remplacez `0.6` par `0.7` dans le fichier Compose, ou dans
-`GATEWARDEN_VERSION`, sinon vous restez en 0.6. Aucune [alerte](#être-prévenu) ne part tant que
+Depuis la version 0.7 : remplacez `0.7` par `0.8` dans le fichier Compose, ou dans
+`GATEWARDEN_VERSION`, sinon vous restez en 0.7. Aucune [sauvegarde automatique](#sauvegardes-automatiques)
+n'a lieu tant que vous ne l'avez pas réglée ; une ligne `cron` existante marche toujours.
+
+Depuis la version 0.6 : la même chose. Aucune [alerte](#être-prévenu) ne part tant que
 vous ne l'avez pas réglée.
 
 Depuis la version 0.4 : rien à faire. Aucun port de plus n'est ouvert.

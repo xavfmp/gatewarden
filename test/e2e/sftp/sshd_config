@@ -1,0 +1,14 @@
+# Le bloc « Match » est celui de docs/installation.md.
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /etc/ssh/ssh_host_rsa_key
+Subsystem sftp internal-sftp
+PasswordAuthentication no
+# Écrit par le test, dans un volume partagé.
+AuthorizedKeysFile /keys/%u
+StrictModes no
+
+Match User gatewarden
+    ChrootDirectory /srv/gatewarden
+    ForceCommand internal-sftp
+    AllowTcpForwarding no
+    X11Forwarding no

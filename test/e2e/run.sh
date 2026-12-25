@@ -29,7 +29,11 @@ trap cleanup EXIT
 
 mkdir -p certs
 docker compose --profile test build
-docker compose up -d upstream dnsserver pebble crowdsec lldap mailpit ntfy
+# Certificat du serveur WebDAV, que Gatewarden reconnaît par SSL_CERT_DIR.
+mkdir -p certs/webdav
+docker run --rm -v "$PWD/certs/webdav":/out -w /out golang:1.27-alpine \
+  sh -c "go run \"\$(go env GOROOT)/src/crypto/tls/generate_cert.go\" --host webdav --ca && chown $(id -u):$(id -g) *.pem && chmod 644 *.pem" 2>/dev/null
+docker compose up -d upstream dnsserver pebble crowdsec lldap mailpit ntfy sftp s3 webdav
 # Racine qui signe le certificat HTTPS de l'API de Pebble.
 docker compose cp pebble:/test/certs/pebble.minica.pem certs/
 docker compose up -d gatewarden
@@ -90,6 +94,19 @@ E2E_PHASE=restart docker compose run --rm tests go test -v -count=1 -run TestRes
 
 phase connector-back TestConnectorBack
 
+# Sauvegardes automatiques vers quatre destinations. Pour vérifier l'alerte sans attendre
+# trente heures, la dernière réussite vers S3, arrêté, est vieillie dans la base.
+phase auto-backup TestAutoBackup\$
+docker compose stop s3
+docker run --rm -v gatewarden-e2e_data:/data python:3.13-alpine python -c "
+import sqlite3
+db = sqlite3.connect('/data/gatewarden.db', timeout=10)
+db.execute(\"UPDATE backup_state SET since=since-40*3600, ok_at=ok_at-40*3600 WHERE destination='s3'\")
+db.commit()"
+phase auto-late TestAutoBackupLate
+docker compose start s3
+phase auto-back TestAutoBackupBack
+
 E2E_PHASE=backup docker compose run --rm tests go test -v -count=1 -run TestBackupRestore ./...
 phase connector-back TestConnectorBack
 docker compose up -d fresh
@@ -109,6 +126,6 @@ rm certs/logs.db
 if docker compose --profile test logs gatewarden fresh 2>&1 | grep -q "Z2F0ZXdhcmRlbi1lMmUtdHNpZy1rZXktMDEyMzQ1Njc="; then
   echo "secret DNS présent dans les journaux" >&2; exit 1
 fi
-if docker compose --profile test logs gatewarden fresh 2>&1 | grep -qE "PRIVATE KEY|MIGHAgEAMBMGByqG|ucWaaJDfXSbqiNx7|I8NnipJz|phrase secrète des tests|cle-crowdsec-e2e|mot-de-passe-lldap-e2e|gwc1_|#invite=|ne-pas-garder|chemin-secret-e2e|entete-secret-e2e|tk_e2e0"; then
+if docker compose --profile test logs gatewarden fresh 2>&1 | grep -qE "PRIVATE KEY|MIGHAgEAMBMGByqG|ucWaaJDfXSbqiNx7|I8NnipJz|phrase secrète des tests|cle-crowdsec-e2e|mot-de-passe-lldap-e2e|gwc1_|#invite=|ne-pas-garder|chemin-secret-e2e|entete-secret-e2e|cle-secrete-s3-e2e|mot-de-passe-webdav-e2e|tk_e2e0"; then
   echo "clé ou phrase secrète présente dans les journaux" >&2; exit 1
 fi

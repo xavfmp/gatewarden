@@ -4,7 +4,7 @@
 
 Gestionnaire de reverse proxy avec interface web, sur une base Caddy.
 
-**Statut : version 0.7, jeune.** À réserver aux essais pour l'instant.
+**Statut : version 0.8, jeune.** À réserver aux essais pour l'instant.
 
 Ce qui marche aujourd'hui :
 
@@ -20,7 +20,8 @@ Ce qui marche aujourd'hui :
 - recherche dans les requêtes reçues, suivi en direct et statistiques par site ;
 - alertes par e-mail, sur téléphone (ntfy) ou par webhook : site qui ne répond plus,
   connecteur muet, certificat en échec, erreurs, vague de blocages, disque plein ;
-- sauvegarde chiffrée et restauration ;
+- sauvegarde chiffrée et restauration ; chaque nuit, copie automatique vers une autre machine
+  (SFTP), S3, Nextcloud ou un NAS ;
 - plusieurs administrateurs et journal des changements ;
 - tableau de bord : trafic comparé à la veille, sites les plus demandés, et ce qui demande
   une action ;
