@@ -554,13 +554,35 @@ func TestBackups(t *testing.T) {
 	r.now = r.now.Add(29 * time.Hour)
 	r.expect(40, "")
 	r.now = r.now.Add(time.Hour)
-	r.db.BackupFailed(t.Context(), store.BackupS3, "backup_auth", r.now)
+	token := func() int64 {
+		states, _ := r.db.BackupStates(t.Context())
+		return states[store.BackupS3].Token
+	}
+	r.db.BackupFailed(t.Context(), store.BackupS3, token(), "backup_auth", r.now)
 	r.expect(31, "+S3/backup")
 	if title, body := r.got[0].Text("fr", time.UTC); title != "Gatewarden : aucune sauvegarde vers S3 depuis plus de 30 heures" || !strings.Contains(body, "(accès refusé)") {
 		t.Error(title, body)
 	}
-	r.db.BackupDone(t.Context(), store.BackupS3, "x", 1, "", r.now)
+	r.db.BackupDone(t.Context(), store.BackupS3, token(), "x", 1, "", r.now)
 	r.expect(3, "-S3/backup")
+}
+
+// TestBackupsWrongClock : une réussite notée par une horloge en avance d'un an ne rassure
+// personne : la destination qui échoue ensuite est signalée.
+func TestBackupsWrongClock(t *testing.T) {
+	r := newRig(t)
+	r.change(func(tx *sql.Tx) error {
+		a, err := store.AutoBackupIn(t.Context(), tx)
+		if err != nil {
+			return err
+		}
+		a.S3.Enabled = true
+		return store.SaveAutoBackup(tx, &a, nil, r.now)
+	})
+	states, _ := r.db.BackupStates(t.Context())
+	r.db.BackupDone(t.Context(), store.BackupS3, states[store.BackupS3].Token, "x", 1, "", r.now.AddDate(1, 0, 0))
+	r.now = r.now.Add(31 * time.Hour)
+	r.expect(31, "+S3/backup")
 }
 
 // TestKindsKnown : chaque sorte a sa place dans les messages.

@@ -3,7 +3,9 @@ package autobackup
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -19,8 +21,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -227,6 +231,22 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// TestS3Address : le bucket est dans le chemin, sauf si l'adresse commence déjà par lui.
+func TestS3Address(t *testing.T) {
+	for endpoint, want := range map[string]string{
+		"https://s3.gra.io.cloud.ovh.net":            "https://s3.gra.io.cloud.ovh.net/backup/x",
+		"https://backup.s3.gra.io.cloud.ovh.net":     "https://backup.s3.gra.io.cloud.ovh.net/x",
+		"https://backup.nyc3.digitaloceanspaces.com": "https://backup.nyc3.digitaloceanspaces.com/x",
+		"http://backup.lan:9000":                     "http://backup.lan:9000/backup/x",
+		"http://backup.maison.fr":                    "http://backup.maison.fr/backup/x",
+	} {
+		b := &bucket{BackupToS3: store.BackupToS3{Endpoint: endpoint, Bucket: "backup"}, now: time.Now}
+		if req, err := b.request(t.Context(), "GET", "x", nil, nil, 0, ""); err != nil || req.URL.String() != want {
+			t.Error(endpoint, req.URL, err)
+		}
+	}
+}
+
 func TestS3(t *testing.T) {
 	fake := &fakeS3{objects: map[string][]byte{}}
 	server := httptest.NewServer(fake)
@@ -324,6 +344,25 @@ func TestWebDAV(t *testing.T) {
 	}
 }
 
+// TestWebDAVDestination : l'adresse du renommage est encodée, comme les autres.
+func TestWebDAVDestination(t *testing.T) {
+	got := ""
+	d, _ := davServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "MOVE" {
+			got = r.Header.Get("Destination")
+		}
+		w.WriteHeader(201)
+		if r.Method == "PROPFIND" {
+			t.Error("PROPFIND après 201")
+		}
+	})
+	d.URL = strings.Replace(d.URL, "mes%20copies", "Mes copies é", 1)
+	d.rename(t.Context(), "a.tmp", "a")
+	if !strings.HasSuffix(got, "/dav/Mes%20copies%20%C3%A9/a") {
+		t.Fatal(got)
+	}
+}
+
 // sshServer lance un serveur SSH qui ne parle que SFTP, dans dir.
 func sshServer(t *testing.T, accept ssh.PublicKey, dir string, options ...sftp.ServerOption) (address string, key string) {
 	t.Helper()
@@ -338,6 +377,13 @@ func sshServer(t *testing.T, accept ssh.PublicKey, dir string, options ...sftp.S
 		}
 		return nil, nil
 	}}
+	// Comme un vrai serveur, il a plusieurs clés ; le guide compare l'empreinte ed25519.
+	other, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	otherSigner, err := ssh.NewSignerFromKey(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.AddHostKey(otherSigner)
 	config.AddHostKey(signer)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -417,7 +463,7 @@ func TestSFTP(t *testing.T) {
 		err := put(t.Context(), &bad)
 		expect(t, "empreinte "+what, err, CodeHostKey)
 		var e *Error
-		if !errors.As(err, &e) || e.HostKey != d.HostKey || !strings.HasPrefix(Fingerprint(e.HostKey), "SHA256:") {
+		if !errors.As(err, &e) || e.HostKey != d.HostKey || !strings.HasPrefix(Fingerprint(e.HostKey), "SHA256:") || !strings.HasSuffix(Fingerprint(e.HostKey), " (ED25519)") {
 			t.Error(what, e)
 		}
 	}
@@ -445,4 +491,55 @@ func TestSFTPFrozen(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	expect(t, "figé", put(ctx, d), CodeTimeout)
+}
+
+// TestSFTPFrozenClose : un serveur qui se tait juste après sa dernière réponse ne retient
+// pas la fermeture : plus aucune sauvegarde ne partirait, et l'arrêt attendrait.
+func TestSFTPFrozenClose(t *testing.T) {
+	d := sftpTo(t, t.TempDir())
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	var frozen atomic.Bool
+	forward := func(to, from net.Conn) {
+		buffer := make([]byte, 32<<10)
+		for {
+			n, err := from.Read(buffer)
+			if err != nil {
+				return
+			}
+			if !frozen.Load() {
+				to.Write(buffer[:n])
+			}
+		}
+	}
+	real := net.JoinHostPort("127.0.0.1", strconv.Itoa(d.Port))
+	go func() {
+		client, err := l.Accept()
+		if err != nil {
+			return
+		}
+		server, err := net.Dial("tcp", real)
+		if err != nil {
+			return
+		}
+		go forward(server, client)
+		forward(client, server)
+		server.Close()
+	}()
+	d.Port = l.Addr().(*net.TCPAddr).Port
+	_, done, err := d.open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozen.Store(true)
+	closed := make(chan struct{})
+	go func() { done(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(closing + 3*time.Second):
+		t.Fatal("fermeture bloquée")
+	}
 }

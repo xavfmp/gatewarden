@@ -54,15 +54,20 @@ func hostKey(key ssh.PublicKey) string {
 	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
 }
 
-// Fingerprint renvoie l'empreinte d'une clé publique, telle que ssh la montre ; vide si la
-// clé n'est pas valable.
+// Fingerprint renvoie l'empreinte d'une clé publique et son type, tels que ssh-keygen les
+// montre ; vide si la clé n'est pas valable.
 func Fingerprint(key string) string {
 	parsed, _, _, _, err := ssh.ParseAuthorizedKey([]byte(key))
 	if err != nil {
 		return ""
 	}
-	return ssh.FingerprintSHA256(parsed)
+	kind := strings.TrimPrefix(parsed.Type(), "ssh-") // « ssh-ed25519 », « ecdsa-sha2-nistp256 »
+	kind, _, _ = strings.Cut(kind, "-")
+	return ssh.FingerprintSHA256(parsed) + " (" + strings.ToUpper(kind) + ")"
 }
+
+// closing borne la fermeture d'une connexion, que la bibliothèque attend du serveur.
+const closing = 3 * time.Second
 
 // open se connecte. done ferme tout.
 func (s *sftpServer) open(ctx context.Context) (client *sftp.Client, done func(), err error) {
@@ -82,6 +87,9 @@ func (s *sftpServer) open(ctx context.Context) (client *sftp.Client, done func()
 			}
 			return nil
 		},
+		// Sans clé connue, celle dont le guide fait comparer l'empreinte, d'abord.
+		HostKeyAlgorithms: []string{ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521,
+			ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256},
 	}
 	if known, _, _, _, err := ssh.ParseAuthorizedKey([]byte(s.HostKey)); err == nil {
 		// Un serveur a plusieurs clés : lui demander celle qu'on connaît.
@@ -124,7 +132,13 @@ func (s *sftpServer) open(ctx context.Context) (client *sftp.Client, done func()
 		}
 		return nil, nil, &Error{Code: CodeRejected} // connecté, mais SFTP est coupé
 	}
-	return client, func() { stop(); client.Close(); session.Close() }, nil
+	return client, func() {
+		limit := time.AfterFunc(closing, func() { conn.Close() }) // le serveur peut s'être figé
+		client.Close()
+		session.Close()
+		limit.Stop()
+		stop()
+	}, nil
 }
 
 // path est le chemin de name sur le serveur ; un dossier vide est celui où l'on arrive.

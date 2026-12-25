@@ -21,6 +21,7 @@
   let failure = $state(""), saved = $state(false), busy = $state(false);
   let results = $state<Partial<Record<Destination, ApiError | "sending" | "ok" | "keep">>>({});
   let runError = $state(""), proof = $state(""), proved = $state<"" | "yes" | "no" | string>("");
+  let showing = $state(false); // réglages dépliés
   let renewing = $state(false), renewed = $state(false);
 
   /** Prépare la saisie. */
@@ -32,7 +33,10 @@
   async function load() {
     try {
       settings = await api<AutoBackup>("GET", "/api/backup/auto");
-      if (!form) prepare(settings);
+      if (!form) {
+        prepare(settings);
+        showing = !Object.keys(settings.states).length; // ensuite, à la main seulement
+      }
       failure = "";
     } catch (e) {
       if (!settings) failure = (e as ApiError).code;
@@ -41,14 +45,21 @@
   $effect(() => {
     load();
   });
-  // Pendant une sauvegarde, l'état est relu jusqu'à sa fin.
+  // Pendant une sauvegarde, l'état est relu jusqu'à sa fin ; moins souvent tant qu'une copie
+  // est attendue.
+  let pace = $derived(settings?.running ? 2000 : settings && Object.values(settings.states).some((s) => s.due) ? 15000 : 0);
   $effect(() => {
-    if (!settings?.running) return;
-    const timer = setInterval(load, 2000);
+    if (!pace) return;
+    const timer = setInterval(load, pace);
     return () => clearInterval(timer);
   });
 
   let enabled = $derived(names.filter((n) => settings?.states[n]));
+  // Ce qui aura lieu avant la prochaine nuit : un nouvel essai, ou une première copie.
+  let waiting = $derived.by(() => {
+    const due = Object.values(settings?.states ?? {}).filter((s) => s.due);
+    return due.some((s) => s.code) ? "retrying" : due.length ? "soon" : "";
+  });
   // Le serveur ne garde un secret que pour la même destination : ne pas promettre autre chose.
   const originOf = (address: string) => (URL.canParse(address) ? new URL(address).origin : "");
   let secretKept = $derived(!!settings?.hasS3Secret && form!.s3.accessKey.trim() === settings.s3.accessKey && originOf(form!.s3.endpoint.trim()) === originOf(settings.s3.endpoint));
@@ -70,6 +81,11 @@
     failure = "";
     errors = {};
     saved = false;
+    // Un champ vidé vaudrait zéro, et ferait effacer des copies.
+    if ([form!.keep.days, form!.keep.weeks, form!.keep.months].some((n) => n === null || (n as unknown) === "")) {
+      errors = { keep: "invalid_keep" };
+      return;
+    }
     if (secrets.passphrase && secrets.passphrase !== again) {
       errors = { again: "passphrase_mismatch" };
       return;
@@ -201,13 +217,13 @@
       </div>
       <div class="try">
         <button type="button" disabled={settings.running} onclick={run}>{t(settings.running ? "auto.running" : "auto.run")}</button>
-        <span class="help" role="status">{settings.running ? "" : t("auto.next", { date: moment(settings.next * 1000, $locale) })}</span>
+        <span class="help" role="status">{settings.running ? "" : waiting ? t(`auto.${waiting}`) : t("auto.next", { date: moment(settings.next * 1000, $locale) })}</span>
       </div>
       {#if runError}<p class="error" role="alert">{t(`error.${runError}`)}</p>{/if}
       <BackupList />
     {:else}<p class="help">{t("auto.none")}</p>{/if}
 
-    <details open={!enabled.length}>
+    <details bind:open={showing}>
       <summary>{t("auto.settings")}</summary>
       <form onsubmit={save} novalidate>
         <h3>{t("auto.where")}</h3>

@@ -25,6 +25,7 @@ type memory struct {
 	puts     int
 	fail     string // cause des échecs d'envoi
 	noDelete bool
+	during   func()        // appelé pendant un envoi
 	short    bool          // perd le dernier octet
 	hang     chan struct{} // fermé quand un envoi commence, qui attend ensuite la fin de ctx
 }
@@ -33,6 +34,9 @@ func (m *memory) Put(ctx context.Context, name string, r io.ReadSeeker, size int
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.puts++
+	if m.during != nil {
+		m.during()
+	}
 	if m.hang != nil {
 		close(m.hang)
 		<-ctx.Done()
@@ -206,7 +210,7 @@ func TestServiceFailure(t *testing.T) {
 	b.s3.fail, b.s3.short = "", true
 	b.set(func(*store.AutoBackup) {})
 	b.step(time.Minute)
-	if got := b.state(store.BackupS3); got.Code != CodeSize || len(b.s3.files) != 6 {
+	if got := b.state(store.BackupS3); got.Code != CodeSize || len(b.s3.files) != 5 { // la copie incomplète est retirée
 		t.Fatal(got, len(b.s3.files))
 	}
 	// Effacement interdit : la copie est faite, avec un avertissement.
@@ -238,6 +242,34 @@ func TestServiceClock(t *testing.T) {
 		if after := b.s3.names(); len(before) == 0 || len(after) == 0 {
 			t.Error(before, after)
 		}
+	}
+}
+
+// TestServiceMoved : l'adresse change pendant un envoi. Sa réussite ne vaut pas pour la
+// nouvelle adresse, qui reçoit la sienne au tour suivant.
+func TestServiceMoved(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	moving := func(moved ...string) {
+		a, _ := b.db.AutoBackup(t.Context())
+		if err := b.db.Tx(t.Context(), func(tx *sql.Tx) error { return store.SaveAutoBackup(tx, &a, moved, b.at) }); err != nil {
+			t.Error(err)
+		}
+	}
+	b.s3.during = func() { moving(store.BackupS3) }
+	b.step(0)
+	if got := b.state(store.BackupS3); !got.OKAt.IsZero() || !b.state(store.BackupWebDAV).OKAt.Equal(b.at) {
+		t.Fatal(got)
+	}
+	b.s3.during, b.s3.fail = func() { moving(store.BackupS3) }, CodeAuth
+	b.step(time.Minute)
+	if got := b.state(store.BackupS3); got.Code != "" || b.s3.puts != 2 {
+		t.Fatal(got)
+	}
+	b.s3.during, b.s3.fail = nil, ""
+	b.step(time.Minute)
+	if got := b.state(store.BackupS3); got.OKAt.IsZero() || b.dav.puts != 1 {
+		t.Fatal(got, b.dav.puts)
 	}
 }
 

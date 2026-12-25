@@ -72,7 +72,8 @@ func TestAutoBackupSettings(t *testing.T) {
 		t.Error(fake.asked)
 	}
 	// Changer d'adresse remet l'état à zéro ; le journal ne cite aucun secret.
-	s.store.BackupDone(t.Context(), store.BackupS3, "x", 1, "", time.Now())
+	states, _ := s.store.BackupStates(t.Context())
+	s.store.BackupDone(t.Context(), store.BackupS3, states[store.BackupS3].Token, "x", 1, "", time.Now())
 	out = c.expect(t, "PUT", path, autoBody(3, strings.Replace(s3, `"b"`, `"c"`, 1)), 200, "")
 	if out["states"].(map[string]any)["s3"].(map[string]any)["okName"] != "" {
 		t.Error(out["states"])

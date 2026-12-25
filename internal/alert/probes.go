@@ -139,9 +139,12 @@ func (s *Service) lookBackups(ctx context.Context, v *view, now time.Time) error
 		return err
 	}
 	for name, b := range states {
-		last := b.OKAt
-		if b.Since.After(last) {
-			last = b.Since
+		// Une date du futur vient d'une horloge alors fausse : elle ne prouve rien.
+		var last time.Time
+		for _, at := range []time.Time{b.OKAt, b.Since} {
+			if at.After(last) && !at.After(now.Add(24*time.Hour)) {
+				last = at
+			}
 		}
 		v.watch(Problem{Kind: Backup, Subject: BackupNames[name], Detail: b.Code}, now.Sub(last) > backupMinutes*s.minute)
 	}

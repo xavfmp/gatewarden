@@ -16,6 +16,7 @@ const pick = (f: File) => fireEvent.change(screen.getByLabelText("Fichier de sau
 function serve(answer: () => Response, before = 2) {
   let probes = 0;
   const spy = vi.fn().mockImplementation(async (path: string) => {
+    if (path === "/api/backup/auto") return new Promise(() => {}); // testé à part : AutoBackup.test.ts
     if (path !== "/api/health") return answer();
     probes++;
     if (probes === 2) throw new TypeError("redémarrage");

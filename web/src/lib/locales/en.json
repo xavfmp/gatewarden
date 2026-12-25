@@ -958,6 +958,8 @@
   "auto.failed": "Failed on {date}: {reason}",
   "auto.keepWarning": "Copy done, but older ones could not be deleted. This is expected if the key is deliberately not allowed to.",
   "auto.next": "Next backup: {date}.",
+  "auto.soon": "A first copy starts within a few minutes.",
+  "auto.retrying": "It will be retried automatically within the hour.",
   "auto.run": "Back up now",
   "auto.running": "Backing up…",
   "auto.settings": "Automatic backup settings",

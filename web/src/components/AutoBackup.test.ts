@@ -9,7 +9,7 @@ const blank = {
   sftp: { enabled: false, host: "", port: 0, user: "", dir: "", hostKey: "" }, s3: { enabled: false, endpoint: "", region: "", bucket: "", prefix: "", accessKey: "" },
   webdav: { enabled: false, url: "", username: "" }, hasPassphrase: false, hasS3Secret: false, hasWebdavPassword: false, publicKey: "", fingerprint: "", states: {}, next: 0, running: false,
 };
-const state = { okAt: 0, okName: "", okSize: 0, triedAt: 0, code: "", warning: "" };
+const state = { okAt: 0, okName: "", okSize: 0, triedAt: 0, code: "", warning: "", due: false };
 const s3 = { ...blank, version: 4, next: 1800000000, hasPassphrase: true, hasS3Secret: true, s3: { ...blank.s3, enabled: true, endpoint: "https://s3.fr", bucket: "b", accessKey: "AK" },
   states: { s3: { ...state, okAt: 1800000000, okSize: 2048, triedAt: 1800000100, code: "backup_auth" } } };
 
@@ -42,6 +42,33 @@ const type = (label: string, value: string) => fireEvent.input(screen.getByLabel
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("AutoBackup", () => {
+  it("dit quand la prochaine copie part vraiment, et le relit", async () => {
+    const at = (due: boolean, code = "") => ({ ...s3, states: { s3: { ...state, due, code } } });
+    await open(at(true));
+    expect(screen.getByText("Une première copie part d’ici quelques minutes.")).toBeTruthy();
+    cleanup();
+    await open(at(true, "backup_auth"));
+    expect(screen.getByText("Nouvel essai automatique d’ici une heure au plus.")).toBeTruthy();
+    cleanup();
+    await open(at(false));
+    expect(screen.getByText(/Prochaine sauvegarde/)).toBeTruthy();
+  });
+
+  it("refuse un nombre de copies vidé, qui effacerait des copies", async () => {
+    const sent = await open(s3);
+    await type("Jours", "");
+    await click("Enregistrer");
+    expect(sent).toHaveLength(0);
+    expect(screen.getByLabelText("Jours").getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("laisse les réglages ouverts après le premier enregistrement, avec sa confirmation", async () => {
+    await open(blank, { "PUT /api/backup/auto": () => s3 });
+    await click("Enregistrer");
+    expect(await screen.findByText("Enregistré")).toBeTruthy();
+    expect(document.querySelector("details")!.open).toBe(true);
+  });
+
   it("dit que rien n'est sauvegardé, réglages ouverts", async () => {
     await open();
     expect(screen.getByText(/rien n’est sauvegardé automatiquement/)).toBeTruthy();

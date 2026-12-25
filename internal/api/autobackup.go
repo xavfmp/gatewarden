@@ -61,6 +61,7 @@ type backupStateView struct {
 	TriedAt int64  `json:"triedAt"`
 	Code    string `json:"code"`
 	Warning string `json:"warning"`
+	Due     bool   `json:"due"` // attendue sans attendre l'heure : première copie, ou nouvel essai
 }
 
 // autoBackupView est ce que l'API montre des réglages : aucun secret n'en ressort, on sait
@@ -93,15 +94,16 @@ func (rt *router) autoBackupView(ctx context.Context, a store.AutoBackup) (autoB
 	if err != nil {
 		return v, err
 	}
+	loc, err := time.LoadLocation(a.Zone)
+	if err != nil {
+		loc = time.UTC
+	}
+	now := rt.config.Now()
 	for name, s := range states {
-		v.States[name] = backupStateView{unixOrZero(s.OKAt), s.OKName, s.OKSize, unixOrZero(s.TriedAt), s.Code, s.Warning}
+		v.States[name] = backupStateView{unixOrZero(s.OKAt), s.OKName, s.OKSize, unixOrZero(s.TriedAt), s.Code, s.Warning, autobackup.Due(now, s.OKAt, a.Hour, loc)}
 	}
 	if len(a.Enabled()) > 0 {
-		loc, err := time.LoadLocation(a.Zone)
-		if err != nil {
-			loc = time.UTC
-		}
-		v.Next = autobackup.Next(rt.config.Now(), a.Hour, loc).Unix()
+		v.Next = autobackup.Next(now, a.Hour, loc).Unix()
 	}
 	v.Running = rt.config.Backups != nil && rt.config.Backups.Running()
 	return v, nil

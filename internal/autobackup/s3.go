@@ -44,7 +44,8 @@ func (b *bucket) request(ctx context.Context, method, key string, query url.Valu
 	u.Path = "/" + key
 	// Le bucket est dans le chemin, ce que tous les services comprennent, sauf si
 	// l'adresse saisie commence déjà par son nom.
-	if !strings.HasPrefix(u.Hostname(), b.Bucket+".") {
+	// Le reste doit alors ressembler à un service : « copies.lan » est une machine.
+	if rest, ok := strings.CutPrefix(u.Hostname(), b.Bucket+"."); !ok || !strings.HasPrefix(rest, "s3") && strings.Count(rest, ".") < 2 {
 		u.Path = "/" + b.Bucket + u.Path
 	}
 	u.RawPath = escapePath(u.Path)

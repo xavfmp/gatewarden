@@ -958,6 +958,8 @@
   "auto.failed": "Échec le {date} : {reason}",
   "auto.keepWarning": "Copie faite, mais les anciennes n’ont pas pu être effacées. C’est normal si la clé n’en a volontairement pas le droit.",
   "auto.next": "Prochaine sauvegarde : {date}.",
+  "auto.soon": "Une première copie part d’ici quelques minutes.",
+  "auto.retrying": "Nouvel essai automatique d’ici une heure au plus.",
   "auto.run": "Sauvegarder maintenant",
   "auto.running": "Sauvegarde en cours…",
   "auto.settings": "Réglages des sauvegardes automatiques",

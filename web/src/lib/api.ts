@@ -168,7 +168,7 @@ export interface AutoBackup {
   publicKey: string;
   fingerprint: string;
   /** État des destinations activées ; code vide : le dernier essai a réussi. */
-  states: Partial<Record<Destination, { okAt: number; okName: string; okSize: number; triedAt: number; code: string; warning: string }>>;
+  states: Partial<Record<Destination, { okAt: number; okName: string; okSize: number; triedAt: number; code: string; warning: string; due: boolean }>>;
   next: number;
   running: boolean;
 }
