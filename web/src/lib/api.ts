@@ -107,6 +107,47 @@ export interface LogSettings {
   status: { lost: number; paused: boolean; failing: boolean; damaged: number; oldest: number; size: number };
 }
 
+/** Alerte en cours ou passée ; les heures sont en secondes Unix, 0 si absentes. */
+export interface Alert {
+  id: number;
+  kind: string;
+  subject: string;
+  count: number;
+  detail: string;
+  unstable: boolean;
+  since: number;
+  told: number;
+  ended: number;
+}
+
+/** Alertes ; channels compte les moyens d'envoi activés. */
+export interface AlertList {
+  open: Alert[];
+  history: Alert[];
+  channels: number;
+}
+
+/** Réglages des alertes, sans les secrets : on sait seulement s'ils existent. */
+export interface AlertSettings {
+  lang: string;
+  zone: string;
+  off: string[];
+  ignoredHosts: number[];
+  wafThreshold: number;
+  email: { enabled: boolean; host: string; port: number; security: string; username: string; from: string; to: string[] };
+  ntfy: { enabled: boolean; server: string; topic: string };
+  webhook: { enabled: boolean };
+  heartbeat: { enabled: boolean };
+  version: number;
+  hasPassword: boolean;
+  hasToken: boolean;
+  hasAuthorization: boolean;
+  webhookHost: string;
+  heartbeatHost: string;
+  /** Dernier envoi de chaque canal ; code vide : réussi. */
+  status: Record<string, { code: string; at: number }>;
+}
+
 /** Requêtes comptées sur une durée. */
 export interface Totals {
   requests: number;

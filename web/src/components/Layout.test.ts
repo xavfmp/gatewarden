@@ -36,4 +36,10 @@ describe("Layout", () => {
     expect(within(protect).getAllByRole("link").map((a) => a.textContent)).toEqual(["Sécurité", "Membres"]);
     expect(within(protect).getByRole("link", { name: "Membres" }).getAttribute("aria-current")).toBe("page");
   });
+
+  it("donne accès aux alertes sous « Observer »", () => {
+    setLocale("fr");
+    render(Layout, { ...props, route: "#/alerts", version: "dev", source: "" });
+    expect(within(screen.getByRole("list", { name: "Observer" })).getByRole("link", { name: "Alertes" }).getAttribute("aria-current")).toBe("page");
+  });
 });

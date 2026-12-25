@@ -2,7 +2,7 @@
 <script lang="ts">
   import Spark from "../components/Spark.svelte";
   import Traffic from "../components/Traffic.svelte";
-  import { ApiError, api, type Certificate, type Connector, type Host, type LogSettings, type SecurityStatus, type Stats } from "../lib/api";
+  import { ApiError, api, type AlertList, type Certificate, type Connector, type Host, type LogSettings, type SecurityStatus, type Stats } from "../lib/api";
   import { certificateOf } from "../lib/certificates";
   import type { Period } from "../lib/chart";
   import { connectorState, loadConnectors } from "../lib/connectors";
@@ -22,6 +22,7 @@
   let traffic = $state<Stats | null>(null);
   let day = $state<Stats | null>(null); // dernières 24 heures, pour les alertes, quelle que soit la période vue
   let connectors = $state<Connector[]>([]);
+  let alerts = $state<AlertList | null>(null);
   let error = $state(""), trafficError = $state("");
 
   // Relecture toute seule, page visible seulement. Une lecture coûte quelques millisecondes
@@ -37,6 +38,7 @@
       api<SecurityStatus>("GET", "/api/security/status").then((s) => (security = s)).catch(() => {}),
       // Sans journal, le reste du tableau de bord vaut toujours.
       api<LogSettings>("GET", "/api/logs/settings").then((s) => (log = s)).catch(() => {}),
+      api<AlertList>("GET", "/api/alerts").then((a) => (alerts = a)).catch(() => {}),
     ];
     const list = loadConnectors(); // vide en cas d'échec : à n'afficher que si le reste répond
     try {
@@ -98,6 +100,9 @@
     // Muets, alors que des sites en dépendent.
     for (const c of connectors.filter((c) => c.enabled && c.users.length && !c.status.connected)) {
       out.push({ tone: "bad", text: t("dashboard.connector", { name: c.name, state: connectorState(c, $locale).text, users: c.users.join(", ") }), link: t("nav.connectors"), href: "#/connectors" });
+    }
+    for (const a of (alerts?.open ?? []).filter((a) => a.kind === "target")) {
+      out.push({ tone: "bad", text: t("dashboard.target", { site: a.subject, reason: t(`alerts.detail.${a.detail}`) }), link: t("nav.alerts"), href: "#/alerts" });
     }
     for (const c of data?.certificates ?? []) {
       if (c.state === "valid" || c.state === "pending") continue;
@@ -192,6 +197,7 @@
         {:else}
           <p class="empty">{t("dashboard.nothing")}</p>
         {/if}
+        {#if alerts?.channels === 0}<p class="empty">{t("dashboard.noAlerts")} <a href="#/alerts">{t("dashboard.setAlerts")}</a></p>{/if}
       </section>
       <section class="box">
         <h2>{t("hosts.state")}</h2>

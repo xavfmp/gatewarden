@@ -191,14 +191,8 @@ func (in alertInput) settings(previous store.AlertSettings) store.AlertSettings 
 
 // alertDetail résume les réglages pour le journal des changements, sans adresse.
 func alertDetail(a store.AlertSettings) string {
-	state := func(on bool) string {
-		if on {
-			return "on"
-		}
-		return "off"
-	}
-	return fmt.Sprintf("email: %s; ntfy: %s; webhook: %s; heartbeat: %s; off: %s; ignoredHosts: %d; wafThreshold: %d",
-		state(a.Email.Enabled), state(a.Ntfy.Enabled), state(a.Webhook.Enabled), state(a.Heartbeat.Enabled),
+	return fmt.Sprintf("email: %t; ntfy: %t; webhook: %t; heartbeat: %t; off: %s; ignoredHosts: %d; wafThreshold: %d",
+		a.Email.Enabled, a.Ntfy.Enabled, a.Webhook.Enabled, a.Heartbeat.Enabled,
 		strings.Join(a.Off, ", "), len(a.IgnoredHosts), a.WAFThreshold)
 }
 

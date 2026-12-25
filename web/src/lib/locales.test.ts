@@ -37,7 +37,7 @@ describe("traductions", () => {
 
   it("chaque action du journal est traduite", () => {
     const source = [...goFiles("../internal"), ...goFiles("../cmd")].map((f) => readFileSync(f, "utf8")).join("\n");
-    const actions = new Set([...source.matchAll(/"((?:host|dns|user|stream|certificate|backup|member|portal|directory|logs|connector)\.(?!(?:sock|html|db)")[a-z_]+)"/g)].map((m) => m[1]));
+    const actions = new Set([...source.matchAll(/"((?:host|dns|user|stream|certificate|backup|member|portal|directory|logs|connector|alerts)\.(?!(?:sock|html|db)")[a-z_]+)"/g)].map((m) => m[1]));
     expect(actions).toContain("stream.create");
     for (const action of actions) expect(Object.keys(fr), action).toContain(`action.${action}`);
   });
@@ -46,6 +46,15 @@ describe("traductions", () => {
     const causes = [...readFileSync("../internal/logs/cause.go", "utf8").matchAll(/cause\w+\s*= "(\w+)"/g)].map((m) => m[1]);
     expect(causes).toContain("refused");
     for (const cause of causes) expect(Object.keys(fr)).toContain(`requests.cause.${cause}`);
+  });
+
+  it("chaque sorte d'alerte et chaque précision ont un texte", () => {
+    const kinds = [...readFileSync("../internal/alert/alert.go", "utf8").matchAll(/^\t\w+\s*= "(\w+)"/gm)].map((m) => m[1]);
+    expect(kinds).toHaveLength(8);
+    for (const kind of kinds) for (const prefix of ["alerts.kind", "alerts.when"]) expect(Object.keys(fr)).toContain(`${prefix}.${kind}`);
+    const details = [...readFileSync("../internal/alert/probes.go", "utf8").matchAll(/return "(\w+)", true/g)].map((m) => m[1]);
+    expect(details).toContain("not_allowed");
+    for (const detail of details) expect(Object.keys(fr)).toContain(`alerts.detail.${detail}`);
   });
 
   it("chaque code d'erreur du serveur est traduit", () => {

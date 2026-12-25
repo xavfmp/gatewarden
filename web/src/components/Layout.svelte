@@ -10,7 +10,7 @@
     ["", [["#/", "nav.dashboard"]]],
     ["publish", [["#/hosts", "nav.hosts"], ["#/redirects", "nav.redirects"], ["#/notfound", "nav.notfound"], ["#/streams", "nav.streams"], ["#/connectors", "nav.connectors"]]],
     ["encrypt", [["#/certificates", "nav.certificates"], ["#/dns", "nav.dns"]]],
-    ["observe", [["#/requests", "nav.requests"], ["#/stats", "nav.stats"]]],
+    ["observe", [["#/requests", "nav.requests"], ["#/stats", "nav.stats"], ["#/alerts", "nav.alerts"]]],
     ["protect", [["#/security", "nav.security"], ["#/members", "nav.members"]]],
     ["manage", [["#/users", "nav.users"], ["#/audit", "nav.audit"], ["#/backup", "nav.backup"]]],
   ] as const;

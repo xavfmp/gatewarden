@@ -352,3 +352,20 @@ iframe.preview { width: 100%; height: 26rem; border: 1px solid var(--line); bord
 textarea.prose { font: inherit; }
 .panel ol { margin: 0 0 1rem; padding-left: 1.25rem; }
 .try { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 0.75rem; }
+
+/* Alertes : en cours et passées côte à côte, puis les réglages. */
+.alert.notice { border-left-color: var(--warn); }
+.pair, .alerting { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr)); gap: 1.25rem; align-items: start; margin-bottom: 1.25rem; }
+.tall { max-height: 22rem; overflow-y: auto; }
+.alerting .panel { max-width: none; }
+.channel { margin: 0; padding: 0.5rem 0 1rem; }
+.channel + .channel { border-top: 1px solid var(--line); }
+.channel > .check { font-weight: 600; }
+.try { display: flex; align-items: center; gap: 0.75rem; margin-top: 1rem; }
+.try button { flex: none; }
+button.link { padding: 0; border: 0; background: none; color: var(--accent); font-weight: 500; text-decoration: underline; }
+.check.kind { align-items: baseline; margin: 0.5rem 0; }
+.check.kind small { display: block; color: var(--muted); }
+.picks { max-height: 14rem; overflow-y: auto; }
+.picks .check { margin: 0.35rem 0; overflow-wrap: anywhere; }
+input.short, select.short { width: 9rem; }

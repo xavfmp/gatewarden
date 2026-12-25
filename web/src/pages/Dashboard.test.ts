@@ -136,4 +136,10 @@ describe("Dashboard", () => {
     expect((await screen.findByRole("link", { name: "Ajouter un hôte" })).getAttribute("href")).toBe("#/hosts");
     expect(screen.queryByRole("figure")).toBeNull();
   });
+
+  it("signale une cible muette, et que personne n'est prévenu", async () => {
+    open({ "/api/alerts": { open: [{ id: 1, kind: "target", subject: "a.fr", detail: "refused" }, { id: 2, kind: "waf", subject: "a.fr", detail: "" }], history: [], channels: 0 } });
+    expect(await screen.findByText(/a\.fr ne répond plus : connexion refusée/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Régler les alertes" }).getAttribute("href")).toBe("#/alerts");
+  });
 });
