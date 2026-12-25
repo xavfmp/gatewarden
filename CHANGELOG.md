@@ -3,7 +3,7 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` corrige ou ajoute sans rien demander.
 
-## 0.9.1 (à paraître)
+## 0.9.1 (2026-12-25)
 
 - **Pays des visiteurs** : il s'affiche à côté de l'adresse dans « Requêtes », « Sécurité » et
   « Statistiques », qui classe aussi les pays. « Plus de filtres » permet d'en chercher un seul.
