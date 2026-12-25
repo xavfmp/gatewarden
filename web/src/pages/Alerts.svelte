@@ -41,6 +41,7 @@
   /** Précision d'une alerte : la cause, ou le nombre. */
   function detail(a: Alert): string {
     if (a.kind === "errors" || a.kind === "waf") return t("alerts.count", { n: integer(a.count, $locale) });
+    if (a.kind === "backup") return a.detail ? t(`error.${a.detail}`) : "";
     return a.detail ? t(`alerts.detail.${a.detail}`) : "";
   }
 </script>

@@ -373,3 +373,11 @@ input.short, select.short { width: 9rem; }
 .bar { grid-column: 1 / -1; position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 1rem; padding: 0.75rem 0; background: var(--ground); border-top: 1px solid var(--line); }
 .channel .row select { width: 9.5rem; }
 .channel .row .port { width: 6rem; }
+
+/* Sauvegardes automatiques. */
+.auto h3 { margin: 1.75rem 0 0.5rem; }
+.auto h4 { margin: 1rem 0 0.4rem; }
+.auto td small { display: block; color: var(--muted); }
+.auto .row > input.grow { width: auto; }
+.auto .actions { display: flex; align-items: center; gap: 1rem; }
+.mono { overflow-wrap: anywhere; }

@@ -149,6 +149,37 @@ export interface AlertSettings {
   status: Record<string, { code: string; at: number }>;
 }
 
+/** Destinations des sauvegardes automatiques. */
+export type Destination = "folder" | "sftp" | "s3" | "webdav";
+
+/** Sauvegardes automatiques, sans les secrets. Heures en secondes Unix, 0 pour jamais. */
+export interface AutoBackup {
+  hour: number;
+  zone: string;
+  keep: { all: boolean; days: number; weeks: number; months: number };
+  folder: { enabled: boolean };
+  sftp: { enabled: boolean; host: string; port: number; user: string; dir: string; hostKey: string };
+  s3: { enabled: boolean; endpoint: string; region: string; bucket: string; prefix: string; accessKey: string };
+  webdav: { enabled: boolean; url: string; username: string };
+  version: number;
+  hasPassphrase: boolean;
+  hasS3Secret: boolean;
+  hasWebdavPassword: boolean;
+  publicKey: string;
+  fingerprint: string;
+  /** État des destinations activées ; code vide : le dernier essai a réussi. */
+  states: Partial<Record<Destination, { okAt: number; okName: string; okSize: number; triedAt: number; code: string; warning: string }>>;
+  next: number;
+  running: boolean;
+}
+
+/** Copies rangées dans une destination, la plus récente d'abord. */
+export interface Copies {
+  destination: Destination;
+  files: { name: string; size: number; at: number }[];
+  code: string;
+}
+
 /** Requêtes comptées sur une durée. */
 export interface Totals {
   requests: number;
@@ -381,6 +412,8 @@ export class ApiError extends Error {
     public code: string,
     public fields: FieldError[] = [],
     public detail = "",
+    /** Clé présentée par un serveur SSH, avec backup_host_key. */
+    public host: { key: string; fingerprint: string } | null = null,
   ) {
     super(code);
   }
@@ -415,7 +448,7 @@ async function send(method: string, path: string, body?: string | FormData, sign
   const data = await response.json().catch(() => null);
   const code: string = data?.error ?? "internal";
   if (code === "unauthorized") expired();
-  throw new ApiError(code, data?.fields ?? [], data?.detail ?? "");
+  throw new ApiError(code, data?.fields ?? [], data?.detail ?? "", data?.hostKey ? { key: data.hostKey, fingerprint: data.fingerprint } : null);
 }
 
 /** Appelle l'API et renvoie le corps décodé, ou lève ApiError. signal l'abandonne. */

@@ -2,7 +2,7 @@
 <script lang="ts">
   import Spark from "../components/Spark.svelte";
   import Traffic from "../components/Traffic.svelte";
-  import { ApiError, api, type AlertList, type Certificate, type Connector, type Host, type LogSettings, type SecurityStatus, type Stats } from "../lib/api";
+  import { ApiError, api, type AlertList, type AutoBackup, type Certificate, type Connector, type Host, type LogSettings, type SecurityStatus, type Stats } from "../lib/api";
   import { certificateOf } from "../lib/certificates";
   import type { Period } from "../lib/chart";
   import { connectorState, loadConnectors } from "../lib/connectors";
@@ -23,6 +23,7 @@
   let day = $state<Stats | null>(null); // dernières 24 heures, pour les alertes, quelle que soit la période vue
   let connectors = $state<Connector[]>([]);
   let alerts = $state<AlertList | null>(null);
+  let backups = $state<AutoBackup | null>(null);
   let error = $state(""), trafficError = $state("");
 
   // Relecture toute seule, page visible seulement. Une lecture coûte quelques millisecondes
@@ -39,6 +40,7 @@
       // Sans journal, le reste du tableau de bord vaut toujours.
       api<LogSettings>("GET", "/api/logs/settings").then((s) => (log = s)).catch(() => {}),
       api<AlertList>("GET", "/api/alerts").then((a) => (alerts = a)).catch(() => {}),
+      api<AutoBackup>("GET", "/api/backup/auto").then((b) => (backups = b)).catch(() => {}),
     ];
     const list = loadConnectors(); // vide en cas d'échec : à n'afficher que si le reste répond
     try {
@@ -114,6 +116,12 @@
       }
     }
     if (security) for (const key of warnings(security)) out.push({ tone: "warn", text: t(key, { address: security.crowdsec.sharedAddress }), link: t("nav.security"), href: "#/security" });
+    if (backups?.states) {
+      const states = Object.entries(backups.states);
+      const see = { link: t("nav.backup"), href: "#/backup" };
+      if (!states.length) out.push({ tone: "warn", text: t("dashboard.noBackup"), ...see });
+      for (const [name, s] of states) if (s.code) out.push({ tone: "bad", text: t("dashboard.backupFailed", { name: t(`auto.${name}`) }), detail: t(`error.${s.code}`), ...see });
+    }
     if (log) for (const w of logWarnings(log)) out.push({ tone: "warn", text: t(w.key, { ...w.params }) });
     return out.sort((a, b) => Number(a.tone === "warn") - Number(b.tone === "warn"));
   });

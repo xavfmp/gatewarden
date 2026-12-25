@@ -50,7 +50,7 @@ describe("traductions", () => {
 
   it("chaque sorte d'alerte et chaque précision ont un texte", () => {
     const kinds = [...readFileSync("../internal/alert/alert.go", "utf8").matchAll(/^\t\w+\s*= "(\w+)"/gm)].map((m) => m[1]);
-    expect(kinds).toHaveLength(8);
+    expect(kinds).toHaveLength(9);
     for (const kind of kinds) for (const prefix of ["alerts.kind", "alerts.when"]) expect(Object.keys(fr)).toContain(`${prefix}.${kind}`);
     const details = [...readFileSync("../internal/alert/probes.go", "utf8").matchAll(/return "(\w+)", true/g)].map((m) => m[1]);
     expect(details).toContain("not_allowed");

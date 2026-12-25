@@ -42,6 +42,17 @@ function open(replies: Record<string, unknown> = {}) {
 const tasks = async () => within((await screen.findByRole("heading", { name: "À traiter" })).parentElement!).queryAllByRole("listitem").map((li) => li.textContent!);
 
 describe("Dashboard", () => {
+  it("signale l'absence de sauvegarde automatique, ou son échec", async () => {
+    open({ "/api/backup/auto": { states: {} } });
+    expect((await tasks()).join()).toContain("Aucune sauvegarde automatique.");
+    cleanup();
+    open({ "/api/backup/auto": { states: { s3: { code: "backup_full" }, sftp: { code: "" } } } });
+    const list = (await tasks()).join();
+    expect(list).toContain("La dernière sauvegarde automatique a échoué : Stockage S3.");
+    expect(list).toContain("Plus de place");
+    expect(list).not.toContain("SFTP");
+  });
+
   it("explique les chiffres : évolution, part et heure du pic", async () => {
     open();
     const total = await screen.findByRole("link", { name: /^1\s200$/, description: "" });

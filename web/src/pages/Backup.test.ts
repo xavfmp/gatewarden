@@ -25,6 +25,8 @@ function serve(answer: () => Response, before = 2) {
   return spy;
 }
 const sent = (spy: ReturnType<typeof serve>, path: string) => spy.mock.calls.filter(([p]) => p === path);
+/** Tous les appels, sauf la lecture des sauvegardes automatiques, en haut de la page. */
+const asked = (spy: ReturnType<typeof serve>) => spy.mock.calls.map(([p]) => p).filter((p) => p !== "/api/backup/auto");
 const refuse = (status: number, error: string) => () => new Response(JSON.stringify({ error }), { status });
 
 beforeEach(() => {
@@ -53,7 +55,7 @@ describe("Sauvegarde", () => {
     await fill("une phrase secrete");
     await fireEvent.click(button("Télécharger la sauvegarde"));
     expect(screen.getByText("Les deux phrases sont différentes.")).toBeTruthy();
-    expect(spy).not.toHaveBeenCalled();
+    expect(asked(spy)).toEqual([]);
   });
 
   it("télécharge une seule fois sur un double clic, puis vide les secrets", async () => {
@@ -104,7 +106,7 @@ describe("Restauration", () => {
   it("demande confirmation, attend le redémarrage, puis renvoie à la connexion", async () => {
     const spy = serve(() => new Response('{"ok":true}', { status: 202 }), 4);
     await fill();
-    expect(spy).not.toHaveBeenCalled();
+    expect(asked(spy)).toEqual([]);
     const dialog = screen.getByRole("alertdialog");
     expect(dialog.textContent).toContain("comptes");
     await fireEvent.click(dialog.querySelector(".danger")!);
@@ -139,7 +141,7 @@ describe("Restauration", () => {
     await fireEvent.click(button("Restaurer"));
     expect(screen.getByText("Fichier trop gros : 64 Mio au plus.")).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(spy).not.toHaveBeenCalled();
+    expect(asked(spy)).toEqual([]);
   });
 });
 

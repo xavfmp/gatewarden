@@ -9,7 +9,7 @@
 
   let { settings, hosts, status, onsaved }: { settings: AlertSettings; hosts: Host[]; /** derniers envois, relus régulièrement */ status: AlertSettings["status"]; onsaved: (s: AlertSettings) => void } = $props();
   let t = $derived(translator($locale));
-  const kinds = ["connector", "target", "certificate", "errors", "waf", "config", "crowdsec", "disk"];
+  const kinds = ["connector", "target", "certificate", "errors", "waf", "config", "crowdsec", "disk", "backup"];
   const ports: Record<string, number> = { tls: 465, starttls: 587, none: 25 };
 
   /** Nom de sujet impossible à deviner. */

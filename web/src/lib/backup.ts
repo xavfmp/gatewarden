@@ -13,6 +13,15 @@ export function insecure({ protocol, hostname }: { protocol: string; hostname: s
   return protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(hostname);
 }
 
+/** Remet un fichier au navigateur, qui le télécharge. */
+export function saveFile({ blob, name }: { blob: Blob; name: string }): void {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000); // le temps que le navigateur le lise
+}
+
 /** Attend qu'un autre processus que before réponde ; faux s'il ne vient pas. */
 export async function restarted(before: string): Promise<boolean> {
   const deadline = Date.now() + restartDelays.limit;

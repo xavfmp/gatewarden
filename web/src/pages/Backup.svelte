@@ -1,8 +1,9 @@
-<!-- Sauvegarde chiffrée de toute l'installation, et restauration. -->
+<!-- Sauvegardes chiffrées de toute l'installation, automatiques ou non, et restauration. -->
 <script lang="ts">
+  import AutoBackup from "../components/AutoBackup.svelte";
   import RestoreForm from "../components/RestoreForm.svelte";
   import { ApiError, download } from "../lib/api";
-  import { insecure } from "../lib/backup";
+  import { insecure, saveFile } from "../lib/backup";
   import { locale, translator } from "../lib/i18n";
 
   let { onrestored = () => {} }: { onrestored?: () => void } = $props();
@@ -24,14 +25,10 @@
     if (error) return;
     busy = true;
     try {
-      const { blob, name } = await download("/api/backup", { password, passphrase });
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 60_000); // le temps que le navigateur le lise
+      const file = await download("/api/backup", { password, passphrase });
+      saveFile(file);
       passphrase = again = password = "";
-      saved = name;
+      saved = file.name;
     } catch (e) {
       error = (e as ApiError).code;
     } finally {
@@ -52,8 +49,10 @@
 <h1>{t("backup.title")}</h1>
 {#if insecure(location)}<p class="alert">{t("backup.insecure")}</p>{/if}
 
+<AutoBackup />
+
 <form class="panel" onsubmit={save} novalidate>
-  <h2>{t("backup.save")}</h2>
+  <h2>{t("backup.manual")}</h2>
   <p>{t("backup.content")}</p>
   {#if error && !field}<div class="alert" role="alert">{t(`error.${error}`)}</div>{/if}
   {#if saved}<p class="ok" role="status">{t("backup.done", { name: saved })}</p>{/if}
