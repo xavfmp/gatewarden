@@ -1,6 +1,7 @@
 package caddycfg
 
 import (
+	_ "embed"
 	"fmt"
 	"slices"
 	"strings"
@@ -104,6 +105,12 @@ func wafActive(h host.Host) bool {
 	return h.Kind == host.KindProxy && (h.WAF == host.WAFObserve || h.WAF == host.WAFBlock)
 }
 
+// blockedPage est la page d'un visiteur refusé par le WAF. Elle est servie à l'adresse du
+// site : ni script, ni autre fichier. Caddy y remplace {http.error.id}.
+//
+//go:embed blocked.html
+var blockedPage string
+
 // errorRoutes renvoie ce que Caddy fait quand il répond lui-même à la place du site :
 // noter la cause dans la ligne de la requête, et montrer la page de refus du WAF. Sans
 // elle, le visiteur verrait une page vide ; sa référence est celle du journal et de
@@ -116,15 +123,19 @@ func errorRoutes(hosts []host.Host, o Options) any {
 		routes = append(routes, object{"handle": []any{logField(fieldCause, "{http.error.message}")}})
 	}
 	if slices.ContainsFunc(hosts, func(h host.Host) bool { return h.Enabled && wafActive(h) }) {
-		routes = append(routes, object{
-			"terminal": true,
-			"match":    []any{object{"expression": "{http.error.message}.startsWith('interruption triggered by rule')"}},
-			"handle": []any{object{
-				"handler": "static_response", "status_code": "{http.error.status_code}",
-				"headers": object{"Content-Type": []string{"text/plain; charset=utf-8"}, "Cache-Control": []string{"no-store"}},
-				"body":    "Requête bloquée par le pare-feu. Référence : {http.error.id}\nRequest blocked by the firewall. Reference: {http.error.id}\n",
-			}},
-		})
+		blocked := object{"expression": "{http.error.message}.startsWith('interruption triggered by rule')"}
+		answer := func(match object, contentType, body string) object {
+			return object{"terminal": true, "match": []any{match}, "handle": []any{object{
+				"handler": "static_response", "status_code": "{http.error.status_code}", "body": body,
+				"headers": object{"Content-Type": []string{contentType + "; charset=utf-8"}, "Cache-Control": []string{"no-store"}, "Vary": []string{"Accept"},
+					"X-Content-Type-Options": []string{"nosniff"}, "Content-Security-Policy": []string{"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'"}},
+			}}}
+		}
+		// Un navigateur qui ouvre une page demande du HTML. Applications, API et scripts
+		// d'une page ont le texte seul.
+		routes = append(routes,
+			answer(object{"expression": blocked["expression"], "header": object{"Accept": []string{"*text/html*"}}}, "text/html", blockedPage),
+			answer(blocked, "text/plain", "Requête bloquée par le pare-feu. Référence : {http.error.id}\nRequest blocked by the firewall. Reference: {http.error.id}\n"))
 	}
 	if routes == nil {
 		return nil

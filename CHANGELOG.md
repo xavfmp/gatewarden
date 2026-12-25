@@ -8,6 +8,8 @@ demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 - Pare-feu applicatif : une requête en **texte brut** (`text/plain`) n'est plus signalée pour
   son seul type. Les navigateurs annoncent ainsi les mesures d'audience de nombreux outils ;
   en mode blocage, elles étaient perdues. Leur contenu reste analysé.
+- Un visiteur bloqué par le pare-feu voit une **vraie page**, claire ou sombre, en français et
+  en anglais, avec sa référence. Les applications et les API reçoivent toujours le texte seul.
 - Page « Sécurité » : la partie **CrowdSec** devient aussi compacte que l'autre, avec chiffres
   clés, une ligne par adresse bannie, recherche, et commande de levée du bannissement au clic.
 - Page « Sécurité » : la règle des types de contenu porte un nom clair, et son conseil dit que

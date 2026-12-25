@@ -194,6 +194,15 @@ try {
   if ((await text()).includes("secret")) problems.push("valeur d'un paramètre affichée");
   console.log("requêtes signalées, au clavier aussi : ok");
 
+  // La page d'un visiteur bloqué, sur ordinateur et sur téléphone.
+  await open("http://blog.site.test/?q=%3Cscript%3Ealert(1)%3C/script%3E");
+  await sees("Requête bloquée");
+  await shot("bloque");
+  await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await shot("bloque-sombre");
+  await cdp("Emulation.setEmulatedMedia", { features: [] });
+  console.log("page de refus : ok");
+
   // --- CrowdSec n'est pas sur ce banc : ses réponses sont imitées, pour la mise en page.
   const reasons = ["crowdsecurity/http-probing", "crowdsecurity/http-crawl-non_statics", "crowdsecurity/CVE-2017-9841", "crowdsecurity/http-bad-user-agent"];
   const bans = Array.from({ length: 45 }, (_, i) => ({ address: i % 9 ? `198.51.100.${i}` : `2001:db8:85a3:8d3:1319:8a2e:370:${7000 + i}`, reason: reasons[(i * i) % 4], until: Date.now() / 1000 + 9000 }));
@@ -206,6 +215,7 @@ try {
   await sees("Adresses bannies ici");
   await press("2001:db8:85a3:8d3:1319:8a2e:370:7000");
   await sees("cscli decisions delete");
+  await sees("/page-11/"); // la liste du dessus, qui pousserait celle-ci
   await run("document.querySelector('h2.next').scrollIntoView()");
   await shot("admin-crowdsec");
   await cdp("Page.removeScriptToEvaluateOnNewDocument", { identifier });

@@ -542,3 +542,41 @@ func TestWAFWithoutDisk(t *testing.T) {
 		t.Error("échec absent du journal")
 	}
 }
+
+// TestBlockedPage : un navigateur a une page, une application un texte, avec la référence
+// du journal ; rien de ce qu'a envoyé le visiteur n'y figure.
+func TestBlockedPage(t *testing.T) {
+	events := waf.NewCollector(500, io.Discard)
+	s := serveWith(t, Options{}, events, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}), h(1, "a.fr", protected(host.WAFBlock)))
+	for accept, want := range map[string]string{
+		"text/html,application/xhtml+xml,*/*;q=0.8": "text/html; charset=utf-8",
+		"application/json":                          "text/plain; charset=utf-8",
+		"*/*":                                       "text/plain; charset=utf-8",
+	} {
+		req, _ := http.NewRequest("GET", "http://"+s.addr+attack+"&x=%3Cscript%3Eforge", nil)
+		req.Host = "a.fr"
+		req.Header.Set("Accept", accept)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		body := string(data)
+		if resp.StatusCode != 403 || resp.Header.Get("Content-Type") != want || resp.Header.Get("Vary") != "Accept" || resp.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s : %d %v", accept, resp.StatusCode, resp.Header)
+		}
+		known := func() bool {
+			return slices.ContainsFunc(events.Recent(), func(e waf.Event) bool { return strings.Contains(body, e.Ref) })
+		}
+		for deadline := time.Now().Add(2 * time.Second); !known() && time.Now().Before(deadline); {
+			time.Sleep(5 * time.Millisecond)
+		}
+		if !known() || strings.Contains(body, "forge") || strings.Contains(body, "{http.") {
+			t.Errorf("%s : %s", accept, body)
+		}
+		if strings.HasPrefix(want, "text/html") && !strings.Contains(body, "place-content: center;") {
+			t.Error("styles abîmés par les remplacements de Caddy")
+		}
+	}
+}
