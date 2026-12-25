@@ -6,7 +6,7 @@
   import { locale, translator } from "../lib/i18n";
   import { integer, moment } from "../lib/format";
   import { requestsLink } from "../lib/requests";
-  import { type EventGroup, groupEvents, topSite, warnings } from "../lib/security";
+  import { type BannedAddress, type EventGroup, groupBans, groupEvents, topReason, topSite, warnings } from "../lib/security";
 
   // « #/security?ref=… » ouvre la page sur une requête.
   let { hash = "" }: { hash?: string } = $props();
@@ -56,6 +56,14 @@
     const family = String(r.id).slice(0, 3);
     return t(`security.rule.${families.includes(family) ? family : "other"}`);
   }
+
+  const maxBans = 200; // au plus, dans la réponse de l'API (voir crowdsec/client.go)
+  let banned = $derived(groupBans(bans ?? []));
+  let reason = $derived(topReason(banned));
+  let banSearch = $state("");
+  let banLimit = $state(pageSize);
+  let openedBan = $state<string | null>(null);
+  let matching = $derived(banned.filter((b) => `${b.address} ${b.reasons.join(" ")}`.toLowerCase().includes(banSearch.trim().toLowerCase())));
 
   /** Conseils pour un groupe, chacun une seule fois. */
   function hintsOf(g: EventGroup): string[] {
@@ -107,6 +115,21 @@
   }
 </script>
 
+{#snippet ban(b: BannedAddress, open: boolean)}
+  <tr class={{ open }}>
+    <td><button type="button" class="line" aria-expanded={open} onclick={() => (openedBan = open ? null : b.address)}><strong>{b.address}</strong></button></td>
+    <td class="cut" title={b.reasons.join(", ")}>{b.reasons[0]}{#if b.reasons.length > 1}{" "}<span class="meta">{t("security.more", { n: b.reasons.length - 1 })}</span>{/if}</td>
+    <td class="number">{new Date(b.until * 1000).toLocaleString($locale, { dateStyle: "short", timeStyle: "short" })}</td>
+  </tr>
+  {#if open}
+    <tr class="more"><td colspan="3">
+      {#if b.reasons.length > 1}<p>{b.reasons.join(", ")}</p>{/if}
+      <p>{t("crowdsec.unban")} <code>{unban(b.address)}</code></p>
+      <p><a href={requestsLink({ ip: b.address })}>{t("crowdsec.requests")}</a></p>
+    </td></tr>
+  {/if}
+{/snippet}
+
 <div class="heading">
   <h1>{t("nav.security")}</h1>
   <button type="button" class="quiet" onclick={() => { error = null; load(); }}>{t("security.refresh")}</button>
@@ -143,7 +166,7 @@
   </div>
   {#if groups.length}
     <div class="box">
-      <table class="list signals">
+      <table class="list signals flagged">
         <thead><tr><th>{t("security.path")}</th><th>{t("security.outcome")}</th><th>{t("security.reasons")}</th><th>{t("security.from")}</th><th class="number">{t("nav.requests")}</th><th class="number">{t("security.last")}</th></tr></thead>
         <tbody>
           {#each lines as { g, e, why, open } (g.key)}
@@ -206,18 +229,31 @@
   {#if status.crowdsec.state === "disabled"}
     <p class="empty">{t("security.crowdsecMissing")}</p>
   {:else}
-    <p>{t(`crowdsec.state.${status.crowdsec.state}`)} {t("crowdsec.active", { count: status.crowdsec.active })}</p>
-    {#if bans?.length}
-      <ul class="routes">
-        {#each bans as b (b.address + b.reason + b.until)}
-          <li>
-            <div class="route"><strong>{b.address}</strong><span class="target">{b.reason}</span></div>
-            <span class="meta">{t("crowdsec.until", { date: new Date(b.until * 1000).toLocaleString($locale) })}</span>
-            <a href={requestsLink({ ip: b.address })}>{t("nav.requests")}</a>
-            <small class="command">{t("crowdsec.unban")} <code>{unban(b.address)}</code></small>
-          </li>
-        {/each}
-      </ul>
+    <dl class="kpis box">
+      <div class="named"><dt>{t("hosts.state")}</dt><dd><strong class={status.crowdsec.state === "ok" ? "ok" : "bad"}>{t(`crowdsec.state.${status.crowdsec.state}`)}</strong></dd></div>
+      <div><dt>{t("crowdsec.kpi.active")}</dt><dd><strong>{integer(status.crowdsec.active, $locale)}</strong><small>{t("crowdsec.kpi.activeHelp")}</small></dd></div>
+      {#if bans}<div><dt>{t("crowdsec.kpi.here")}</dt><dd><strong>{integer(banned.length, $locale)}</strong><small>{t(bans.length >= maxBans ? "crowdsec.kpi.capped" : "crowdsec.kpi.hereHelp", { n: maxBans })}</small></dd></div>{/if}
+      {#if reason}<div class="named"><dt>{t("crowdsec.kpi.reason")}</dt><dd><strong title={reason.reason}>{reason.reason}</strong><small>{t("crowdsec.kpi.reasonCount", { n: integer(reason.count, $locale) })}</small></dd></div>{/if}
+    </dl>
+    {#if banned.length}
+      {#if banned.length > pageSize}
+        <div class="tools"><input class="search" type="search" bind:value={banSearch} oninput={() => (banLimit = pageSize)} placeholder={t("crowdsec.search")} aria-label={t("crowdsec.search")} /></div>
+      {/if}
+      {#if matching.length}
+        <div class="box">
+          <table class="list signals bans">
+            <thead><tr><th>{t("crowdsec.address")}</th><th>{t("security.reasons")}</th><th class="number">{t("crowdsec.end")}</th></tr></thead>
+            <tbody>
+              {#each matching.slice(0, banLimit) as b (b.address)}
+                {@render ban(b, openedBan === b.address)}
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {:else}
+        <p class="empty">{t("crowdsec.noMatch")}</p>
+      {/if}
+      {#if matching.length > banLimit}<p class="after"><button type="button" class="quiet" onclick={() => (banLimit += pageSize)}>{t("security.showMore", { n: matching.length - banLimit })}</button></p>{/if}
     {:else if bans}
       <p class="empty">{t("crowdsec.noBans")}</p>
     {/if}

@@ -1,5 +1,5 @@
 /** Protections : avertissements, communs au tableau de bord et à la page Sécurité, et requêtes signalées. */
-import type { SecurityEvent, SecurityStatus, WafRule } from "./api";
+import type { Ban, SecurityEvent, SecurityStatus, WafRule } from "./api";
 
 /** Clés de traduction des problèmes en cours. */
 export function warnings({ waf, crowdsec }: SecurityStatus): string[] {
@@ -60,4 +60,32 @@ export function topSite(events: SecurityEvent[]): { host: string; count: number 
   const counts = new Map<string, number>();
   for (const { host } of events) if (host) counts.set(host, (counts.get(host) ?? 0) + 1);
   return [...counts].map(([host, count]) => ({ host, count })).sort((a, b) => b.count - a.count)[0];
+}
+
+/** Adresse bannie, avec toutes ses raisons, sans le nom de leur auteur. */
+export interface BannedAddress {
+  address: string;
+  reasons: string[];
+  until: number; // fin du dernier bannissement, secondes Unix
+}
+
+/** Rassemble les bannissements d'une même adresse : la lever les retire tous. */
+export function groupBans(bans: Ban[]): BannedAddress[] {
+  const groups = new Map<string, BannedAddress>();
+  for (const b of bans) {
+    let g = groups.get(b.address);
+    if (!g) groups.set(b.address, (g = { address: b.address, reasons: [], until: 0 }));
+    // « crowdsecurity/http-probing » : le début est le même presque partout.
+    const reason = b.reason.replace(/^crowdsecurity\//, "");
+    if (!g.reasons.includes(reason)) g.reasons.push(reason);
+    g.until = Math.max(g.until, b.until);
+  }
+  return [...groups.values()];
+}
+
+/** Raison donnée pour le plus d'adresses, ou undefined. */
+export function topReason(groups: BannedAddress[]): { reason: string; count: number } | undefined {
+  const counts = new Map<string, number>();
+  for (const g of groups) for (const reason of g.reasons) counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  return [...counts].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count)[0];
 }

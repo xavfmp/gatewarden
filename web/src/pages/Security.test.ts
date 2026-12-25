@@ -146,10 +146,28 @@ describe("Security", () => {
   }
 
   it("liste les adresses bannies et la commande pour lever chaque bannissement", async () => {
-    openWith({}, [{ address: "198.51.100.7", reason: "essai", until: 1798097172 }, { address: "203.0.113.0/24", reason: "sonde", until: 1798097172 }]);
-    expect(await screen.findByText("docker compose exec crowdsec cscli decisions delete --ip 198.51.100.7")).toBeTruthy();
+    openWith({}, [{ address: "198.51.100.7", reason: "essai", until: 1798097172 }, { address: "203.0.113.0/24", reason: "crowdsecurity/sonde", until: 1798097172 },
+      { address: "203.0.113.0/24", reason: "essai", until: 1798197172 }]);
+    await screen.findByText("Adresses bannies ici");
+    expect(document.querySelectorAll(".bans > tbody > tr").length).toBe(2); // une ligne par adresse
+    expect(screen.getByText("adresses : 2")).toBeTruthy(); // « essai », la raison la plus fréquente
+    expect(document.querySelector("code")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "198.51.100.7" }));
+    expect(screen.getByText("docker compose exec crowdsec cscli decisions delete --ip 198.51.100.7")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "203.0.113.0/24" }));
+    expect(screen.getByText("sonde, essai")).toBeTruthy();
     expect(screen.getByText("docker compose exec crowdsec cscli decisions delete --range 203.0.113.0/24")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("limite la liste des adresses bannies, et la cherche", async () => {
+    openWith({}, Array.from({ length: 30 }, (_, i) => ({ address: `198.51.100.${i}`, reason: i === 29 ? "sonde" : "essai", until: 1798097172 })));
+    const rows = () => document.querySelectorAll(".bans > tbody > tr").length;
+    await screen.findByRole("button", { name: "Afficher plus (20)" });
+    expect(rows()).toBe(10);
+    await fireEvent.input(screen.getByRole("searchbox", { name: "Adresse ou raison" }), { target: { value: "SONDE" } });
+    expect(rows()).toBe(1);
+    expect(screen.getByRole("button", { name: "198.51.100.29" })).toBeTruthy();
   });
 
   it("prévient quand CrowdSec ne protège plus", async () => {

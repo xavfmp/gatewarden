@@ -194,6 +194,23 @@ try {
   if ((await text()).includes("secret")) problems.push("valeur d'un paramètre affichée");
   console.log("requêtes signalées, au clavier aussi : ok");
 
+  // --- CrowdSec n'est pas sur ce banc : ses réponses sont imitées, pour la mise en page.
+  const reasons = ["crowdsecurity/http-probing", "crowdsecurity/http-crawl-non_statics", "crowdsecurity/CVE-2017-9841", "crowdsecurity/http-bad-user-agent"];
+  const bans = Array.from({ length: 45 }, (_, i) => ({ address: i % 9 ? `198.51.100.${i}` : `2001:db8:85a3:8d3:1319:8a2e:370:${7000 + i}`, reason: reasons[(i * i) % 4], until: Date.now() / 1000 + 9000 }));
+  const { identifier } = await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `{ const real = fetch; window.fetch = async (path, o) => {
+    if (path === "/api/security/bans") return new Response(${JSON.stringify(JSON.stringify([...bans, { ...bans[0], reason: "manual ban" }]))});
+    const r = await real(path, o);
+    return path === "/api/security/status" ? new Response(JSON.stringify({ ...await r.json(), crowdsec: { state: "ok", protected: 1, active: 15234, populated: true, sharedAddress: "" } })) : r;
+  }; }` });
+  await open(`${ADMIN}/?7#/security`);
+  await sees("Adresses bannies ici");
+  await press("2001:db8:85a3:8d3:1319:8a2e:370:7000");
+  await sees("cscli decisions delete");
+  await run("document.querySelector('h2.next').scrollIntoView()");
+  await shot("admin-crowdsec");
+  await cdp("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  console.log("adresses bannies, au clavier aussi : ok");
+
   // --- Connecteur : créé, lancé avec le fichier affiché, puis employé par un site.
   const fill = (selector, value) => run(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await open(`${ADMIN}/?6#/connectors`);

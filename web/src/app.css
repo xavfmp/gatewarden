@@ -218,11 +218,14 @@ textarea { font-family: ui-monospace, monospace; font-size: 0.85rem; resize: ver
 .kpis.box { margin-bottom: 1.25rem; border-top: 1px solid var(--line); }
 .kpis .named strong { grid-column: 1 / -1; font-size: 1.15rem; line-height: 2.34rem; overflow: hidden; text-overflow: ellipsis; }
 .signals { table-layout: fixed; font-size: 0.875rem; }
-.signals > thead th:nth-child(2) { width: 5.75rem; }
-.signals > thead th:nth-child(3) { width: 21%; }
-.signals > thead th:nth-child(4) { width: 8.5rem; }
-.signals > thead th:nth-child(5) { width: 5.5rem; }
-.signals > thead th:nth-child(6) { width: 10rem; }
+.flagged > thead th:nth-child(2) { width: 5.75rem; }
+.flagged > thead th:nth-child(3) { width: 21%; }
+.flagged > thead th:nth-child(4) { width: 8.5rem; }
+.flagged > thead th:nth-child(5) { width: 5.5rem; }
+.flagged > thead th:nth-child(6) { width: 10rem; }
+.bans > thead th:first-child { width: 40%; }
+.bans > thead th:last-child { width: 11rem; }
+.bans tr.more p { margin: 0 0 0.5rem; white-space: normal; overflow-wrap: anywhere; }
 .signals .cut { overflow: hidden; text-overflow: ellipsis; }
 .signals button.line { display: flex; gap: 0.6rem; width: 100%; padding: 0; border: 0; background: none; color: inherit; font-weight: 400; text-align: left; }
 .signals button.line::before { content: "▸"; color: var(--muted); }
@@ -240,12 +243,12 @@ textarea { font-family: ui-monospace, monospace; font-size: 0.85rem; resize: ver
 .signals .parts .cut { max-width: 9rem; }
 .signals .advice { margin: 0 0 0.75rem; padding-left: 0.75rem; border-left: 3px solid var(--warn); white-space: normal; max-width: 60rem; }
 @media (max-width: 1250px) {
-  .signals > thead th:nth-child(2) { width: 5rem; }
-  .signals > thead th:nth-child(3) { width: 18%; }
-  .signals > thead th:nth-child(4) { width: 7rem; }
-  .signals > thead th:nth-child(5) { width: 5rem; }
-  .signals > thead th:nth-child(6) { width: 9.5rem; }
-  .signals button.line { flex-wrap: wrap; gap: 0 0.6rem; }
+  .flagged > thead th:nth-child(2) { width: 5rem; }
+  .flagged > thead th:nth-child(3) { width: 18%; }
+  .flagged > thead th:nth-child(4) { width: 7rem; }
+  .flagged > thead th:nth-child(5) { width: 5rem; }
+  .flagged > thead th:nth-child(6) { width: 9.5rem; }
+  .flagged button.line { flex-wrap: wrap; gap: 0 0.6rem; }
   .signals button.line > .target { flex: 1 0 100%; }
   .signals .parts { grid-template-columns: minmax(0, 1fr); }
 }
