@@ -343,7 +343,8 @@ dessus dans « Requêtes » ne garde que ce pays, et « Statistiques » les clas
   [DB-IP](https://db-ip.com) et n'est refaite qu'à chaque version de Gatewarden : une adresse qui
   a changé de main depuis peut montrer son ancien pays.
 - **Ce n'est pas la position du visiteur**, mais le pays déclaré pour son adresse. Un VPN, un
-  hébergeur ou certains opérateurs mobiles montrent le leur.
+  hébergeur ou certains opérateurs mobiles montrent le leur. La base se trompe parfois :
+  en décembre 2026, elle place au Canada une plage IPv6 de Google.
 - **Pas de pays :** adresse de votre réseau local, ou inconnue de la base. Si aucun visiteur n'en
   a, Gatewarden ne voit sans doute pas leur vraie adresse, mais celle d'un autre proxy ou du
   réseau Docker.

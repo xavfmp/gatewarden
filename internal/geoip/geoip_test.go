@@ -69,7 +69,7 @@ func TestBuildRefuses(t *testing.T) {
 // TestEmbedded : la base livrée est entière, et juste pour des adresses qui ne
 // changent pas de pays. Elle échoue si l'on a oublié « sh scripts/countries.sh ».
 func TestEmbedded(t *testing.T) {
-	for ip, want := range map[string]string{"8.8.8.8": "US", "193.0.6.139": "NL", "2001:4860:4860::8888": "US", "192.168.1.2": "", "10.0.0.1": "", "fd00::1": "", "127.0.0.1": ""} {
+	for ip, want := range map[string]string{"8.8.8.8": "US", "193.0.6.139": "NL", "2001:67c:2e8:22::c100:68b": "NL", "192.168.1.2": "", "10.0.0.1": "", "fd00::1": "", "127.0.0.1": ""} {
 		if got := Country(ip); got != want {
 			t.Errorf("%s : %q, attendu %q", ip, got, want)
 		}

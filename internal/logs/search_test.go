@@ -415,7 +415,7 @@ func TestCountries(t *testing.T) {
 		Request{At: at, Site: "a.fr", IP: "193.0.6.139"},
 		Request{At: at, Site: "a.fr", IP: "8.8.8.0"}, // fin effacée
 		Request{At: at, Site: "a.fr", IP: "192.168.1.2"},
-		Request{At: at, Site: "b.fr", IP: "2001:4860:4860::8888"},
+		Request{At: at, Site: "b.fr", IP: "2620:0:861:1::1"},
 	)
 	for country, want := range map[string][]int64{"": {5, 4, 3, 2, 1}, "US": {5, 3, 1}, "NL": {2}, "FR": {}, NoCountry: {4}} {
 		p, err := l.Search(t.Context(), Filter{Country: country})

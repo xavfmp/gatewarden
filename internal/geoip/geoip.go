@@ -45,7 +45,7 @@ type DB struct {
 	v4, v6 family
 }
 
-// shipped lit la base livrée, à la première demande : environ 3 Mio de mémoire.
+// shipped lit la base livrée, à la première demande : environ 6 Mio de mémoire.
 var shipped = sync.OnceValue(func() *DB {
 	db, err := Read(bytes.NewReader(embedded))
 	if err != nil {
