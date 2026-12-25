@@ -35,6 +35,7 @@ func TestHostRoundTrip(t *testing.T) {
 	h.TargetPort = 9000
 	h.Security = host.Security{WAF: host.WAFObserve, WAFBodyMiB: 3, WAFFileMiB: 400, WAFBinary: true, WAFExclusions: []int{}, CrowdSec: true}
 	h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath = host.KindRedirect, "https://c.fr", 302, true
+	h.Page = host.Page{Title: "Fermé", Message: "Retour en mai", HTML: "<p>à moi"}
 	if err := write(s, func(tx *sql.Tx) error { return UpdateHost(tx, h) }); err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>{{html .Title}}</title>
+<style>
+/* Couleurs claires, puis sombres : --mark est la couleur du trait et de l'image. */
+:root { --ground: #eef1f0; --surface: #fff; --ink: #15232b; --muted: #546770; --line: #cdd6d5; --mark: #1c7a63; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) {
+  :root { --ground: #0f191e; --surface: #17252c; --ink: #e2eae8; --muted: #93a8ad; --line: #2d434c; --mark: #56c7a7; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 1.5rem; background: var(--ground); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif; }
+main { width: 100%; max-width: 36rem; background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--mark); border-radius: 6px; padding: 2rem; overflow-wrap: anywhere; }
+svg { display: block; width: 2.75rem; height: 2.75rem; color: var(--mark); }
+h1 { margin: 1rem 0 0.5rem; font-size: 1.6rem; line-height: 1.25; }
+h2 { margin: 0 0 0.25rem; font-size: 1.05rem; }
+p { margin: 0; white-space: pre-line; }
+section { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); color: var(--muted); }
+</style>
+<main>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>
+  <h1>{{html .Title}}</h1>
+  <p>{{html .Message}}</p>
+{{- if .English}}
+  <section lang="en">
+    <h2>Page not found</h2>
+    <p>There is nothing at this address. Check it, or contact the person who gave it to you.</p>
+  </section>
+{{- end}}
+</main>
+</html>

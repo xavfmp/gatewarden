@@ -142,6 +142,10 @@ func internalError(w http.ResponseWriter, err error) {
 	fail(w, http.StatusInternalServerError, "internal")
 }
 
+// maxJSON borne un corps JSON : la page d'un domaine en 404 (host.MaxPageHTML), dont
+// l'écriture en JSON peut doubler la taille, y tient avec le reste de la fiche.
+const maxJSON = 256 << 10
+
 // readJSON décode le corps dans v. Exiger ce type de contenu empêche un
 // formulaire d'un autre site de déclencher une action.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -149,7 +153,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 		fail(w, http.StatusUnsupportedMediaType, "bad_request")
 		return false
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(v); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSON)).Decode(v); err != nil {
 		fail(w, http.StatusBadRequest, "bad_request")
 		return false
 	}

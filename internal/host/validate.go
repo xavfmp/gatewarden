@@ -58,6 +58,10 @@ func (h *Host) Normalize() {
 	if h.Kind != KindRedirect {
 		h.RedirectURL, h.RedirectCode, h.KeepPath = "", 0, false
 	}
+	if h.Kind != KindNotFound {
+		h.Page = Page{}
+	}
+	h.Page.normalize()
 }
 
 // Validate renvoie les saisies refusées, au plus une par champ. L'hôte doit
@@ -90,6 +94,7 @@ func (h Host) Validate() []FieldError {
 			add("redirectCode", "invalid")
 		}
 	case KindNotFound:
+		h.Page.validate(add)
 	case KindPortal:
 		h.validatePortal(add)
 	default:

@@ -59,7 +59,8 @@ func queryHosts(ctx context.Context, q querier, id int64) ([]host.Host, error) {
 		       h.http3, h.skip_target_verify, h.enabled, h.version, h.dns_account_id,
 		       h.kind, h.redirect_url, h.redirect_code, h.keep_path, h.certificate_id, h.waf, h.waf_body_mib, h.waf_file_mib,
 		       h.waf_methods, h.waf_binary, h.waf_exclusions, h.crowdsec,
-		       h.access, h.access_groups, h.access_members, h.access_passkey, h.access_paths, h.log, h.connector_id, d.domain
+		       h.access, h.access_groups, h.access_members, h.access_passkey, h.access_paths, h.log, h.connector_id,
+		       h.page_title, h.page_message, h.page_html, d.domain
 		FROM hosts h JOIN host_domains d ON d.host_id = h.id
 		WHERE ?1 = 0 OR h.id = ?1
 		ORDER BY h.id, d.position`, id)
@@ -75,7 +76,8 @@ func queryHosts(ctx context.Context, q querier, id int64) ([]host.Host, error) {
 			&h.HTTP3, &h.SkipTargetVerify, &h.Enabled, &h.Version, &h.DNSAccountID,
 			&h.Kind, &h.RedirectURL, &h.RedirectCode, &h.KeepPath, &h.CertificateID, &h.WAF, &h.WAFBodyMiB, &h.WAFFileMiB,
 			&h.WAFMethods, &h.WAFBinary, &exclusions, &h.CrowdSec,
-			&h.Access, &groups, &members, &h.AccessPasskey, &paths, &h.Log, &h.ConnectorID, &domain); err != nil {
+			&h.Access, &groups, &members, &h.AccessPasskey, &paths, &h.Log, &h.ConnectorID,
+			&h.Title, &h.Message, &h.HTML, &domain); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(exclusions), &h.WAFExclusions); err != nil {
@@ -124,12 +126,14 @@ func CreateHost(tx *sql.Tx, h *host.Host) error {
 		INSERT INTO hosts (scheme, target_host, target_port, tls, force_https, hsts, http3, skip_target_verify, enabled, dns_account_id,
 		                   kind, redirect_url, redirect_code, keep_path, certificate_id,
 		                   waf, waf_body_mib, waf_file_mib, waf_methods, waf_binary, waf_exclusions, crowdsec,
-		                   access, access_groups, access_members, access_passkey, access_paths, log, connector_id)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		                   access, access_groups, access_members, access_passkey, access_paths, log, connector_id,
+		                   page_title, page_message, page_html)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled, h.DNSAccountID,
 		h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath, h.CertificateID,
 		h.WAF, h.WAFBodyMiB, h.WAFFileMiB, h.WAFMethods, h.WAFBinary, listJSON(h.WAFExclusions), h.CrowdSec,
-		accessMode(h), listJSON(h.AccessGroups), listJSON(h.AccessMembers), h.AccessPasskey, listJSON(h.AccessPaths), logLevel(h), h.ConnectorID)
+		accessMode(h), listJSON(h.AccessGroups), listJSON(h.AccessMembers), h.AccessPasskey, listJSON(h.AccessPaths), logLevel(h), h.ConnectorID,
+		h.Title, h.Message, h.HTML)
 	if err != nil {
 		return err
 	}
@@ -157,12 +161,14 @@ func UpdateHost(tx *sql.Tx, h *host.Host) error {
 		       http3=?, skip_target_verify=?, enabled=?, dns_account_id=?,
 		       kind=?, redirect_url=?, redirect_code=?, keep_path=?, certificate_id=?,
 		       waf=?, waf_body_mib=?, waf_file_mib=?, waf_methods=?, waf_binary=?, waf_exclusions=?, crowdsec=?,
-		       access=?, access_groups=?, access_members=?, access_passkey=?, access_paths=?, log=?, connector_id=?, version=version+1
+		       access=?, access_groups=?, access_members=?, access_passkey=?, access_paths=?, log=?, connector_id=?,
+		       page_title=?, page_message=?, page_html=?, version=version+1
 		WHERE id=? AND version=?`,
 		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled, h.DNSAccountID,
 		h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath, h.CertificateID,
 		h.WAF, h.WAFBodyMiB, h.WAFFileMiB, h.WAFMethods, h.WAFBinary, listJSON(h.WAFExclusions), h.CrowdSec,
-		accessMode(h), listJSON(h.AccessGroups), listJSON(h.AccessMembers), h.AccessPasskey, listJSON(h.AccessPaths), logLevel(h), h.ConnectorID, h.ID, h.Version)
+		accessMode(h), listJSON(h.AccessGroups), listJSON(h.AccessMembers), h.AccessPasskey, listJSON(h.AccessPaths), logLevel(h), h.ConnectorID,
+		h.Title, h.Message, h.HTML, h.ID, h.Version)
 	if err != nil {
 		return err
 	}

@@ -52,6 +52,9 @@ export interface Host {
   accessPasskey: boolean;
   accessPaths: string[];
   log: LogLevel;
+  pageTitle: string; // page d'un domaine en 404 ; vide : texte de base
+  pageMessage: string;
+  pageHtml: string; // non vide, remplace toute la page
 }
 
 /** Ce qui est gardé des requêtes d'un site : tout, les statistiques seules, ou rien. */

@@ -333,7 +333,13 @@ Pour en garder moins :
   `nouveau.fr/a?b=1`. Les navigateurs retiennent longtemps une redirection
   permanente (301 ou 308) : essayez d'abord avec une temporaire. Avec 301 et 302,
   un formulaire envoyé devient une simple lecture ; 307 et 308 gardent la méthode.
-- « Domaines en 404 » : le domaine répond 404, avec un certificat valide.
+- « Domaines en 404 » : le domaine répond 404, avec un certificat valide. Un navigateur
+  voit une page sobre, claire ou sombre ; une application, une réponse vide.
+  Dans la fiche, changez son titre et son message, ou choisissez « Votre page HTML » pour
+  partir du modèle et tout modifier (64 Kio au plus), avec l'aperçu sous les réglages. Une
+  image se met dans le code (`data:`) ou s'appelle depuis un autre site : le domaine ne sert
+  aucun fichier. N'y collez que du code de confiance, les visiteurs l'exécutent. Un nom qui
+  n'a aucune fiche garde une réponse 404 vide.
 
 Un nom n'appartient qu'à une seule fiche, quelle que soit la page.
 

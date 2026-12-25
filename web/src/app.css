@@ -346,5 +346,9 @@ summary { cursor: pointer; font-weight: 600; }
 /* Connecteurs : le fichier à lancer, et le résultat d'un essai. */
 .panel.wide { max-width: 52rem; }
 .panel.notice.wide textarea { margin-top: 0; }
+/* Aperçu de la page d'un domaine en 404, dans la fiche du site. */
+p.label { margin: 0.9rem 0 0.3rem; font-weight: 600; }
+iframe.preview { width: 100%; height: 26rem; border: 1px solid var(--line); border-radius: 4px; }
+textarea.prose { font: inherit; }
 .panel ol { margin: 0 0 1rem; padding-left: 1.25rem; }
 .try { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 0.75rem; }

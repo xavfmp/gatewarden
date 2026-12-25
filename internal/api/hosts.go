@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 
+	"gatewarden/internal/caddycfg"
 	"gatewarden/internal/engine"
 	"gatewarden/internal/host"
 	"gatewarden/internal/store"
@@ -20,6 +21,7 @@ func (rt *router) hostRoutes() {
 	rt.mux.HandleFunc("GET /api/hosts/{id}", rt.requireUser(rt.getHost))
 	rt.mux.HandleFunc("PUT /api/hosts/{id}", rt.requireUser(rt.updateHost))
 	rt.mux.HandleFunc("DELETE /api/hosts/{id}", rt.requireUser(rt.deleteHost))
+	rt.mux.HandleFunc("POST /api/notfound/page", rt.requireUser(rt.notFoundPage))
 	rt.mux.HandleFunc("GET /api/audit", rt.requireUser(rt.audit))
 	rt.mux.HandleFunc("GET /api/status", rt.requireUser(rt.status))
 }
@@ -69,6 +71,15 @@ func readHost(w http.ResponseWriter, r *http.Request) (host.Host, bool) {
 		return h, false
 	}
 	return h, true
+}
+
+// notFoundPage renvoie la page que montrerait un domaine en 404, sans rien enregistrer :
+// pour l'aperçu, et comme point de départ d'une page à soi.
+func (rt *router) notFoundPage(w http.ResponseWriter, r *http.Request, _ store.Session) {
+	var page host.Page
+	if readJSON(w, r, &page) {
+		writeJSON(w, http.StatusOK, map[string]string{"html": caddycfg.NotFoundPage(page)})
+	}
 }
 
 // pathID lit l'identifiant de l'URL ; répond 404 s'il n'en est pas un.

@@ -3,6 +3,15 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
+## 0.6.5 (à venir)
+
+- Un **domaine en 404** montre une vraie page au lieu d'une réponse vide. Sa fiche permet d'en
+  changer le titre et le message, ou d'écrire votre propre page HTML à partir du modèle, avec
+  un aperçu. Les applications reçoivent toujours une réponse vide.
+
+Rien à faire pour mettre à jour depuis 0.6 : vos domaines en 404 montrent la page de base. La
+base de données change : pour revenir à 0.6.4, il faut une sauvegarde faite avant.
+
 ## 0.6.4 (2026-12-25)
 
 - Pare-feu applicatif : une requête en **texte brut** (`text/plain`) n'est plus signalée pour

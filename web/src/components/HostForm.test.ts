@@ -117,6 +117,35 @@ describe("HostForm", () => {
     expect(screen.getByRole("tab", { name: "SSL" })).toBeTruthy();
   });
 
+  it("personnalise la page d'un domaine en 404, à partir du modèle", async () => {
+    setLocale("fr");
+    const spy = vi.fn().mockImplementation(async (url: string, { body }: { body: string }) => {
+      const sent = JSON.parse(body);
+      return new Response(JSON.stringify(url.endsWith("/page") ? { html: sent.pageHtml || `<h1>${sent.pageTitle}</h1>` } : {}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", spy);
+    render(HostForm, { props: { kind: "notfound", host: null, onsaved: () => {}, oncancel: () => {} } });
+    await fireEvent.input(screen.getByLabelText("Titre"), { target: { value: "Fermé" } });
+    const frame = screen.getByTitle("Aperçu");
+    expect(frame.getAttribute("sandbox")).toBe(""); // ni scripts ni accès à l'interface
+    await waitFor(() => expect(frame.getAttribute("srcdoc")).toBe("<h1>Fermé</h1>"));
+
+    const choice = screen.getByLabelText("Page affichée");
+    await fireEvent.change(choice, { target: { value: "own" } });
+    const code = (await screen.findByLabelText("Code HTML")) as HTMLTextAreaElement;
+    expect(code.value).toBe("<h1>Fermé</h1>");
+    await fireEvent.input(code, { target: { value: "<p>à moi" } });
+
+    // Un aller-retour garde la page écrite ; seule celle choisie est enregistrée.
+    await fireEvent.change(choice, { target: { value: "base" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    const saved = () => spy.mock.calls.filter(([url]) => url === "/api/hosts").map(([, init]) => JSON.parse(init.body));
+    await waitFor(() => expect(saved()).toHaveLength(1));
+    expect(saved()[0]).toMatchObject({ pageTitle: "Fermé", pageHtml: "" });
+    await fireEvent.change(choice, { target: { value: "own" } });
+    expect(((await screen.findByLabelText("Code HTML")) as HTMLTextAreaElement).value).toBe("<p>à moi");
+  });
+
   it("montre le détail d'une configuration refusée", async () => {
     await submit(422, { error: "config_rejected", detail: "listen tcp :443: bind refusé" });
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("bind refusé"));

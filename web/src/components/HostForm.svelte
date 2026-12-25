@@ -8,6 +8,7 @@
   import { locale, translator } from "../lib/i18n";
   import AccessTab from "./AccessTab.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import NotFoundPage from "./NotFoundPage.svelte";
   import SecurityTab from "./SecurityTab.svelte";
   import TargetPlace from "./TargetPlace.svelte";
 
@@ -21,6 +22,7 @@
     forceHttps: true, hsts: false, http3: true, skipTargetVerify: false, enabled: true, version: 0, dnsAccountId: null, certificateId: null,
     waf: "off", wafBodyMib: 1, wafFileMib: 100, wafMethods: false, wafBinary: false, wafExclusions: [], crowdsec: false,
     access: "public", accessGroups: [], accessMembers: [], accessPasskey: false, accessPaths: [], log: "full",
+    pageTitle: "", pageMessage: "", pageHtml: "",
   };
   let form = $state({ ...start });
   let domains = $state(start.domains.join(", "));
@@ -166,6 +168,7 @@
       {#if crowdsec === false}<p class="help">{t("security.crowdsecMissing")}</p>{/if}
     {:else}
       <p class="help">{t("notfoundHost.help")}</p>
+      <NotFoundPage bind:form {errors} />
     {/if}
     <label for="log">{t("host.log")}</label>
     <select id="log" bind:value={form.log} aria-describedby="log-help" {...invalid("log")}>

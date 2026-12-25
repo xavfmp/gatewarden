@@ -297,7 +297,7 @@ func TestNotFoundRoutes(t *testing.T) {
 	hosts := []host.Host{h(1, "a.fr", func(p *host.Host) { p.Kind = host.KindNotFound })}
 	for _, server := range [][]string{https, plain} {
 		s := built(t, opts, hosts, server...)
-		has(t, s, `{"handle":[{"handler":"static_response","status_code":404}],"match":[{"host":["a.fr"]}],"terminal":true}`)
+		has(t, s, `"match":[{"host":["a.fr"]}]`, `"status_code":404`, `Page introuvable`)
 		lacks(t, s, `"dial"`)
 	}
 	has(t, built(t, opts, hosts, "apps", "tls"), `"subjects":["a.fr"]`)

@@ -58,6 +58,8 @@ type Host struct {
 	Log LogLevel `json:"log"`
 	// Protection : pour un proxy seulement, à plat de même.
 	Protection
+	// Page : pour un domaine en 404 seulement, à plat de même.
+	Page
 }
 
 // FieldError signale une saisie refusée. Code est une clé de traduction.

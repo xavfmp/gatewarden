@@ -18,7 +18,7 @@ docker build -q -t gatewarden-upstream ../../phase0/upstream >/dev/null
 docker network create "$net" >/dev/null
 docker run -d --name "$net-app" --network "$net" --network-alias app gatewarden-upstream >/dev/null
 docker run -d --name "$net-gw" --network "$net" --network-alias gatewarden --network-alias auth.portal.test \
-  --network-alias photos.site.test --network-alias blog.site.test -e GATEWARDEN_WIREGUARD_PORT=51820 "$image" >/dev/null
+  --network-alias photos.site.test --network-alias blog.site.test --network-alias ferme.site.test -e GATEWARDEN_WIREGUARD_PORT=51820 "$image" >/dev/null
 for _ in $(seq 30); do
   token=$(docker logs "$net-gw" 2>&1 | sed -n "s/.*jeton d'initialisation \([A-Za-z0-9_-]*\).*/\1/p" | tail -1)
   [ -n "$token" ] && break

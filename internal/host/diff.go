@@ -54,5 +54,10 @@ func Diff(old, new Host) string {
 	add("accessPasskey", old.AccessPasskey, new.AccessPasskey)
 	add("accessPaths", old.AccessPaths, new.AccessPaths)
 	add("log", old.Log, new.Log)
+	add("pageTitle", old.Title, new.Title)
+	add("pageMessage", old.Message, new.Message)
+	if old.HTML != new.HTML { // trop long pour le journal : sa taille suffit
+		out = append(out, fmt.Sprintf("pageHtml: %d o → %d o", len(old.HTML), len(new.HTML)))
+	}
 	return strings.Join(out, "; ")
 }

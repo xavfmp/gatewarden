@@ -354,7 +354,7 @@ func TestRedirectHost(t *testing.T) {
 
 // TestNotFoundHost : un domaine fermé répond 404 avec un certificat valide.
 func TestNotFoundHost(t *testing.T) {
-	login(t).create(t, map[string]any{"kind": "notfound", "domains": []string{"closed.test"}, "tls": "internal", "enabled": true})
+	login(t).create(t, map[string]any{"kind": "notfound", "domains": []string{"closed.test"}, "tls": "internal", "enabled": true, "pageTitle": "Fermé"})
 	serves(t, internalRoots, "closed.test", false, 404, "HTTP/2.0")
 }
 

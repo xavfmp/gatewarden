@@ -429,7 +429,7 @@ func handler(h host.Host, o Options) object {
 		return object{"handler": "static_response", "status_code": h.RedirectCode,
 			"headers": object{"Location": []string{location}}}
 	case host.KindNotFound:
-		return object{"handler": "static_response", "status_code": 404}
+		return notFoundHandler(h.Page)
 	case host.KindPortal:
 		return portalProxy(h, o, portal.RolePortal, nil)
 	default:

@@ -269,6 +269,29 @@ try {
   await shot("admin-streams-fermes");
   console.log("connecteur, au clavier aussi : ok");
 
+  // Domaine en 404 : textes, aperçu, puis page à soi, et ce qu'en voit un visiteur.
+  await open(`${ADMIN}/?10#/notfound`);
+  await button("Ajouter un domaine");
+  await sees("Page affichée");
+  await fill("#domains", "ferme.site.test");
+  await run(`(() => { const e = document.querySelector("#tls"); e.value = "none"; e.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  const shown = (what) => until(`aperçu : ${what}`, () => run(`document.querySelector("iframe.preview").srcdoc.includes(${JSON.stringify(what)})`));
+  await shown("Page not found");
+  await shot("admin-404");
+  await fill("#pageTitle", "Site fermé pour travaux");
+  await fill("#pageMessage", "Réouverture en mai.");
+  await shown("Site fermé pour travaux");
+  await run(`(() => { const e = document.querySelector("#page"); e.value = "own"; e.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await until("modèle", () => run(`document.querySelector("#pageHtml")?.value.includes("Réouverture en mai.")`));
+  await run(`document.querySelector("iframe.preview").scrollIntoView({ block: "end" })`);
+  await shot("admin-404-html");
+  await button("Enregistrer");
+  await until("fiche enregistrée", async () => !(await run(`!!document.querySelector("#pageHtml")`)));
+  await open("http://ferme.site.test/");
+  await sees("Réouverture en mai.");
+  await shot("ferme");
+  console.log("page d'un domaine en 404 : ok");
+
   if (problems.length) throw new Error(problems.join("\n"));
   console.log("aucune erreur de script ni de politique de contenu");
 } catch (e) {
