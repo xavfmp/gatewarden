@@ -164,7 +164,7 @@ func copyFile(w io.Writer, r io.Reader) error {
 }
 
 // Store range name, puis vérifie que la destination a bien size octets sous ce nom. Elle
-// renvoie ce que la destination contient.
+// renvoie ce que la destination contient. Une copie qui ne passe pas est retirée.
 func Store(ctx context.Context, d Destination, name string, r io.ReadSeeker, size int64) ([]File, error) {
 	put, cancel := context.WithTimeout(ctx, sending)
 	defer cancel()
@@ -172,11 +172,12 @@ func Store(ctx context.Context, d Destination, name string, r io.ReadSeeker, siz
 		return nil, err
 	}
 	files, err := List(ctx, d)
-	if err != nil {
-		return nil, err
+	if err == nil && !slices.Contains(files, File{name, size}) {
+		err = &Error{Code: CodeSize}
 	}
-	if !slices.Contains(files, File{name, size}) {
-		return nil, &Error{Code: CodeSize}
+	if err != nil {
+		remove(ctx, d, name) // au mieux : une copie douteuse ne doit pas en remplacer une bonne au tri
+		return nil, err
 	}
 	return files, nil
 }

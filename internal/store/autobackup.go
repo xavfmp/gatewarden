@@ -96,6 +96,7 @@ func (a AutoBackup) Enabled() (list []string) {
 
 // BackupState dit où en est une destination activée. Les heures nulles : jamais.
 type BackupState struct {
+	Token   int64 // distingue deux adresses successives de la destination
 	Since   time.Time
 	OKAt    time.Time
 	OKName  string
@@ -180,7 +181,7 @@ func NewInstallation(tx *sql.Tx) error {
 
 // BackupStates renvoie l'état des destinations activées, par nom.
 func (s *Store) BackupStates(ctx context.Context) (map[string]BackupState, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT destination, since, ok_at, ok_name, ok_size, tried_at, code, warning FROM backup_state")
+	rows, err := s.db.QueryContext(ctx, "SELECT destination, token, since, ok_at, ok_name, ok_size, tried_at, code, warning FROM backup_state")
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +191,7 @@ func (s *Store) BackupStates(ctx context.Context) (map[string]BackupState, error
 		var name string
 		var b BackupState
 		var since, ok, tried int64
-		if err := rows.Scan(&name, &since, &ok, &b.OKName, &b.OKSize, &tried, &b.Code, &b.Warning); err != nil {
+		if err := rows.Scan(&name, &b.Token, &since, &ok, &b.OKName, &b.OKSize, &tried, &b.Code, &b.Warning); err != nil {
 			return nil, err
 		}
 		b.Since, b.OKAt, b.TriedAt = moment(since), moment(ok), moment(tried)
@@ -207,15 +208,16 @@ func moment(seconds int64) time.Time {
 	return time.Unix(seconds, 0)
 }
 
-// BackupDone note une copie réussie. Sans effet si la destination a été retirée entre-temps.
-func (s *Store) BackupDone(ctx context.Context, destination, name string, size int64, warning string, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE backup_state SET ok_at=?, ok_name=?, ok_size=?, tried_at=?, code='', warning=? WHERE destination=?",
-		at.Unix(), name, size, at.Unix(), warning, destination)
+// BackupDone note une copie réussie. Sans effet si la destination a été retirée, ou a changé
+// d'adresse, depuis que token a été lu.
+func (s *Store) BackupDone(ctx context.Context, destination string, token int64, name string, size int64, warning string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE backup_state SET ok_at=?, ok_name=?, ok_size=?, tried_at=?, code='', warning=? WHERE destination=? AND token=?",
+		at.Unix(), name, size, at.Unix(), warning, destination, token)
 	return err
 }
 
-// BackupFailed note un échec et sa cause.
-func (s *Store) BackupFailed(ctx context.Context, destination, code string, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE backup_state SET tried_at=?, code=? WHERE destination=?", at.Unix(), code, destination)
+// BackupFailed note un échec et sa cause, à la même condition.
+func (s *Store) BackupFailed(ctx context.Context, destination string, token int64, code string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE backup_state SET tried_at=?, code=? WHERE destination=? AND token=?", at.Unix(), code, destination, token)
 	return err
 }

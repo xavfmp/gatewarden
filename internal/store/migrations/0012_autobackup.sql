@@ -13,6 +13,7 @@ VALUES (1, '{"hour":3,"keep":{"days":7,"weeks":4,"months":6}}', lower(hex(random
 -- Où en est chaque destination activée.
 CREATE TABLE backup_state (
     destination TEXT    PRIMARY KEY,
+    token       INTEGER NOT NULL DEFAULT (random()), -- change avec l'adresse : le résultat d'un envoi vers l'ancienne est ignoré
     since       INTEGER NOT NULL,                  -- activée, ou changée d'adresse ; secondes Unix
     ok_at       INTEGER NOT NULL DEFAULT 0,        -- dernière réussite ; 0 : aucune
     ok_name     TEXT    NOT NULL DEFAULT '',

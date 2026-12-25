@@ -31,17 +31,26 @@ func TestAutoBackup(t *testing.T) {
 	if got, _ := s.AutoBackup(t.Context()); got != a || strings.Contains(config, "phrase") {
 		t.Fatal(got, config)
 	}
-	if err := s.BackupDone(t.Context(), BackupSFTP, "x.age", 12, "backup_keep", now); err != nil {
+	states, _ := s.BackupStates(t.Context())
+	s.BackupDone(t.Context(), BackupSFTP, states[BackupSFTP].Token+1, "autre.age", 1, "", now) // d'une adresse d'avant
+	if err := s.BackupDone(t.Context(), BackupSFTP, states[BackupSFTP].Token, "x.age", 12, "backup_keep", now); err != nil {
 		t.Fatal(err)
 	}
-	s.BackupFailed(t.Context(), BackupS3, "backup_auth", now)
-	s.BackupFailed(t.Context(), BackupFolder, "backup_full", now) // pas activée
+	s.BackupFailed(t.Context(), BackupS3, states[BackupS3].Token, "backup_auth", now)
+	s.BackupFailed(t.Context(), BackupFolder, 0, "backup_full", now) // pas activée
 	now = now.Add(time.Hour)
 	a.Folder.Enabled = true
 	if err := save(BackupS3); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.BackupStates(t.Context())
+	if got[BackupSFTP].Token != states[BackupSFTP].Token || got[BackupS3].Token == states[BackupS3].Token {
+		t.Fatal(got)
+	}
+	for name, b := range got {
+		b.Token = 0
+		got[name] = b
+	}
 	first := now.Add(-time.Hour)
 	if len(got) != 3 || got[BackupSFTP] != (BackupState{Since: first, OKAt: first, OKName: "x.age", OKSize: 12, TriedAt: first, Warning: "backup_keep"}) ||
 		got[BackupS3] != (BackupState{Since: now}) || got[BackupFolder] != (BackupState{Since: now}) {

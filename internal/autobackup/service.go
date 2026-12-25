@@ -113,19 +113,28 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
+// read lit l'état des destinations, puis les réglages. Dans cet ordre, un changement entre
+// les deux fait au pire ignorer un résultat, jamais l'attribuer à la nouvelle adresse.
+func (s *Service) read(ctx context.Context) (a store.AutoBackup, states map[string]store.BackupState, err error) {
+	if states, err = s.db.BackupStates(ctx); err == nil {
+		a, err = s.db.AutoBackup(ctx)
+	}
+	return a, states, err
+}
+
 // demanded fait la sauvegarde demandée.
 func (s *Service) demanded(ctx context.Context) error {
-	a, err := s.db.AutoBackup(ctx)
+	a, states, err := s.read(ctx)
 	if err != nil {
 		return err
 	}
 	for deadline := time.Now().Add(lockMinutes * s.minute); ; {
-		err := s.backup(ctx, a, a.Enabled())
+		err := s.backup(ctx, a, states, a.Enabled())
 		if err != errBusy {
 			return err
 		}
 		if time.Now().After(deadline) {
-			return s.failed(ctx, a.Enabled(), err)
+			return s.failed(ctx, states, a.Enabled(), err)
 		}
 		select {
 		case <-ctx.Done():
@@ -137,11 +146,7 @@ func (s *Service) demanded(ctx context.Context) error {
 
 // round fait les sauvegardes dont l'heure est venue.
 func (s *Service) round(ctx context.Context) error {
-	a, err := s.db.AutoBackup(ctx)
-	if err != nil {
-		return err
-	}
-	states, err := s.db.BackupStates(ctx)
+	a, states, err := s.read(ctx)
 	if err != nil {
 		return err
 	}
@@ -167,15 +172,15 @@ func (s *Service) round(ctx context.Context) error {
 	if len(due) == 0 {
 		return nil
 	}
-	if err := s.backup(ctx, a, due); err != errBusy { // sinon, au tour suivant
+	if err := s.backup(ctx, a, states, due); err != errBusy { // sinon, au tour suivant
 		return err
 	}
 	return nil
 }
 
 // backup fait une sauvegarde, la relit, puis l'envoie aux destinations names, chacune à
-// part : une destination lente ou en panne ne gêne pas les autres.
-func (s *Service) backup(ctx context.Context, a store.AutoBackup, names []string) error {
+// part : une destination lente ou en panne ne gêne pas les autres. states est leur état d'avant.
+func (s *Service) backup(ctx context.Context, a store.AutoBackup, states map[string]store.BackupState, names []string) error {
 	if len(names) == 0 {
 		return nil
 	}
@@ -197,7 +202,7 @@ func (s *Service) backup(ctx context.Context, a store.AutoBackup, names []string
 		if errors.Is(err, backup.ErrTooLarge) {
 			code = CodeOversize
 		}
-		return s.failed(ctx, names, &Error{Code: code})
+		return s.failed(ctx, states, names, &Error{Code: code})
 	}
 	name := Name(a.Installation, now)
 	results := make([]error, len(names))
@@ -214,13 +219,13 @@ func (s *Service) backup(ctx context.Context, a store.AutoBackup, names []string
 	for i, to := range names {
 		if results[i] != nil {
 			log.Printf("sauvegarde automatique, %s : %v", to, results[i])
-			failures = append(failures, s.failed(ctx, []string{to}, results[i]))
+			failures = append(failures, s.failed(ctx, states, []string{to}, results[i]))
 			continue
 		}
 		log.Printf("sauvegarde automatique, %s : %s", to, name)
 		delete(s.tries, to)
 		delete(s.next, to)
-		failures = append(failures, s.db.BackupDone(ctx, to, name, size, warnings[i], s.now()))
+		failures = append(failures, s.db.BackupDone(ctx, to, states[to].Token, name, size, warnings[i], s.now()))
 	}
 	return errors.Join(failures...)
 }
@@ -284,14 +289,14 @@ func ship(ctx context.Context, d Destination, a store.AutoBackup, path, name str
 }
 
 // failed note l'échec err de chaque destination et l'heure du prochain essai.
-func (s *Service) failed(ctx context.Context, names []string, err error) error {
+func (s *Service) failed(ctx context.Context, states map[string]store.BackupState, names []string, err error) error {
 	var failures []error
 	now := s.now()
 	for _, name := range names {
 		wait := retryMinutes[min(s.tries[name], len(retryMinutes)-1)]
 		s.tries[name]++
 		s.next[name] = now.Add(time.Duration(wait) * s.minute)
-		failures = append(failures, s.db.BackupFailed(ctx, name, Code(err), now))
+		failures = append(failures, s.db.BackupFailed(ctx, name, states[name].Token, Code(err), now))
 	}
 	return errors.Join(failures...)
 }

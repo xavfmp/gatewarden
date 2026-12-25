@@ -80,7 +80,7 @@ func (d *webDAV) Put(ctx context.Context, name string, r io.ReadSeeker, size int
 	tmp := d.address(name + unfinished)
 	err := d.call(ctx, http.MethodPut, tmp, nil, io.NopCloser(r), size)
 	if err == nil {
-		err = d.call(ctx, "MOVE", tmp, map[string]string{"Destination": d.address(name), "Overwrite": "T"}, nil, 0)
+		err = d.rename(ctx, name+unfinished, name)
 	}
 	if err != nil {
 		// Au mieux, et vite, car Gatewarden s'arrête peut-être ; sinon au prochain tri.
@@ -89,6 +89,15 @@ func (d *webDAV) Put(ctx context.Context, name string, r io.ReadSeeker, size int
 		d.Delete(clean, name+unfinished)
 	}
 	return err
+}
+
+// rename renomme from en to, en l'écrasant.
+func (d *webDAV) rename(ctx context.Context, from, to string) error {
+	target, err := url.Parse(d.address(to)) // encode les espaces et les accents tapés tels quels
+	if err != nil {
+		return &Error{Code: CodeUnreachable}
+	}
+	return d.call(ctx, "MOVE", d.address(from), map[string]string{"Destination": target.String(), "Overwrite": "T"}, nil, 0)
 }
 
 // List demande le contenu du dossier.
