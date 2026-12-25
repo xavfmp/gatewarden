@@ -3,7 +3,7 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
-## 0.6.2 (à venir)
+## 0.6.2 (2026-12-25)
 
 - Pare-feu applicatif : l'option des envois binaires d'un site couvre aussi les **images,
   vidéos et sons** envoyés tels quels, par exemple par une caméra. Comme pour les autres
