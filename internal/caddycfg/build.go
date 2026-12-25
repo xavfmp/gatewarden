@@ -233,7 +233,7 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 			"routes": append(plain, notFound),
 		},
 	}
-	if page := blockPage(sorted); page != nil {
+	if page := errorRoutes(sorted, o); page != nil {
 		for _, server := range servers {
 			server.(object)["errors"] = page
 		}
@@ -407,7 +407,7 @@ func handlers(h host.Host, o Options) []any {
 	// Avant l'analyse : une requête anonyme n'en coûte pas.
 	chain = append(chain, accessHandlers(h, o)...)
 	if wafActive(h) {
-		if logLevel(h, o) == host.LogFull {
+		if logLevel(h, o).Detailed() {
 			// Lue une fois la requête finie : le WAF la donne en la recevant.
 			chain = append(chain, logFieldLate(fieldWAF, "{http.transaction_id}"))
 		}

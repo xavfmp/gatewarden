@@ -133,7 +133,8 @@ func (f Filter) where() (string, []any) {
 	}
 	if f.Text != "" {
 		text := like(f.Text)
-		// Les valeurs tapées ne sont pas gardées : « /page?id=5 » cherche « /page?id=… ».
+		// Les valeurs ne sont gardées que sur demande : « /page?id=5 » cherche aussi
+		// « /page?id=… ».
 		shown := valueRE.ReplaceAllString(f.Text, "="+hidden)
 		// Un chemin accentué est enregistré tel que le navigateur l'encode.
 		encoded := shown
@@ -143,8 +144,8 @@ func (f Filter) where() (string, []any) {
 			encoded = (&url.URL{Path: shown[:i]}).EscapedPath() + shown[i:]
 		}
 		const address = `(path || iif(query = '', '', '?' || query))`
-		add(`(`+address+` LIKE ? ESCAPE '\' OR `+address+` LIKE ? ESCAPE '\' OR host LIKE ? ESCAPE '\' OR agent LIKE ? ESCAPE '\' OR referer LIKE ? ESCAPE '\' OR ref = ?)`,
-			like(shown), like(encoded), text, text, text, f.Text)
+		add(`(`+address+` LIKE ? ESCAPE '\' OR `+address+` LIKE ? ESCAPE '\' OR `+address+` LIKE ? ESCAPE '\' OR host LIKE ? ESCAPE '\' OR agent LIKE ? ESCAPE '\' OR referer LIKE ? ESCAPE '\' OR ref = ?)`,
+			text, like(shown), like(encoded), text, text, text, f.Text)
 	}
 	// Le signe + écarte l'index des dates : la recherche suit les numéros.
 	if f.From != 0 {

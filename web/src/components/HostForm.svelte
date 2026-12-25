@@ -33,6 +33,10 @@
   let failure = $state<ApiError | null>(null);
   let busy = $state(false);
 
+  // Du plus détaillé au plus discret. Les adresses du portail portent des jetons de
+  // connexion : leurs valeurs ne sont jamais gardées.
+  const logLevels = ["values", "full", "stats", "off"] as const;
+
   // Textes propres à la variante.
   let texts = $derived(({ proxy: "host", redirect: "redirect", notfound: "notfoundHost", portal: "portal" } as const)[kind]);
   const redirectCodes = [301, 302, 308, 307];
@@ -165,9 +169,9 @@
     {/if}
     <label for="log">{t("host.log")}</label>
     <select id="log" bind:value={form.log} aria-describedby="log-help" {...invalid("log")}>
-      {#each ["full", "stats", "off"] as level}<option value={level}>{t(`host.log.${level}`)}</option>{/each}
+      {#each logLevels.filter((l) => l !== "values" || kind !== "portal") as level}<option value={level}>{t(`host.log.${level}`)}</option>{/each}
     </select>
-    <p class="help" id="log-help">{t(`host.logHelp.${form.log}`)}{#if host && start.log === "full" && form.log !== "full"}{" "}{t("host.logKept")}{/if}</p>
+    <p class="help" id="log-help">{t(`host.logHelp.${form.log}`)}{#if host && logLevels.indexOf(form.log) > logLevels.indexOf(start.log) && start.log !== "stats"}{" "}{t("host.logKept")}{/if}</p>
     {@render problem("log")}
     <label class="check"><input type="checkbox" bind:checked={form.enabled} />{t("host.enabled")}</label>
     {@render problem("enabled")}

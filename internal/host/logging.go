@@ -5,10 +5,14 @@ type LogLevel string
 
 // Niveaux de journalisation.
 const (
-	LogFull  LogLevel = "full"  // chaque requête, et les statistiques
-	LogStats LogLevel = "stats" // les statistiques seulement, sans adresse de visiteur
-	LogOff   LogLevel = "off"   // rien : Caddy n'écrit même pas la ligne
+	LogValues LogLevel = "values" // comme LogFull, avec les valeurs des paramètres d'adresse
+	LogFull   LogLevel = "full"   // chaque requête, et les statistiques
+	LogStats  LogLevel = "stats"  // les statistiques seulement, sans adresse de visiteur
+	LogOff    LogLevel = "off"    // rien : Caddy n'écrit même pas la ligne
 )
 
 // valid dit si l est un niveau connu.
-func (l LogLevel) valid() bool { return l == LogFull || l == LogStats || l == LogOff }
+func (l LogLevel) valid() bool { return l.Detailed() || l == LogStats || l == LogOff }
+
+// Detailed dit si chaque requête est gardée.
+func (l LogLevel) Detailed() bool { return l == LogFull || l == LogValues }

@@ -99,23 +99,31 @@ func wafActive(h host.Host) bool {
 	return h.Kind == host.KindProxy && (h.WAF == host.WAFObserve || h.WAF == host.WAFBlock)
 }
 
-// blockPage répond aux requêtes refusées par le WAF : sans elle, le visiteur
-// verrait une page vide. La référence est celle du journal et de l'interface. Les
-// autres erreurs gardent la réponse de Caddy, et sa ligne dans le journal : sans la
-// seconde route, Caddy les croirait traitées et ne dirait plus rien d'une cible en
-// panne, sur aucun site.
-func blockPage(hosts []host.Host) any {
-	if !slices.ContainsFunc(hosts, func(h host.Host) bool { return h.Enabled && wafActive(h) }) {
+// errorRoutes renvoie ce que Caddy fait quand il répond lui-même à la place du site :
+// noter la cause dans la ligne de la requête, et montrer la page de refus du WAF. Sans
+// elle, le visiteur verrait une page vide ; sa référence est celle du journal et de
+// l'interface. Les autres erreurs gardent la réponse de Caddy, et leur ligne dans le
+// journal : sans la dernière route, Caddy les croirait traitées et ne dirait plus rien
+// d'une cible en panne, sur aucun site.
+func errorRoutes(hosts []host.Host, o Options) any {
+	var routes []any
+	if o.RequestLog {
+		routes = append(routes, object{"handle": []any{logField(fieldCause, "{http.error.message}")}})
+	}
+	if slices.ContainsFunc(hosts, func(h host.Host) bool { return h.Enabled && wafActive(h) }) {
+		routes = append(routes, object{
+			"terminal": true,
+			"match":    []any{object{"expression": "{http.error.message}.startsWith('interruption triggered by rule')"}},
+			"handle": []any{object{
+				"handler": "static_response", "status_code": "{http.error.status_code}",
+				"headers": object{"Content-Type": []string{"text/plain; charset=utf-8"}, "Cache-Control": []string{"no-store"}},
+				"body":    "Requête bloquée par le pare-feu. Référence : {http.error.id}\nRequest blocked by the firewall. Reference: {http.error.id}\n",
+			}},
+		})
+	}
+	if routes == nil {
 		return nil
 	}
-	unhandled := object{"handle": []any{object{"handler": "error", "error": "{http.error.message}", "status_code": "{http.error.status_code}"}}}
-	return object{"routes": []any{object{
-		"terminal": true,
-		"match":    []any{object{"expression": "{http.error.message}.startsWith('interruption triggered by rule')"}},
-		"handle": []any{object{
-			"handler": "static_response", "status_code": "{http.error.status_code}",
-			"headers": object{"Content-Type": []string{"text/plain; charset=utf-8"}, "Cache-Control": []string{"no-store"}},
-			"body":    "Requête bloquée par le pare-feu. Référence : {http.error.id}\nRequest blocked by the firewall. Reference: {http.error.id}\n",
-		}},
-	}, unhandled}}
+	return object{"routes": append(routes,
+		object{"handle": []any{object{"handler": "error", "error": "{http.error.message}", "status_code": "{http.error.status_code}"}}})}
 }

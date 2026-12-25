@@ -42,6 +42,12 @@ describe("traductions", () => {
     for (const action of actions) expect(Object.keys(fr), action).toContain(`action.${action}`);
   });
 
+  it("chaque cause de panne est expliquée", () => {
+    const causes = [...readFileSync("../internal/logs/cause.go", "utf8").matchAll(/cause\w+\s*= "(\w+)"/g)].map((m) => m[1]);
+    expect(causes).toContain("refused");
+    for (const cause of causes) expect(Object.keys(fr)).toContain(`requests.cause.${cause}`);
+  });
+
   it("chaque code d'erreur du serveur est traduit", () => {
     const codes = serverCodes();
     expect(codes).toContain("config_rejected");

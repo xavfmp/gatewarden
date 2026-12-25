@@ -20,7 +20,7 @@ const settings = { days: 30, sizeMib: 500, maskIp: false, version: 1, unavailabl
 /** Requête numéro id. */
 function request(id: number, more = {}) {
   return { id, at: 1798097172000 + id, site: "a.fr", host: "a.fr", ip: "203.0.113.7", method: "GET", path: `/page-${id}`, query: "", status: 200, duration: 12,
-    received: 0, sent: 2048, proto: "HTTP/2.0", agent: "Firefox", referer: "", member: "", ref: "", refused: "", ...more };
+    received: 0, sent: 2048, proto: "HTTP/2.0", agent: "Firefox", referer: "", member: "", ref: "", refused: "", cause: "", ...more };
 }
 const page = (requests: unknown[], more = {}) => ({ requests, next: 0, last: 10, skipped: false, ...more });
 
@@ -83,6 +83,19 @@ describe("Requests", () => {
     expect(screen.getByRole("link", { name: "Voir dans la page Sécurité" }).getAttribute("href")).toBe("#/security?ref=abc");
     await fireEvent.click(button);
     expect(screen.queryByText("2 Kio")).toBeNull();
+  });
+
+  it.each([
+    ["refused", [], /a refusé la connexion/],
+    ["closed", [], /a coupé la connexion/],
+    ["closed", ["a.fr"], /le connecteur est absent/],
+  ])("dit la cause d'une panne : %s, connecteur pour %s", async (cause, users, text) => {
+    open(() => page([request(1, { status: 502, cause })]), "", {
+      "GET /api/requests/1": { ...request(1, { status: 502, cause }), rules: [] },
+      "GET /api/connectors": { connectors: [{ id: 1, name: "maison", users }] },
+    });
+    await fireEvent.click(await screen.findByRole("button", { name: "Détail de GET /page-1" }));
+    expect(await screen.findByText(text)).toBeTruthy();
   });
 
   it("n'interprète pas ce qu'envoie un visiteur", async () => {

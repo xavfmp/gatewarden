@@ -136,6 +136,7 @@ type logLine struct {
 	Agent       string  `json:"gw_agent"`
 	Member      string  `json:"gw_member"`
 	WAF         string  `json:"gw_waf"`
+	Cause       string  `json:"gw_cause"`
 	CrowdSec    *string `json:"gw_passed_crowdsec"`
 	Access      *string `json:"gw_passed_access"`
 	Firewall    *string `json:"gw_passed_waf"`
@@ -261,7 +262,14 @@ func TestAccessLogLines(t *testing.T) {
 	if lines["observe.fr"+attack].WAF == "" || lines["ok.fr/"].Agent != "Mozilla/5.0" || lines["on.quiet.fr/"].Agent != "" {
 		t.Errorf("%+v", lines)
 	}
-	// Une panne de la cible est dite une fois, pas une par journal.
+	// La cause d'une panne accompagne la requête ; une réponse du site n'en a pas.
+	if !strings.Contains(lines["down.fr/"].Cause, "connection refused") || lines["ok.fr/"].Cause != "" || lines["gone.fr/"].Cause != "" {
+		t.Errorf("causes : %+v", lines)
+	}
+	// Une panne de la cible est dite une fois, pas une par journal, avec sa cause.
+	if !strings.Contains(other, "connection refused") {
+		t.Errorf("cause absente des journaux : %s", other)
+	}
 	if n := strings.Count(other, `"host":"csdown.fr"`); n != 1 {
 		t.Errorf("%d lignes d'erreur : %s", n, other)
 	}

@@ -111,4 +111,4 @@ func (c *counts) total() (n int64) {
 }
 
 // keepsDetail dit si le détail d'une requête de ce niveau est gardé.
-func keepsDetail(level host.LogLevel) bool { return level == host.LogFull }
+func keepsDetail(level host.LogLevel) bool { return level.Detailed() }

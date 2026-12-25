@@ -55,7 +55,7 @@ export interface Host {
 }
 
 /** Ce qui est gardé des requêtes d'un site : tout, les statistiques seules, ou rien. */
-export type LogLevel = "full" | "stats" | "off";
+export type LogLevel = "values" | "full" | "stats" | "off";
 
 /** Requête reçue par un site ; site est vide pour un nom inconnu. */
 export interface SiteRequest {
@@ -66,7 +66,7 @@ export interface SiteRequest {
   ip: string;
   method: string;
   path: string;
-  query: string; // noms des paramètres seulement
+  query: string; // noms des paramètres ; leurs valeurs aussi si le site est réglé ainsi
   status: number; // 0 : visiteur parti avant la réponse
   duration: number; // millisecondes ; -1 : réponse interrompue
   received: number;
@@ -77,6 +77,7 @@ export interface SiteRequest {
   member: string;
   ref: string;
   refused: "" | "crowdsec" | "access" | "waf";
+  cause: string; // code d'une panne vue par Caddy (voir internal/logs/cause.go) ; vide : aucune, ou inconnue
 }
 
 /** Page de résultats ; next vaut 0 à la fin, last sert au direct. */

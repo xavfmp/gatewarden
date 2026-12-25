@@ -260,8 +260,9 @@ s'en servent.
 clic sur une adresse, un code ou un site ne garde que ses requêtes. L'adresse de la page
 contient la recherche : vous pouvez l'enregistrer ou la donner à un autre administrateur.
 
-- **Un site répond mal :** cherchez le code `5xx`. 502 ou 504 : la cible n'a pas répondu,
-  vérifiez qu'elle tourne. 500 vient presque toujours de la cible : lisez ses propres
+- **Un site répond mal :** cherchez le code `5xx`. 502 ou 504 : la cible n'a pas répondu ;
+  le détail de la requête dit pourquoi (connexion refusée, nom introuvable, délai
+  dépassé…). Les requêtes d'avant la 0.6.3 n'ont pas cette précision. 500 vient presque toujours de la cible : lisez ses propres
   journaux à l'heure indiquée.
 - **Un visiteur est refusé :** demandez-lui son adresse ou la référence affichée, et
   cherchez-la. « Adresse bannie » vient de CrowdSec, « Pare-feu » du WAF (la règle est dans
@@ -276,14 +277,21 @@ navigateurs.
 
 | Niveau, dans la fiche du site | Requêtes | Statistiques |
 |---|---|---|
+| Toutes, avec les valeurs des paramètres | oui | oui |
 | Toutes, en détail (par défaut) | oui | oui |
 | Statistiques seulement | non | oui |
 | Aucune | non | non |
 
 - **D'une requête :** date, site, adresse du visiteur, méthode, chemin, code, durée,
   tailles, navigateur, page d'origine et membre connecté. Des paramètres, seuls les
-  **noms** sont gardés ; ni cookie, ni contenu, ni mot de passe. Un jeton placé dans le
+  **noms** sont gardés (`page?id=…`) ; ni cookie, ni contenu, ni mot de passe. Un jeton placé dans le
   chemin même (`/lien/abc123`) est en revanche visible.
+- **Valeurs des paramètres :** « Toutes, avec les valeurs des paramètres » garde l'adresse
+  entière (`page?id=12`), pour les requêtes à venir seulement. Ces valeurs contiennent
+  souvent des jetons, des mots de passe ou des données de vos visiteurs : choisissez ce
+  niveau le temps d'une recherche, puis revenez au précédent. Celles déjà enregistrées
+  restent jusqu'à leur échéance, ou jusqu'à « Tout effacer ». Les adresses du portail et la
+  page d'origine n'ont jamais ces valeurs.
 - **Combien de temps :** 30 jours et 500 Mio au plus, soit environ un million et
   demi de requêtes. Les plus anciennes partent d'abord. Les statistiques, sans donnée sur les
   visiteurs, restent 13 mois. Tout se règle dans « Requêtes », « Réglages ».
@@ -310,7 +318,8 @@ Pour en garder moins :
   requêtes déjà enregistrées gardent leur adresse entière jusqu'à leur échéance.
 - « Tout effacer » supprime aussitôt les requêtes et les statistiques de tous les sites.
 - Les erreurs que Caddy écrit dans les journaux du conteneur (`docker compose logs`) et le
-  journal lu par CrowdSec contiennent toujours l'adresse entière. Docker garde les premiers
+  journal lu par CrowdSec contiennent toujours l'adresse entière du visiteur, et l'adresse
+  demandée avec les valeurs de ses paramètres. Docker garde les premiers
   tant que le conteneur existe, sauf si vous
   [limitez leur taille](https://docs.docker.com/engine/logging/drivers/json-file/).
 

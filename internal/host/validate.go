@@ -41,7 +41,8 @@ func (h *Host) Normalize() {
 	if h.Kind == "" {
 		h.Kind = KindProxy
 	}
-	if h.Log == "" {
+	// Les adresses du portail portent des jetons de connexion : jamais leurs valeurs.
+	if h.Log == "" || h.Log == LogValues && h.Kind == KindPortal {
 		h.Log = LogFull
 	}
 	// Une variante n'enregistre pas les champs des autres.

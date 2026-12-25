@@ -88,6 +88,21 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+// TestSearchValues : une valeur gardée se retrouve, comme une valeur cachée.
+func TestSearchValues(t *testing.T) {
+	l := start(t, temp(t), Options{})
+	fill(t, l, Request{At: 1, Path: "/x", Query: "id=12&p=a%20b", Cause: "refused"}, Request{At: 2, Path: "/x", Query: "id=…"}, Request{At: 3, Path: "/x", Query: "id=34"})
+	for text, want := range map[string][]int64{"/x?id=12": {2, 1}, "id=34": {3, 2}, "a%20b": {1}} {
+		p, err := l.Search(t.Context(), Filter{Text: text})
+		if err != nil || !reflect.DeepEqual(ids(p), want) {
+			t.Errorf("%s : %v %+v", text, err, p)
+		}
+	}
+	if d, err := l.Get(t.Context(), 1); err != nil || d.Cause != "refused" {
+		t.Error(d, err)
+	}
+}
+
 // TestSearchMasked : quand les adresses sont abrégées, une adresse entière retrouve
 // aussi son réseau.
 func TestSearchMasked(t *testing.T) {

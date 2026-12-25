@@ -83,7 +83,7 @@ func accessHandlers(h host.Host, o Options) []any {
 		object{"handler": "headers", "request": object{"delete": forgedHeaders}},
 		verify,
 	}
-	if chain = append(chain, passed...); logLevel(h, o) == host.LogFull {
+	if chain = append(chain, passed...); logLevel(h, o).Detailed() {
 		// L'en-tête vient maintenant du portail, plus du visiteur.
 		chain = append(chain, logField(fieldMember, "{http.request.header.Remote-User}"))
 	}

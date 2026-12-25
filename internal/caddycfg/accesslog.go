@@ -29,6 +29,7 @@ const (
 	fieldReferer        = "gw_referer" // page d'origine
 	fieldMember         = "gw_member"  // membre reconnu par le portail
 	fieldWAF            = "gw_waf"     // référence donnée par le WAF
+	fieldCause          = "gw_cause"   // erreur de Caddy, quand il répond lui-même
 	fieldPassed         = "gw_passed_"
 	guardCrowdSec       = "crowdsec"
 	guardAccess         = "access"
@@ -39,7 +40,7 @@ const (
 )
 
 // addedFields sont tous ces champs.
-var addedFields = []string{fieldSite, fieldLog, fieldGuards, fieldAgent, fieldReferer, fieldMember, fieldWAF,
+var addedFields = []string{fieldSite, fieldLog, fieldGuards, fieldAgent, fieldReferer, fieldMember, fieldWAF, fieldCause,
 	fieldPassedCrowdSec, fieldPassedAccess, fieldPassedWAF}
 
 // logLevel renvoie le niveau de journalisation de h ; LogOff sans journal des requêtes.
@@ -78,7 +79,7 @@ func logHead(h host.Host, o Options, guarded bool) []any {
 		return []any{object{"handler": "vars", "log_skip": true}}
 	}
 	chain := []any{logField(fieldSite, h.Domains[0]), logField(fieldLog, string(level))}
-	if level == host.LogFull {
+	if level.Detailed() {
 		chain = append(chain, logField(fieldAgent, "{http.request.header.User-Agent}"), logField(fieldReferer, "{http.request.header.Referer}"))
 	}
 	var guards []string
@@ -117,7 +118,7 @@ func accessLogs(hosts []host.Host, o Options) (server, logging any) {
 	for _, h := range hosts {
 		if !h.Enabled {
 			// Ses visiteurs demandent un nom désormais inconnu, qui serait détaillé.
-			if o.RequestLog && logLevel(h, o) != host.LogFull {
+			if o.RequestLog && !logLevel(h, o).Detailed() {
 				for _, d := range h.Domains {
 					if !underWildcard(d, hosts) {
 						skipped = append(skipped, d)

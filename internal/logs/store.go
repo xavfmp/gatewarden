@@ -167,7 +167,7 @@ type batch struct {
 // empty dit s'il n'y a rien à écrire.
 func (b batch) empty() bool { return len(b.requests)+len(b.events)+len(b.hours) == 0 }
 
-var insertRequest = "INSERT INTO requests (" + strings.TrimPrefix(requestColumns, "id, ") + ") VALUES (?" + strings.Repeat(",?", 16) + ")"
+var insertRequest = "INSERT INTO requests (" + strings.TrimPrefix(requestColumns, "id, ") + ") VALUES (?" + strings.Repeat(",?", 17) + ")"
 
 // save écrit b en entier, ou rien : le détail et les statistiques vont ensemble.
 func (s *Store) save(ctx context.Context, b batch) error {
@@ -186,7 +186,7 @@ func (s *Store) save(ctx context.Context, b batch) error {
 		defer insert.Close()
 		for _, r := range b.requests {
 			if _, err := insert.Exec(r.At, r.Site, r.Host, r.IP, r.Method, r.Path, r.Query, r.Status, r.Duration, r.Received,
-				r.Sent, r.Proto, r.Agent, r.Referer, r.Member, r.Ref, r.Refused); err != nil {
+				r.Sent, r.Proto, r.Agent, r.Referer, r.Member, r.Ref, r.Refused, r.Cause); err != nil {
 				return err
 			}
 		}
@@ -312,10 +312,10 @@ func (s *Store) clear(ctx context.Context) error {
 }
 
 // requestColumns sont les colonnes de Request, dans l'ordre de scan.
-const requestColumns = "id, at, site, host, ip, method, path, query, status, duration, received, sent, proto, agent, referer, member, ref, refused"
+const requestColumns = "id, at, site, host, ip, method, path, query, status, duration, received, sent, proto, agent, referer, member, ref, refused, cause"
 
 // scan lit une ligne de requestColumns.
 func (r *Request) scan(row interface{ Scan(...any) error }) error {
 	return row.Scan(&r.ID, &r.At, &r.Site, &r.Host, &r.IP, &r.Method, &r.Path, &r.Query, &r.Status, &r.Duration, &r.Received,
-		&r.Sent, &r.Proto, &r.Agent, &r.Referer, &r.Member, &r.Ref, &r.Refused)
+		&r.Sent, &r.Proto, &r.Agent, &r.Referer, &r.Member, &r.Ref, &r.Refused, &r.Cause)
 }

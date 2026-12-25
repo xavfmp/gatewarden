@@ -28,7 +28,7 @@ type Request struct {
 	IP       string `json:"ip"`
 	Method   string `json:"method"`
 	Path     string `json:"path"`     // sans les valeurs des paramètres
-	Query    string `json:"query"`    // noms des paramètres : « q=…&page=… »
+	Query    string `json:"query"`    // noms des paramètres : « q=…&page=… » ; valeurs comprises en LogValues
 	Status   int    `json:"status"`   // 0 : le visiteur est parti avant la réponse
 	Duration int64  `json:"duration"` // en millisecondes ; -1 : inconnue, la réponse a été interrompue
 	Received int64  `json:"received"` // octets reçus, corps seulement
@@ -39,6 +39,7 @@ type Request struct {
 	Member   string `json:"member"`  // membre connecté
 	Ref      string `json:"ref"`     // référence donnée par le WAF
 	Refused  string `json:"refused"` // protection qui a refusé : crowdsec, access ou waf
+	Cause    string `json:"cause"`   // pourquoi Caddy a répondu à la place de la cible, voir cause.go
 }
 
 // Bornes des textes gardés, en octets.
@@ -46,7 +47,8 @@ const (
 	maxURI    = 8 << 10 // au-delà, la fin n'est même pas lue : elle peut faire 1 Mio
 	maxPath   = 2 << 10
 	maxQuery  = 500
-	maxName   = 40 // nom d'un paramètre
+	maxValues = 2 << 10 // paramètres, valeurs comprises
+	maxName   = 40      // nom d'un paramètre
 	maxAgent  = 300
 	maxHost   = 253
 	maxMember = 100
@@ -89,6 +91,7 @@ func parse(line []byte) (r Request, level host.LogLevel, ok bool) {
 		Referer   string        `json:"gw_referer"`
 		Member    string        `json:"gw_member"`
 		WAF       string        `json:"gw_waf"`
+		Cause     string        `json:"gw_cause"`
 		CrowdSec  string        `json:"gw_passed_crowdsec"`
 		Access    string        `json:"gw_passed_access"`
 		Firewall  string        `json:"gw_passed_waf"`
@@ -119,7 +122,10 @@ func parse(line []byte) (r Request, level host.LogLevel, ok bool) {
 			}
 		}
 	}
-	if level != host.LogFull {
+	if r.Refused == "" {
+		r.Cause = causeOf(l.Cause, r.Status)
+	}
+	if !level.Detailed() {
 		return r, level, true // le reste ne servirait à rien
 	}
 	name := strings.ToLower(l.Request.Host)
@@ -129,7 +135,11 @@ func parse(line []byte) (r Request, level host.LogLevel, ok bool) {
 	r.Host = clean(name, maxHost)
 	r.IP = address(l.Request.ClientIP)
 	r.Method, r.Proto = clean(l.Request.Method, maxShort), clean(l.Request.Proto, maxShort)
-	r.Path, r.Query = cleanURI(l.Request.URI)
+	if level == host.LogValues && !reserved(l.Request.URI) {
+		r.Path, r.Query = splitURI(l.Request.URI)
+	} else {
+		r.Path, r.Query = cleanURI(l.Request.URI)
+	}
 	r.Agent, r.Referer = clean(l.Agent, maxAgent), cleanReferer(l.Referer)
 	r.Member, r.Ref = clean(l.Member, maxMember), clean(l.WAF, maxRef)
 	return r, level, true
@@ -171,6 +181,23 @@ var (
 	// onlyEqualRE reconnaît une fin de base64, sans rien d'autre.
 	onlyEqualRE = regexp.MustCompile(`^(?:=|%(?:25)*3[dD])*$`)
 )
+
+// reserved dit si uri peut être une adresse du portail, qui porte des jetons de
+// connexion. Une écriture détournée (« %2e », « // ») suffit pour le supposer.
+func reserved(uri string) bool {
+	path, _, _ := strings.Cut(uri, "?")
+	if decoded, err := url.PathUnescape(path); err == nil {
+		path = decoded
+	}
+	return !strings.HasPrefix(uri, "/") || strings.Contains(strings.ToLower(path), strings.Trim(host.PortalPath, "/"))
+}
+
+// splitURI sépare le chemin et les paramètres de uri sans rien cacher, pour un site
+// réglé ainsi.
+func splitURI(uri string) (path, query string) {
+	path, query, _ = strings.Cut(uri, "?")
+	return clean(path, maxPath), clean(query, maxValues)
+}
 
 // cleanURI sépare le chemin et les noms des paramètres de uri. Aucune valeur n'est
 // gardée : ce peut être un jeton ou un mot de passe.

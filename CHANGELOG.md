@@ -3,6 +3,20 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
+## 0.6.3 (à venir)
+
+- Page « Requêtes » : quand une cible ne répond pas (502, 504), le détail dit **pourquoi** :
+  connexion refusée, nom introuvable, délai dépassé, certificat refusé…
+- Fiche d'un site, « Requêtes gardées » : nouveau niveau « Toutes, avec les valeurs des
+  paramètres », pour voir l'adresse demandée en entier. Aucun site n'y passe tout seul : ces
+  valeurs contiennent souvent des jetons ou des mots de passe.
+- La page « Requêtes » disait que ces valeurs n'étaient jamais enregistrées. Les journaux du
+  conteneur et celui que lit CrowdSec les contenaient déjà : la documentation le dit.
+
+Rien à faire pour mettre à jour depuis 0.6. Revenir ensuite à une version plus ancienne
+rendrait la page « Requêtes » et les statistiques indisponibles, sans gêner les sites ; un
+site au nouveau niveau n'aurait plus que ses statistiques.
+
 ## 0.6.2 (2026-12-25)
 
 - Pare-feu applicatif : l'option des envois binaires d'un site couvre aussi les **images,

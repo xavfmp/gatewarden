@@ -157,14 +157,18 @@ func TestRedirectValidation(t *testing.T) {
 
 // TestLogLevel : complet par défaut, gardé pour toutes les variantes.
 func TestLogLevel(t *testing.T) {
-	for given, want := range map[LogLevel]LogLevel{"": LogFull, LogFull: LogFull, LogStats: LogStats, LogOff: LogOff} {
+	for given, want := range map[LogLevel]LogLevel{"": LogFull, LogFull: LogFull, LogStats: LogStats, LogOff: LogOff, LogValues: LogValues} {
 		h := redirect("https://b.fr", false)
 		h.Log = given
 		if h.Normalize(); h.Log != want || h.Validate() != nil {
 			t.Errorf("%q : %q %v", given, h.Log, h.Validate())
 		}
 	}
-	h := valid()
+	h := Host{Kind: KindPortal, Log: LogValues}
+	if h.Normalize(); h.Log != LogFull {
+		t.Error("valeurs gardées pour le portail")
+	}
+	h = valid()
 	h.Log = "x"
 	if h.Normalize(); !reflect.DeepEqual(h.Validate(), []FieldError{{"log", "invalid"}}) {
 		t.Error(h.Validate())

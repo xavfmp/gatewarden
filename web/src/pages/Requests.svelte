@@ -184,6 +184,8 @@
     if (r.duration < 0) return t("requests.why.interrupted");
     if (r.status === 0) return t("requests.why.gone");
     if (r.status === 101) return t("requests.why.websocket");
+    // Derrière un connecteur, Caddy ne voit que la fin de la connexion.
+    if (r.cause) return t(`requests.cause.${through && r.cause === "closed" ? "connector" : r.cause}`);
     if (r.status === 502 || r.status === 504) return t("requests.why.target");
     if (!r.site) return t("requests.why.unknown");
     return "";

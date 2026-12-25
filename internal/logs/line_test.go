@@ -193,3 +193,32 @@ func TestLineSpeed(t *testing.T) {
 		}
 	}
 }
+
+// TestLineValues : les valeurs ne sont gardées que pour un site réglé ainsi, jamais
+// celles du portail, et restent bornées et lisibles.
+func TestLineValues(t *testing.T) {
+	for uri, want := range map[string]string{
+		"/api/matomo.php?mode=abc&x=a/b%20c": "/api/matomo.php?mode=abc&x=a/b%20c",
+		"/a;b=1/c=2":                         "/a;b=1/c=2",
+		"/a?":                                "/a",
+		"/a?x=\u202e\n":                      "/a?x=\ufffd\ufffd",
+		"/a?x=" + strings.Repeat("y", 5000):  "/a?x=" + strings.Repeat("y", maxValues-2) + "…",
+		"/.gatewarden/auth?code=SECRET":      "/.gatewarden/auth?code=…",
+		"/%2Egatewarden/auth?code=SECRET":    "/%2Egatewarden/auth?code=…",
+		"//.Gatewarden/auth?code=SECRET":     "//.Gatewarden/auth?code=…",
+		"http://bob:SECRET@a.fr/x?y=SECRET":  "/x?y=…",
+	} {
+		r, level, ok := parse(caddyLine(func(l, q map[string]any) { l["gw_log"], q["uri"] = "values", uri }))
+		got := r.Path
+		if r.Query != "" {
+			got += "?" + r.Query
+		}
+		if !ok || !keepsDetail(level) || got != want {
+			t.Errorf("%.60q : %.100q, attendu %.100q", uri, got, want)
+		}
+	}
+	r, _, _ := parse(caddyLine(func(l, _ map[string]any) { l["gw_log"], l["gw_referer"] = "values", "https://b.fr/x?y=SECRET" }))
+	if r.Referer != "https://b.fr/x" {
+		t.Error(r.Referer)
+	}
+}

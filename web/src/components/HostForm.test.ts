@@ -145,6 +145,17 @@ describe("HostForm", () => {
     expect(JSON.parse(spy.mock.calls[0][1].body)).toMatchObject({ waf: "block", wafBodyMib: 99, wafFileMib: 100, wafMethods: true, wafBinary: false, wafExclusions: [942100, 920350] });
   });
 
+  it.each([["proxy", true], ["portal", false]] as const)("garder les valeurs des paramètres : %s, %s", async (kind, offered) => {
+    setLocale("fr");
+    render(HostForm, { props: { kind, host: null, onsaved: () => {}, oncancel: () => {} } });
+    const level = screen.getByLabelText("Requêtes gardées") as HTMLSelectElement;
+    expect(level.value).toBe("full");
+    expect([...level.options].some((o) => o.value === "values")).toBe(offered);
+    if (!offered) return;
+    await fireEvent.change(level, { target: { value: "values" } });
+    expect(screen.getByText(/peuvent contenir des jetons/)).toBeTruthy();
+  });
+
   it("une redirection n'a pas d'onglet Sécurité", () => {
     setLocale("fr");
     render(HostForm, { props: { kind: "redirect", host: null, onsaved: () => {}, oncancel: () => {} } });
