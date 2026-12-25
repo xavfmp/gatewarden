@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strconv"
 	"time"
 
 	"gatewarden/internal/auth"
@@ -107,14 +106,6 @@ func (rt *router) createBackup(w http.ResponseWriter, r *http.Request, s store.S
 		internalError(w, err)
 		return
 	}
-	size, err := f.Seek(0, io.SeekEnd)
-	if err == nil {
-		_, err = f.Seek(0, io.SeekStart)
-	}
-	if err != nil {
-		internalError(w, err)
-		return
-	}
 	name := "gatewarden-" + now.UTC().Format("2006-01-02-1504") + ".age"
 	err = rt.service.store.Tx(r.Context(), func(tx *sql.Tx) error {
 		return store.AddAudit(tx, now, s.Email, "backup.create", name, "")
@@ -123,14 +114,7 @@ func (rt *router) createBackup(w http.ResponseWriter, r *http.Request, s store.S
 		internalError(w, err)
 		return
 	}
-	h := w.Header()
-	h.Set("Content-Type", "application/octet-stream")
-	h.Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	h.Set("Content-Length", strconv.FormatInt(size, 10))
-	h.Set("Cache-Control", "no-store")
-	if _, err := io.Copy(w, f); err != nil {
-		log.Printf("envoi de la sauvegarde interrompu : %v", err)
-	}
+	sendFile(w, f, name)
 }
 
 // restore remplace tout l'état par une sauvegarde, puis redémarre.

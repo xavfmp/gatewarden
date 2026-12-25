@@ -24,8 +24,8 @@ func Name(id string, at time.Time) string {
 	return prefix + id + "-" + at.UTC().Format(stamp) + suffix
 }
 
-// parse renvoie la date de name, si c'est une copie complète de l'installation id.
-func parse(name, id string) (time.Time, bool) {
+// Taken renvoie la date de name, si c'est une copie complète de l'installation id.
+func Taken(name, id string) (time.Time, bool) {
 	m := nameRE.FindStringSubmatch(name)
 	if m == nil || m[1] != id {
 		return time.Time{}, false
@@ -35,7 +35,7 @@ func parse(name, id string) (time.Time, bool) {
 }
 
 // Owned dit si name est une copie complète de l'installation id.
-func Owned(name, id string) bool { _, ok := parse(name, id); return ok }
+func Owned(name, id string) bool { _, ok := Taken(name, id); return ok }
 
 // abandoned dit si name est un envoi interrompu de l'installation id.
 func abandoned(name, id string) bool {
@@ -57,7 +57,7 @@ func Expired(names []string, id string, k store.BackupKeep, now time.Time) []str
 	}
 	var list []copied
 	for _, name := range names {
-		if at, ok := parse(name, id); ok && !at.After(now) {
+		if at, ok := Taken(name, id); ok && !at.After(now) {
 			list = append(list, copied{name, at})
 		}
 	}

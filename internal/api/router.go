@@ -41,7 +41,10 @@ type RouterConfig struct {
 	RequestLog    *logs.Service          // requêtes reçues par les sites ; nil si leur base n'a pas pu être ouverte
 	// ConnectorImage est l'image des connecteurs, écrite dans le fichier à lancer.
 	ConnectorImage string
-	Alerts         Alerts // envois des alertes ; état inconnu si nil
+	Alerts         Alerts  // envois des alertes ; état inconnu si nil
+	Backups        Backups // sauvegardes automatiques ; aucune si nil
+	// BackupLock interdit deux sauvegardes ou restaurations à la fois. Backups a le même.
+	BackupLock *sync.Mutex
 	// RequestLogError dit pourquoi, par un code d'erreur.
 	RequestLogError string
 }
@@ -51,7 +54,7 @@ type router struct {
 	service  *Service
 	config   RouterConfig
 	throttle *auth.Throttle
-	backup   sync.Mutex // une seule sauvegarde ou restauration à la fois
+	backup   *sync.Mutex // une seule sauvegarde ou restauration à la fois
 	mux      *http.ServeMux
 	// lookup résout un nom ; remplacé par les tests.
 	lookup func(ctx context.Context, network, host string) ([]netip.Addr, error)
@@ -64,7 +67,10 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	rt := &router{service: s, config: cfg, throttle: auth.NewThrottle(cfg.Now), mux: http.NewServeMux(),
+	if cfg.BackupLock == nil {
+		cfg.BackupLock = new(sync.Mutex)
+	}
+	rt := &router{service: s, config: cfg, backup: cfg.BackupLock, throttle: auth.NewThrottle(cfg.Now), mux: http.NewServeMux(),
 		lookup: net.DefaultResolver.LookupNetIP, instance: auth.NewToken()}
 	rt.mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(instanceHeader, rt.instance)
@@ -80,6 +86,7 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt.connectorRoutes()
 	rt.customCertRoutes()
 	rt.backupRoutes()
+	rt.autoBackupRoutes()
 	rt.securityRoutes()
 	rt.logRoutes()
 	rt.alertRoutes()

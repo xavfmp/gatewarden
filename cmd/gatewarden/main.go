@@ -21,6 +21,7 @@ import (
 	"gatewarden/internal/alert"
 	"gatewarden/internal/api"
 	"gatewarden/internal/auth"
+	"gatewarden/internal/autobackup"
 	"gatewarden/internal/backup"
 	"gatewarden/internal/caddycfg"
 	"gatewarden/internal/certs"
@@ -190,6 +191,12 @@ func run(ctx context.Context) (restart bool, err error) {
 	go func() { defer close(watched); alerts.Run(watching) }()
 	defer func() { stopWatching(); <-watched }()
 
+	backupLock := new(sync.Mutex)
+	backups := autobackup.New(db, cfg.DataDir, version.Version, backupLock, cfg.AlertMinute)
+	copying := make(chan struct{})
+	go func() { defer close(copying); backups.Run(watching) }()
+	defer func() { stopWatching(); <-copying }()
+
 	// Tant qu'aucun compte n'existe, un jeton affiché ici permet de le créer.
 	setupToken := ""
 	if has, err := db.HasUsers(ctx); err != nil {
@@ -206,7 +213,8 @@ func run(ctx context.Context) (restart bool, err error) {
 	handler := api.NewRouter(service, api.RouterConfig{SetupToken: setupToken, Static: ui,
 		AllowProxied: cfg.AdminAllowProxy,
 		Alerts:       alerts,
-		CertDir:      certDir, CertErrors: failures, WAFEvents: events,
+		Backups:      backups, BackupLock: backupLock,
+		CertDir: certDir, CertErrors: failures, WAFEvents: events,
 		Directory: people, CrowdSec: cs, Blocklist: caddy, SharedAddress: func() string { return crowdsec.SharedAddress(cfg.AccessLog) },
 		FreeDisk:   func() (uint64, error) { return freeDisk(cfg.DataDir) },
 		RequestLog: requestLog, RequestLogError: requestLogError,

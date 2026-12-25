@@ -148,6 +148,7 @@ func (b *bench) state(name string) store.BackupState {
 
 // TestService : écrite, relisible, rangée partout, une fois par jour, puis triée.
 func TestService(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	b.step(0)
 	b.step(time.Minute)
@@ -179,6 +180,7 @@ func TestService(t *testing.T) {
 // TestServiceFailure : une panne ne gêne pas l'autre destination, n'efface rien, et les
 // essais s'espacent.
 func TestServiceFailure(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	b.set(func(a *store.AutoBackup) { a.Keep = store.BackupKeep{} })
 	a, _ := b.db.AutoBackup(t.Context())
@@ -218,6 +220,7 @@ func TestServiceFailure(t *testing.T) {
 // TestServiceClock : une horloge fausse au démarrage n'efface rien et ne fait pas sauter
 // la sauvegarde suivante.
 func TestServiceClock(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	b.set(func(a *store.AutoBackup) { a.Keep = store.BackupKeep{Days: 1} })
 	b.step(0)
