@@ -3,6 +3,23 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
+## 0.9.0 (à paraître)
+
+- **Double authentification** des administrateurs, facultative : après le mot de passe, la
+  connexion demande un code de votre téléphone. Dix codes de secours servent si vous le perdez.
+  Elle se configure dans « Mon compte » et peut être exigée de tous.
+- Avec elle, le code est redemandé partout où le mot de passe l'est : sauvegardes,
+  restauration, changement de mot de passe, effacement des requêtes.
+- **Ajouter ou supprimer un administrateur** redemande votre mot de passe.
+- `gatewarden disable-2fa` la retire depuis la machine, sans téléphone ni code de secours.
+
+**À faire :** passer de `0.8` à `0.9` dans votre fichier Compose, ou dans `GATEWARDEN_VERSION`.
+Vous vous connectez comme avant tant que vous n'avez rien activé.
+
+**À savoir :** un script qui ajoute ou supprime des administrateurs par l'API doit maintenant
+envoyer le mot de passe. La base de données change : pour revenir à 0.8.0, il faut une sauvegarde
+faite avant.
+
 ## 0.8.0 (à paraître)
 
 - **Sauvegardes automatiques** : chaque nuit, une sauvegarde chiffrée est faite, relue, puis

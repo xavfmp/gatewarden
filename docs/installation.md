@@ -1,6 +1,6 @@
 # Installer Gatewarden
 
-Version 0.8, jeune : à réserver aux essais.
+Version 0.9, jeune : à réserver aux essais.
 
 ## Prérequis
 
@@ -64,8 +64,61 @@ compte n'existe.
 ## Plusieurs administrateurs
 
 La page « Utilisateurs » permet d'en ajouter et d'en retirer. Tous ont les mêmes
-droits ; personne ne peut supprimer son propre compte. Pour donner accès à un site sans
+droits ; personne ne peut supprimer son propre compte. Ajouter ou supprimer un compte
+redemande votre mot de passe. Pour donner accès à un site sans
 donner accès à l'administration, ajoutez plutôt un [membre](#réserver-un-site-à-des-personnes).
+
+## Double authentification
+
+Facultative. Après le mot de passe, la connexion demande un code à six chiffres donné par votre
+téléphone : un mot de passe volé ne suffit plus. Elle ne concerne que l'administration ; les
+[membres](#réserver-un-site-à-des-personnes) ont les passkeys.
+
+1. Installez une application d'authentification : Aegis, Google Authenticator, Bitwarden,
+   1Password…
+2. Cliquez sur votre adresse dans le menu, puis « Configurer » : scannez le QR code
+   et saisissez le code affiché par l'application.
+3. **Notez les dix codes de secours** ailleurs que sur ce téléphone. Chacun remplace un code,
+   une seule fois. Ils ne seront plus jamais affichés ; vous pourrez les refaire.
+
+Le code est ensuite redemandé partout où le mot de passe l'est : sauvegarder, restaurer, changer
+de mot de passe, gérer les administrateurs, effacer les requêtes. **Un code ne sert qu'une
+fois** : pour deux de ces actions de suite, attendez le suivant, 30 secondes au plus.
+
+Après cinq codes refusés, ceux de ce compte sont bloqués pendant 15 minutes ; ses sessions déjà
+ouvertes continuent.
+
+**L'exiger de tous :** page « Utilisateurs », une fois que vous l'avez vous-même. Qui ne l'a pas
+devra l'activer avant toute autre chose.
+
+### Téléphone perdu ou changé
+
+- **Nouveau téléphone :** désactivez-la dans « Mon compte », puis configurez-la de nouveau.
+- **Téléphone perdu :** à la connexion, « Utiliser un code de secours », puis la même chose, avec
+  un second code de secours.
+- **Ni téléphone, ni code de secours :** un autre administrateur peut la désactiver pour vous,
+  page « Utilisateurs ». Sinon, depuis la machine, serveur en marche :
+
+```sh
+docker compose exec gatewarden gatewarden disable-2fa adresse@exemple.fr
+```
+
+Le mot de passe ne change pas, et les sessions du compte sont fermées. `reset-password` ne
+retire pas la double authentification.
+
+**Tous les codes sont refusés ?** L'horloge du serveur ou celle du téléphone est fausse. Le
+message montre l'heure du serveur : plus de 30 secondes d'écart suffisent. Réglez
+l'heure de la machine.
+
+### Ce qu'elle ne protège pas
+
+- **La session, sur un réseau en HTTP.** Qui écoute votre réseau local peut voler une session
+  déjà ouverte, sans mot de passe ni code. Seul HTTPS ou un tunnel l'empêche : voir
+  [Exposer l'interface](#exposer-linterface-au-réseau-local).
+- **La machine elle-même.** Qui lit `/data` y trouve la clé de la double authentification, comme
+  celles des certificats, et peut la retirer.
+- **Une ancienne sauvegarde.** Restaurer une sauvegarde faite avant l'activation la retire. Une
+  sauvegarde faite depuis la garde, avec les codes de secours d'alors.
 
 ## Mot de passe oublié
 
@@ -689,7 +742,7 @@ printf 'net.core.rmem_max=7500000\nnet.core.wmem_max=7500000\n' | sudo tee /etc/
 | `GATEWARDEN_STREAM_PORTS` | Port ou plage pour les streams, avec `docker-compose.streams.yml` |
 | `GATEWARDEN_WIREGUARD_PORT` | Port UDP des connecteurs, avec `docker-compose.connectors.yml` (défaut 51820) |
 | `GATEWARDEN_CONNECTOR_IMAGE` | Image écrite dans le fichier des connecteurs, si vous construisez la vôtre (`docker build --target connector`) |
-| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.8`) |
+| `GATEWARDEN_VERSION` | Version de l'image publiée (défaut `0.9`) |
 | `GATEWARDEN_ACME_CA_ROOT` | Certificat racine de ce serveur, s'il est privé : chemin dans le conteneur, où il faut monter le fichier |
 
 ## Exposer l'interface au réseau local
@@ -703,7 +756,8 @@ GATEWARDEN_ADMIN_BIND=192.168.1.10 docker compose up -d
 
 Mettez l'adresse de la machine sur ce réseau, jamais `0.0.0.0` sur une machine
 exposée à Internet, et ne redirigez pas le port 81 sur votre routeur. Le mot de
-passe et la session circulent en clair sur ce réseau. Pour un accès distant,
+passe et la session circulent en clair sur ce réseau : activez la
+[double authentification](#double-authentification), qui rend un mot de passe volé inutile. Pour un accès distant,
 passez par un tunnel SSH ou un VPN.
 
 Gatewarden refuse par défaut les requêtes relayées par un proxy (en-têtes
@@ -853,7 +907,7 @@ depuis la page « Sauvegarde », puis restaurez-la sur une machine d'essai ou, s
 la vraie, dans un Gatewarden jetable :
 
 ```sh
-docker run --rm --name gatewarden-essai -p 127.0.0.1:8181:81 ghcr.io/xavfmp/gatewarden:0.8
+docker run --rm --name gatewarden-essai -p 127.0.0.1:8181:81 ghcr.io/xavfmp/gatewarden:0.9
 ```
 
 Ouvrez `http://127.0.0.1:8181`, « Restaurer une sauvegarde », avec le jeton affiché dans le
@@ -879,8 +933,8 @@ Faites une sauvegarde, puis :
 docker compose pull && docker compose up -d
 ```
 
-`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.8`, par défaut, suit les
-corrections de la version 0.8 ; `0.8.0` ne suit rien. Lisez `CHANGELOG.md` avant de
+`GATEWARDEN_VERSION` (dans `.env`) choisit la version : `0.9`, par défaut, suit les
+corrections de la version 0.9 ; `0.9.0` ne suit rien. Lisez `CHANGELOG.md` avant de
 changer le deuxième nombre. Si vous construisez l'image :
 
 ```sh
@@ -892,8 +946,12 @@ version plus ancienne refuse de démarrer sur une base plus récente. Pour reven
 une ancienne version, il faut donc repartir d'un volume `data` vide et y restaurer
 la sauvegarde faite avant la mise à jour.
 
-Depuis la version 0.7 : remplacez `0.7` par `0.8` dans le fichier Compose, ou dans
-`GATEWARDEN_VERSION`, sinon vous restez en 0.7. Aucune [sauvegarde automatique](#sauvegardes-automatiques)
+Depuis la version 0.8 : remplacez `0.8` par `0.9` dans le fichier Compose, ou dans
+`GATEWARDEN_VERSION`, sinon vous restez en 0.8. Vous vous connectez comme avant tant que vous
+n'activez pas la [double authentification](#double-authentification). Un script qui ajoute ou
+supprime des administrateurs par l'API doit maintenant envoyer aussi le mot de passe.
+
+Depuis la version 0.7 : la même chose. Aucune [sauvegarde automatique](#sauvegardes-automatiques)
 n'a lieu tant que vous ne l'avez pas réglée ; une ligne `cron` existante marche toujours.
 
 Depuis la version 0.6 : la même chose. Aucune [alerte](#être-prévenu) ne part tant que
