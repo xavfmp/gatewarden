@@ -12,9 +12,18 @@ var ErrSetupDone = errors.New("initialisation déjà faite")
 
 // Session est une connexion ouverte.
 type Session struct {
-	Email string
-	CSRF  string
+	UserID int64
+	Email  string
+	CSRF   string
+	// SecondFactor dit si le compte a la double authentification, Required si elle est
+	// exigée de tous, et RecoveryCodes combien de codes de secours lui restent.
+	SecondFactor  bool
+	Required      bool
+	RecoveryCodes int
 }
+
+// MustEnroll dit si le compte doit activer la double authentification avant tout le reste.
+func (s Session) MustEnroll() bool { return s.Required && !s.SecondFactor }
 
 // HasUsers dit si un compte existe.
 func (s *Store) HasUsers(ctx context.Context) (bool, error) {
@@ -75,8 +84,12 @@ func CreateSession(tx *sql.Tx, tokenHash string, userID int64, csrf string, now,
 func (s *Store) Session(ctx context.Context, tokenHash string, now time.Time) (Session, error) {
 	var out Session
 	err := s.db.QueryRowContext(ctx, `
-		SELECT u.email, s.csrf FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash=? AND s.expires_at > ?`, tokenHash, now.Unix()).Scan(&out.Email, &out.CSRF)
+		SELECT u.id, u.email, s.csrf, f.user_id IS NOT NULL, a.require_second_factor,
+			(SELECT count(*) FROM recovery_codes r WHERE r.user_id = u.id)
+		FROM sessions s JOIN users u ON u.id = s.user_id JOIN admin_settings a
+		LEFT JOIN second_factor f ON f.user_id = u.id
+		WHERE s.token_hash=? AND s.expires_at > ?`, tokenHash, now.Unix()).
+		Scan(&out.UserID, &out.Email, &out.CSRF, &out.SecondFactor, &out.Required, &out.RecoveryCodes)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -99,8 +112,7 @@ func SetPassword(tx *sql.Tx, userID int64, hash, keepTokenHash string) error {
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return cmpErr(err, ErrNotFound)
 	}
-	_, err = tx.Exec("DELETE FROM sessions WHERE user_id=? AND token_hash<>?", userID, keepTokenHash)
-	return err
+	return closeSessions(tx, userID, keepTokenHash)
 }
 
 // Erreurs de gestion des comptes.
@@ -113,13 +125,14 @@ var (
 
 // User est un compte d'administration ; tous ont les mêmes droits.
 type User struct {
-	ID    int64  `json:"id"`
-	Email string `json:"email"`
+	ID           int64  `json:"id"`
+	Email        string `json:"email"`
+	SecondFactor bool   `json:"secondFactor"`
 }
 
 // ListUsers renvoie les comptes, du plus ancien au plus récent.
 func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id, email FROM users ORDER BY id")
+	rows, err := s.db.QueryContext(ctx, "SELECT id, email, EXISTS (SELECT 1 FROM second_factor WHERE user_id=users.id) FROM users ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +140,7 @@ func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
 	out := []User{}
 	for rows.Next() {
 		var u User
-		if err := rows.Scan(&u.ID, &u.Email); err != nil {
+		if err := rows.Scan(&u.ID, &u.Email, &u.SecondFactor); err != nil {
 			return nil, err
 		}
 		out = append(out, u)

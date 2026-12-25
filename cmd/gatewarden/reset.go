@@ -7,13 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"gatewarden/internal/auth"
-	"gatewarden/internal/settings"
 	"gatewarden/internal/store"
 )
 
@@ -25,15 +22,7 @@ func runReset(args []string, in io.Reader, out io.Writer, getenv func(string) st
 	if len(args) != 1 {
 		return errors.New("usage : gatewarden reset-password <adresse>")
 	}
-	cfg, err := settings.Load(getenv)
-	if err != nil {
-		return err
-	}
-	path := filepath.Join(cfg.DataDir, "gatewarden.db")
-	if _, err := os.Stat(path); err != nil {
-		return fmt.Errorf("base introuvable : %w", err)
-	}
-	db, err := store.Open(path)
+	db, err := openExisting(getenv)
 	if err != nil {
 		return err
 	}

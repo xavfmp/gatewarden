@@ -59,13 +59,15 @@ func dispatch(args []string) error {
 	switch args[0] {
 	case "reset-password":
 		return runReset(args[1:], os.Stdin, os.Stdout, os.Getenv)
+	case "disable-2fa":
+		return runDisable2FA(args[1:], os.Stdout, os.Getenv)
 	case "version":
 		fmt.Println(version.Version)
 		return nil
 	case "backup":
 		return runBackup(args[1:], os.Stdin, os.Stdout, os.Stderr, os.Getenv)
 	}
-	return fmt.Errorf("commande inconnue %q ; commandes disponibles : reset-password <adresse>, backup, version", args[0])
+	return fmt.Errorf("commande inconnue %q ; commandes disponibles : reset-password <adresse>, disable-2fa <adresse>, backup, version", args[0])
 }
 
 // serve lance run, et le relance tant qu'il le demande. Rester dans le même
