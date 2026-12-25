@@ -115,6 +115,15 @@ export interface LogSettings {
   status: { lost: number; paused: boolean; failing: boolean; damaged: number; oldest: number; size: number };
 }
 
+/** Mise à jour mensuelle de la base des pays. */
+export interface CountryUpdate {
+  enabled: boolean;
+  month: string; // de la base utilisée, « 2026-12 »
+  running: boolean;
+  tried: number; // secondes ; 0 : jamais
+  problem: "" | "unreachable" | "missing" | "unreadable" | "unwritable";
+}
+
 /** Alerte en cours ou passée ; les heures sont en secondes Unix, 0 si absentes. */
 export interface Alert {
   id: number;

@@ -1,7 +1,8 @@
 // Package geoip donne le pays d'une adresse, d'après la base DB-IP Lite livrée dans le
 // binaire. Rien ne sort de la machine : aucune adresse n'est envoyée à un service.
 //
-// La base est refaite à chaque version par scripts/countries.sh. Le pays est celui que
+// La base est refaite à chaque version par scripts/countries.sh ; Updater peut aussi la
+// remplacer chaque mois. Le pays est celui que
 // déclare l'opérateur du réseau : un VPN ou un hébergeur montre le sien.
 package geoip
 
@@ -20,13 +21,15 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 )
 
 //go:embed countries.bin.gz
 var embedded []byte
 
 // magic ouvre le fichier : une autre forme demanderait un autre nom.
-const magic = "GWC1"
+const magic = "GWC2"
 
 // maxNetworks borne ce qu'un fichier abîmé ferait allouer.
 const maxNetworks = 5_000_000
@@ -41,6 +44,7 @@ type family struct {
 
 // DB est une base de pays.
 type DB struct {
+	Month  string   // des données, « 2026-12 »
 	codes  []string // le premier, vide, veut dire inconnu
 	v4, v6 family
 }
@@ -54,12 +58,23 @@ var shipped = sync.OnceValue(func() *DB {
 	return db
 })
 
+// downloaded est la base reçue de DB-IP depuis (voir Updater) ; nil : aucune plus récente.
+var downloaded atomic.Pointer[DB]
+
+// current est la base à utiliser.
+func current() *DB {
+	if db := downloaded.Load(); db != nil {
+		return db
+	}
+	return shipped()
+}
+
 // Country renvoie le code à deux lettres du pays d'une adresse ou d'un réseau, ou "" si
 // on ne le connaît pas : réseau local, adresse réservée ou texte illisible.
-func Country(ip string) string { return shipped().Country(ip) }
+func Country(ip string) string { return current().Country(ip) }
 
 // Codes renvoie les pays que la base connaît, par ordre alphabétique.
-func Codes() []string { return shipped().Codes() }
+func Codes() []string { return current().Codes() }
 
 // Codes renvoie les pays de la base, par ordre alphabétique.
 func (db *DB) Codes() []string {
@@ -125,9 +140,12 @@ func (f *family) mark(start uint64, country byte) {
 }
 
 // Build traduit le fichier CSV de DB-IP (première adresse, dernière, pays), trié, vers la
-// forme livrée. Une ligne inattendue est une erreur.
-func Build(in io.Reader, out io.Writer) error {
-	db := DB{codes: []string{""}}
+// forme livrée ; month est le mois des données. Une ligne inattendue est une erreur.
+func Build(month string, in io.Reader, out io.Writer) error {
+	if _, err := time.Parse("2006-01", month); err != nil {
+		return err
+	}
+	db := DB{Month: month, codes: []string{""}}
 	index := map[string]byte{"ZZ": 0}
 	var next [2]uint64
 	r := csv.NewReader(bufio.NewReader(in))
@@ -182,10 +200,10 @@ func Build(in io.Reader, out io.Writer) error {
 	return db.write(out)
 }
 
-// write écrit la base, compressée : les pays, puis pour chaque version d'IP le nombre de
+// write écrit la base, compressée : le mois, les pays, puis pour chaque version d'IP le nombre de
 // réseaux, l'écart entre leurs débuts et leurs pays.
 func (db *DB) write(out io.Writer) error {
-	b := []byte(magic)
+	b := []byte(magic + db.Month)
 	b = append(b, byte(len(db.codes)-1))
 	b = append(b, strings.Join(db.codes, "")...)
 	for _, f := range []family{db.v4, db.v6} {
@@ -209,15 +227,15 @@ func Read(in io.Reader) (*DB, error) {
 		return nil, err
 	}
 	r := bufio.NewReader(z)
-	head := make([]byte, len(magic)+1)
+	head := make([]byte, len(magic)+len("2006-01")+1)
 	if _, err := io.ReadFull(r, head); err != nil {
 		return nil, err
 	}
 	if string(head[:len(magic)]) != magic {
 		return nil, errors.New("base de pays d'une autre forme")
 	}
-	db := &DB{codes: []string{""}}
-	names := make([]byte, 2*int(head[len(magic)]))
+	db := &DB{Month: string(head[len(magic) : len(head)-1]), codes: []string{""}}
+	names := make([]byte, 2*int(head[len(head)-1]))
 	if _, err := io.ReadFull(r, names); err != nil {
 		return nil, err
 	}

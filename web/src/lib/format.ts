@@ -32,6 +32,11 @@ export function countryName(code: string, locale: string): string {
   return new Intl.DisplayNames(locale, { type: "region" }).of(code) ?? code;
 }
 
+/** Mois « 2026-12 », en toutes lettres. */
+export function monthName(month: string, locale: string): string {
+  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString(locale, { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
 /** Fuseau horaire du navigateur. */
 export function timeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";

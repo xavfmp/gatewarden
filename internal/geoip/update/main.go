@@ -1,4 +1,4 @@
-// Commande update : traduit le fichier de DB-IP, compressé, reçu sur l'entrée standard
+// Commande update <AAAA-MM> : traduit le fichier de DB-IP, compressé, reçu sur l'entrée standard
 // vers la forme livrée, sur la sortie standard. Voir scripts/countries.sh.
 package main
 
@@ -15,7 +15,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := geoip.Build(in, os.Stdout); err != nil {
+	if err := geoip.Build(os.Args[1], in, os.Stdout); err != nil {
 		log.Fatal(err)
 	}
 }

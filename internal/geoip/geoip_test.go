@@ -23,7 +23,7 @@ const sample = `0.0.0.0,0.255.255.255,ZZ
 func open(t *testing.T, csv string) *DB {
 	t.Helper()
 	var out bytes.Buffer
-	if err := Build(strings.NewReader(csv), &out); err != nil {
+	if err := Build("2026-12", strings.NewReader(csv), &out); err != nil {
 		t.Fatal(err)
 	}
 	db, err := Read(&out)
@@ -46,6 +46,9 @@ func TestCountry(t *testing.T) {
 			t.Errorf("%q : %q, attendu %q", ip, got, want)
 		}
 	}
+	if db.Month != "2026-12" {
+		t.Error(db.Month)
+	}
 	if got := db.Codes(); !slices.Equal(got, []string{"AU", "CN", "DE", "FR", "JP"}) {
 		t.Error(got)
 	}
@@ -57,9 +60,12 @@ func TestBuildRefuses(t *testing.T) {
 		"vide": "", "adresse": "x,1.0.0.0,FR\n", "pays": "1.0.0.0,1.0.0.1,France\n", "à l'envers": "1.0.0.1,1.0.0.0,FR\n", "colonnes": "1.0.0.0,FR\n",
 		"mélange": "1.0.0.0,2001::,FR\n", "désordre": "2.0.0.0,2.0.0.1,FR\n1.0.0.0,1.0.0.1,FR\n", "recouvrement": "1.0.0.0,1.0.0.9,FR\n1.0.0.9,1.0.0.10,DE\n",
 	} {
-		if err := Build(strings.NewReader(csv), &bytes.Buffer{}); err == nil {
+		if err := Build("2026-12", strings.NewReader(csv), &bytes.Buffer{}); err == nil {
 			t.Errorf("%s : accepté", name)
 		}
+	}
+	if err := Build("décembre", strings.NewReader(sample), &bytes.Buffer{}); err == nil {
+		t.Error("mois accepté")
 	}
 	if _, err := Read(strings.NewReader("abîmé")); err == nil {
 		t.Error("base abîmée acceptée")
@@ -74,7 +80,7 @@ func TestEmbedded(t *testing.T) {
 			t.Errorf("%s : %q, attendu %q", ip, got, want)
 		}
 	}
-	if db := shipped(); len(db.v4.starts) < 100_000 || len(db.v6.starts) < 50_000 || len(Codes()) < 200 {
+	if db := shipped(); !complete(db) || db.Month < "2026-12" {
 		t.Errorf("base incomplète : %d réseaux IPv4, %d IPv6, %d pays", len(db.v4.starts), len(db.v6.starts), len(Codes()))
 	}
 }

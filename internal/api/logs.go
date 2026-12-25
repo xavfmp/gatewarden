@@ -15,7 +15,6 @@ import (
 	"time"
 	_ "time/tzdata" // fuseaux horaires, quelle que soit l'image
 
-	"gatewarden/internal/geoip"
 	"gatewarden/internal/logs"
 	"gatewarden/internal/store"
 )
@@ -27,7 +26,6 @@ func (rt *router) logRoutes() {
 	rt.mux.HandleFunc("GET /api/requests/{id}", rt.requireUser(rt.withLog(rt.getRequest)))
 	rt.mux.HandleFunc("GET /api/stats", rt.requireUser(rt.withLog(rt.stats)))
 	rt.mux.HandleFunc("GET /api/stats/top", rt.requireUser(rt.withLog(rt.statsTop)))
-	rt.mux.HandleFunc("GET /api/countries", rt.requireUser(rt.countries))
 	rt.mux.HandleFunc("GET /api/logs/settings", rt.requireUser(rt.logSettings))
 	rt.mux.HandleFunc("PUT /api/logs/settings", rt.requireUser(rt.withLog(rt.saveLogSettings)))
 	rt.mux.HandleFunc("DELETE /api/logs", rt.requireUser(rt.withLog(rt.clearLogs)))
@@ -77,11 +75,6 @@ func readCountry(s string) string {
 		return s
 	}
 	return strings.ToUpper(s)
-}
-
-// countries renvoie les codes des pays que l'on peut chercher.
-func (rt *router) countries(w http.ResponseWriter, _ *http.Request, _ store.Session) {
-	writeJSON(w, http.StatusOK, geoip.Codes())
 }
 
 // readFilter traduit les paramètres de la recherche ; code dit ce qui ne va pas.

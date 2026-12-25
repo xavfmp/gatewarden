@@ -1,4 +1,4 @@
-<!-- Réglages du journal des requêtes : durée, place, adresses, et tout effacer. -->
+<!-- Réglages du journal des requêtes : durée, place, adresses, pays, et tout effacer. -->
 <script lang="ts">
   import { untrack } from "svelte";
   import { ApiError, api, type LogSettings } from "../lib/api";
@@ -7,6 +7,7 @@
   import { isConfirmError } from "../lib/session.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import ConfirmFields from "./ConfirmFields.svelte";
+  import CountryUpdate from "./CountryUpdate.svelte";
 
   let { settings, onsaved, oncleared }: { settings: LogSettings; onsaved: (s: LogSettings) => void; oncleared: () => void } = $props();
   let t = $derived(translator($locale));
@@ -79,6 +80,7 @@
       <p class="help">{t("logs.maskIpHelp")}</p>
       <div class="actions"><button type="submit" disabled={busy}>{t("common.save")}</button></div>
     </form>
+    <CountryUpdate />
     <h3>{t("logs.clear")}</h3>
     <p class="help">{t("logs.clearHelp")}</p>
     <form onsubmit={(e) => { e.preventDefault(); if (password) confirming = true; }}>

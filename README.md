@@ -18,7 +18,7 @@ Ce qui marche aujourd'hui :
 - services d'autres machines, sans y ouvrir de port : un petit conteneur, le connecteur, y
   appelle Gatewarden par un tunnel WireGuard ;
 - recherche dans les requêtes reçues, suivi en direct, statistiques par site et pays
-  des visiteurs, sans rien envoyer à un service extérieur ;
+  des visiteurs, trouvé sans envoyer leur adresse ailleurs ;
 - alertes par e-mail, sur téléphone (ntfy) ou par webhook : site qui ne répond plus,
   connecteur muet, certificat en échec, erreurs, vague de blocages, disque plein ;
 - sauvegarde chiffrée et restauration ; chaque nuit, copie automatique vers une autre machine

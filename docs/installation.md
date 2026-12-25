@@ -340,8 +340,12 @@ Deux lettres suivent chaque adresse (`FR`, `DE`…) ; le nom du pays s'affiche a
 dessus dans « Requêtes » ne garde que ce pays, et « Statistiques » les classe.
 
 - **Rien ne sort de votre machine :** la base des pays est livrée dans l'image. Elle vient de
-  [DB-IP](https://db-ip.com) et n'est refaite qu'à chaque version de Gatewarden : une adresse qui
-  a changé de main depuis peut montrer son ancien pays.
+  [DB-IP](https://db-ip.com) et change avec chaque version de Gatewarden.
+- **La garder à jour :** « Requêtes », « Réglages », « Mettre à jour les pays chaque mois ». C'est
+  décoché au départ, car Gatewarden appelle alors `download.db-ip.com` : DB-IP voit l'adresse de
+  votre serveur, jamais celles de vos visiteurs. Le fichier reçu est vérifié ; s'il est mauvais ou
+  absent, la base en place continue de servir et la même page dit pourquoi. Ce choix n'est pas dans
+  les sauvegardes : cochez-le de nouveau après une restauration sur une autre machine.
 - **Ce n'est pas la position du visiteur**, mais le pays déclaré pour son adresse. Un VPN, un
   hébergeur ou certains opérateurs mobiles montrent le leur. La base se trompe parfois :
   en décembre 2026, elle place au Canada une plage IPv6 de Google.

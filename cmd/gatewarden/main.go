@@ -28,6 +28,7 @@ import (
 	"gatewarden/internal/crowdsec"
 	"gatewarden/internal/directory"
 	"gatewarden/internal/engine"
+	"gatewarden/internal/geoip"
 	"gatewarden/internal/logs"
 	"gatewarden/internal/portal"
 	"gatewarden/internal/settings"
@@ -199,6 +200,11 @@ func run(ctx context.Context) (restart bool, err error) {
 	go func() { defer close(copying); backups.Run(watching) }()
 	defer func() { stopWatching(); <-copying }()
 
+	countries := geoip.NewUpdater(filepath.Join(cfg.DataDir, "countries"))
+	locating := make(chan struct{})
+	go func() { defer close(locating); countries.Run(watching) }()
+	defer func() { stopWatching(); <-locating }()
+
 	// Tant qu'aucun compte n'existe, un jeton affiché ici permet de le créer.
 	setupToken := ""
 	if has, err := db.HasUsers(ctx); err != nil {
@@ -216,7 +222,8 @@ func run(ctx context.Context) (restart bool, err error) {
 		AllowProxied: cfg.AdminAllowProxy,
 		Alerts:       alerts,
 		Backups:      backups, BackupLock: backupLock,
-		CertDir: certDir, CertErrors: failures, WAFEvents: events,
+		Countries: countries,
+		CertDir:   certDir, CertErrors: failures, WAFEvents: events,
 		Directory: people, CrowdSec: cs, Blocklist: caddy, SharedAddress: func() string { return crowdsec.SharedAddress(cfg.AccessLog) },
 		FreeDisk:   func() (uint64, error) { return freeDisk(cfg.DataDir) },
 		RequestLog: requestLog, RequestLogError: requestLogError,

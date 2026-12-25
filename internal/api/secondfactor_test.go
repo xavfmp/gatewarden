@@ -278,7 +278,7 @@ var (
 		"POST /api/backup/auto/test", "POST /api/backup/auto/run", "POST /api/backup/auto/check", // n'envoient rien ailleurs que là où c'est déjà réglé, ou un fichier vide
 		// Gestion courante des sites : une session ouverte suffit, comme avant.
 		"/api/hosts", "/api/streams", "/api/connectors", "/api/certificates", "/api/dns", "/api/notfound", "/api/members", "/api/groups", "/api/member",
-		"/api/directory", "/api/portal", "/api/alerts", "/api/security", "/api/logs/settings", "/api/caddy", "/api/config",
+		"/api/directory", "/api/portal", "/api/alerts", "/api/security", "/api/logs/settings", "/api/countries/update", "/api/caddy", "/api/config",
 	}
 )
 

@@ -7,7 +7,7 @@ month=${1:-$(date +%Y-%m)}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 curl -fsSL --max-time 120 -o "$tmp/in.gz" "https://download.db-ip.com/free/dbip-country-lite-$month.csv.gz"
-docker run --rm -i -v "$PWD":/src:ro -w /src golang:1.27-alpine go run ./internal/geoip/update <"$tmp/in.gz" >"$tmp/out.gz"
+docker run --rm -i -v "$PWD":/src:ro -w /src golang:1.27-alpine go run ./internal/geoip/update "$month" <"$tmp/in.gz" >"$tmp/out.gz"
 mv "$tmp/out.gz" internal/geoip/countries.bin.gz
 chmod 644 internal/geoip/countries.bin.gz
 # La licence demande de nommer la source ; la date dit l'âge des données.

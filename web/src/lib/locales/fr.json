@@ -1108,5 +1108,17 @@
   "countries.help": "Le pays est celui déclaré pour l’adresse : un VPN ou un hébergeur montre le sien.",
   "requests.country": "Pays",
   "requests.allCountries": "Tous",
-  "stats.countries": "Pays"
+  "stats.countries": "Pays",
+  "action.logs.countries": "Mise à jour des pays réglée",
+  "countries.title": "Pays des visiteurs",
+  "countries.save": "Enregistrer ce choix",
+  "countries.month": "Base utilisée : {month}.",
+  "countries.running": "Téléchargement en cours…",
+  "countries.update": "Mettre à jour les pays chaque mois",
+  "countries.updateHelp": "Gatewarden télécharge la base gratuite de DB-IP, environ 5 Mo. DB-IP voit l’adresse de ce serveur, jamais celles de vos visiteurs. Sans cela, la base change avec chaque version de Gatewarden.",
+  "countries.tried": "Dernier essai le {date} ; Gatewarden réessaie toutes les six heures, et garde la base actuelle en attendant.",
+  "countries.problem.unreachable": "DB-IP n’a pas répondu.",
+  "countries.problem.missing": "DB-IP n’a pas publié la base de ce mois.",
+  "countries.problem.unreadable": "Le fichier de DB-IP est incomplet ou a changé de forme.",
+  "countries.problem.unwritable": "La base n’a pas pu être écrite : vérifiez la place libre sur le disque."
 }

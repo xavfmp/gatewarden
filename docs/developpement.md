@@ -40,7 +40,7 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 | `internal/waf` | Événements du pare-feu, lus dans les journaux de Caddy |
 | `internal/caddylog` | Découpe des journaux de Caddy en lignes |
 | `internal/logs` | Requêtes et statistiques : lecture, écriture par lots et recherche dans `logs.db` |
-| `internal/geoip` | Pays d'une adresse, d'après la base DB-IP Lite embarquée ; `scripts/countries.sh` la refait |
+| `internal/geoip` | Pays d'une adresse, d'après la base DB-IP Lite embarquée ; `scripts/countries.sh` la refait ; `updater.go` la remplace chaque mois si on le demande |
 | `internal/crowdsec` | État de CrowdSec et bannissements ; Caddy applique les refus |
 | `internal/dnsprovider` | Catalogue des fournisseurs DNS |
 | `web` | Interface Svelte, embarquée dans le binaire ; `src/portal` est le portail, construit à part |

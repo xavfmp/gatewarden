@@ -34,6 +34,7 @@ function open(answer: (q: URLSearchParams) => unknown, hash = "#/requests", more
       return reply instanceof Response ? reply : new Response(JSON.stringify(reply));
     }
     if (url.pathname === "/api/requests") return new Response(JSON.stringify(answer(url.searchParams)));
+    if (url.pathname === "/api/countries/update") return new Response(JSON.stringify({ enabled: false, month: "2026-12", running: false, tried: 0, problem: "" }));
     if (url.pathname === "/api/countries") return new Response(JSON.stringify(["AU", "DE", "FR"]));
     if (url.pathname === "/api/hosts") return new Response(JSON.stringify([{ domains: ["b.fr"] }, { domains: ["a.fr"] }]));
     return new Response(JSON.stringify(settings));

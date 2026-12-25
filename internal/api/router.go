@@ -41,8 +41,9 @@ type RouterConfig struct {
 	RequestLog    *logs.Service          // requêtes reçues par les sites ; nil si leur base n'a pas pu être ouverte
 	// ConnectorImage est l'image des connecteurs, écrite dans le fichier à lancer.
 	ConnectorImage string
-	Alerts         Alerts  // envois des alertes ; état inconnu si nil
-	Backups        Backups // sauvegardes automatiques ; aucune si nil
+	Alerts         Alerts         // envois des alertes ; état inconnu si nil
+	Backups        Backups        // sauvegardes automatiques ; aucune si nil
+	Countries      CountryUpdates // mise à jour de la base des pays ; sans elle si nil
 	// BackupLock interdit deux sauvegardes ou restaurations à la fois. Backups a le même.
 	BackupLock *sync.Mutex
 	// RequestLogError dit pourquoi, par un code d'erreur.
@@ -96,6 +97,7 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt.autoBackupRoutes()
 	rt.securityRoutes()
 	rt.logRoutes()
+	rt.countryRoutes()
 	rt.alertRoutes()
 	rt.mux.HandleFunc("GET /api/certificates", rt.requireUser(rt.certificates))
 	rt.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusNotFound, "not_found") })

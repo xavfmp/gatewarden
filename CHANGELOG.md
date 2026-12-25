@@ -9,6 +9,8 @@ demander une action, décrite ici ; une version `0.Y.Z` corrige ou ajoute sans r
   « Statistiques », qui classe aussi les pays. « Plus de filtres » permet d'en chercher un seul.
 - Le pays se déduit de l'adresse sur votre machine, avec une base livrée dans l'image : aucune
   adresse n'est envoyée ailleurs. Les requêtes déjà enregistrées ont le leur aussi.
+- **Mise à jour mensuelle des pays**, facultative : « Requêtes », « Réglages ». Gatewarden télécharge
+  alors la base gratuite de DB-IP, sans redémarrer. Décochée au départ.
 
 Rien à changer dans votre fichier Compose s'il indique `0.9`. La base de données ne change pas :
 revenir à 0.9.0 reste possible.
