@@ -1,0 +1,241 @@
+package autobackup
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/pem"
+	"errors"
+	"io"
+	"io/fs"
+	"net"
+	"path"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/pkg/sftp"
+	"golang.org/x/crypto/ssh"
+
+	"gatewarden/internal/store"
+)
+
+// sftpServer range les copies sur un serveur SSH, par SFTP : c'est ce que la commande scp
+// emploie elle-même depuis OpenSSH 9.
+type sftpServer struct {
+	store.BackupToSFTP
+	key string // clé privée de Gatewarden, PEM
+}
+
+// NewKey crée une clé SSH pour Gatewarden.
+func NewKey() (private string, err error) {
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return "", err
+	}
+	block, err := ssh.MarshalPrivateKey(key, "gatewarden")
+	if err != nil {
+		return "", err
+	}
+	return string(pem.EncodeToMemory(block)), nil
+}
+
+// PublicKey renvoie la ligne à ajouter à authorized_keys ; vide sans clé.
+func PublicKey(private string) string {
+	signer, err := ssh.ParsePrivateKey([]byte(private))
+	if err != nil {
+		return ""
+	}
+	return hostKey(signer.PublicKey()) + " gatewarden"
+}
+
+// hostKey écrit une clé publique sur une ligne, sans commentaire.
+func hostKey(key ssh.PublicKey) string {
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+}
+
+// Fingerprint renvoie l'empreinte d'une clé publique, telle que ssh la montre ; vide si la
+// clé n'est pas valable.
+func Fingerprint(key string) string {
+	parsed, _, _, _, err := ssh.ParseAuthorizedKey([]byte(key))
+	if err != nil {
+		return ""
+	}
+	return ssh.FingerprintSHA256(parsed)
+}
+
+// open se connecte. done ferme tout.
+func (s *sftpServer) open(ctx context.Context) (client *sftp.Client, done func(), err error) {
+	signer, err := ssh.ParsePrivateKey([]byte(s.key))
+	if err != nil {
+		return nil, nil, &Error{Code: CodeAuth}
+	}
+	seen := "" // clé présentée par le serveur
+	config := &ssh.ClientConfig{
+		User: s.User,
+		Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)},
+		// Appelée avant l'authentification : un inconnu ne reçoit rien.
+		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
+			seen = hostKey(key)
+			if seen != s.HostKey {
+				return &Error{Code: CodeHostKey, HostKey: seen}
+			}
+			return nil
+		},
+	}
+	if known, _, _, _, err := ssh.ParseAuthorizedKey([]byte(s.HostKey)); err == nil {
+		// Un serveur a plusieurs clés : lui demander celle qu'on connaît.
+		config.HostKeyAlgorithms = []string{known.Type()}
+		if known.Type() == ssh.KeyAlgoRSA {
+			config.HostKeyAlgorithms = []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}
+		}
+	}
+	address := net.JoinHostPort(s.Host, strconv.Itoa(s.Port))
+	conn, err := (&net.Dialer{Timeout: 15 * time.Second}).DialContext(ctx, "tcp", address)
+	if err != nil {
+		return nil, nil, failure(ctx, err)
+	}
+	stop := context.AfterFunc(ctx, func() { conn.Close() }) // un serveur figé rend ainsi la main
+	secured, channels, requests, err := ssh.NewClientConn(conn, address, config)
+	if err != nil {
+		stop()
+		conn.Close()
+		var known *Error
+		var algorithms *ssh.AlgorithmNegotiationError
+		switch {
+		case errors.As(err, &known):
+			return nil, nil, known
+		case ctx.Err() != nil:
+			return nil, nil, failure(ctx, err)
+		case errors.As(err, &algorithms) && s.HostKey != "":
+			return nil, nil, &Error{Code: CodeHostKey} // il n'a plus la clé qu'on connaît
+		case strings.Contains(err.Error(), "unable to authenticate"):
+			return nil, nil, &Error{Code: CodeAuth}
+		}
+		return nil, nil, failure(ctx, err)
+	}
+	session := ssh.NewClient(secured, channels, requests)
+	client, err = sftp.NewClient(session)
+	if err != nil {
+		stop()
+		session.Close()
+		if ctx.Err() != nil {
+			return nil, nil, failure(ctx, err)
+		}
+		return nil, nil, &Error{Code: CodeRejected} // connecté, mais SFTP est coupé
+	}
+	return client, func() { stop(); client.Close(); session.Close() }, nil
+}
+
+// path est le chemin de name sur le serveur ; un dossier vide est celui où l'on arrive.
+func (s *sftpServer) path(name string) string { return path.Join(s.Dir, name) }
+
+// refused traduit une erreur du serveur SFTP.
+func refused(ctx context.Context, err error) error {
+	var status *sftp.StatusError
+	if errors.As(err, &status) && status.FxCode() == sftp.ErrSSHFxFailure {
+		return &Error{Code: CodeRejected}
+	}
+	return failure(ctx, err)
+}
+
+// Put crée le dossier s'il manque, écrit sous un nom provisoire, puis renomme.
+func (s *sftpServer) Put(ctx context.Context, name string, r io.ReadSeeker, size int64) error {
+	c, done, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+	if s.Dir != "" {
+		if err := c.MkdirAll(s.Dir); err != nil {
+			return refused(ctx, err)
+		}
+	}
+	final := s.path(name)
+	tmp := final + unfinished
+	err = send(c, tmp, r)
+	if err == nil {
+		// Le renommage de base refuse d'écraser, et OpenSSH seul connaît l'autre.
+		if _, ok := c.HasExtension("posix-rename@openssh.com"); ok {
+			err = c.PosixRename(tmp, final)
+		} else {
+			c.Remove(final)
+			err = c.Rename(tmp, final)
+		}
+	}
+	if err == nil {
+		return nil
+	}
+	translated := refused(ctx, err)
+	// SFTP ne dit pas « plus de place », seulement « échec » : demander ce qu'il reste.
+	if Code(translated) == CodeRejected {
+		if disk, err := c.StatVFS(path.Dir(final)); err == nil && disk.FreeSpace() < uint64(size) {
+			translated = &Error{Code: CodeFull}
+		}
+	}
+	c.Remove(tmp)
+	return translated
+}
+
+// send écrit r dans le fichier name du serveur.
+func send(c *sftp.Client, name string, r io.Reader) error {
+	w, err := c.Create(name)
+	if err != nil {
+		return err
+	}
+	w.Chmod(0o600) // au mieux : le contenu est chiffré
+	if _, err = io.Copy(w, r); err == nil {
+		if _, ok := c.HasExtension("fsync@openssh.com"); ok {
+			err = w.Sync()
+		}
+	}
+	return errors.Join(err, w.Close())
+}
+
+// List renvoie les fichiers du dossier.
+func (s *sftpServer) List(ctx context.Context) ([]File, error) {
+	c, done, err := s.open(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	entries, err := c.ReadDirContext(ctx, s.path("."))
+	if err != nil {
+		return nil, refused(ctx, err)
+	}
+	var list []File
+	for _, e := range entries {
+		if e.Mode().IsRegular() && strings.HasPrefix(e.Name(), prefix) {
+			list = append(list, File{e.Name(), e.Size()})
+		}
+	}
+	return list, nil
+}
+
+// Get lit un fichier.
+func (s *sftpServer) Get(ctx context.Context, name string, w io.Writer) error {
+	c, done, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+	r, err := c.Open(s.path(name))
+	if err != nil {
+		return refused(ctx, err)
+	}
+	defer r.Close()
+	return refused(ctx, copyFile(w, r))
+}
+
+// Delete efface un fichier.
+func (s *sftpServer) Delete(ctx context.Context, name string) error {
+	c, done, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+	if err := c.Remove(s.path(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return refused(ctx, err)
+	}
+	return nil
+}

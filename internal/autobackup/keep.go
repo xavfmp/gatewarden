@@ -11,6 +11,7 @@ import (
 
 const (
 	stamp  = "2006-01-02-150405" // UTC : l'ordre des noms est celui du temps
+	prefix = "gatewarden-"       // début de tout ce que Gatewarden écrit
 	suffix = ".age"
 	// unfinished termine le nom d'un envoi en cours. Pas « .part » : Nextcloud le refuse.
 	unfinished = ".tmp"
@@ -20,7 +21,7 @@ var nameRE = regexp.MustCompile(`^gatewarden-([0-9a-f]{8})-(\d{4}-\d\d-\d\d-\d{6
 
 // Name est le nom de la copie faite à at par l'installation id.
 func Name(id string, at time.Time) string {
-	return "gatewarden-" + id + "-" + at.UTC().Format(stamp) + suffix
+	return prefix + id + "-" + at.UTC().Format(stamp) + suffix
 }
 
 // parse renvoie la date de name, si c'est une copie complète de l'installation id.
