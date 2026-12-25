@@ -3,7 +3,7 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` corrige ou ajoute sans rien demander.
 
-## 0.9.2 (à paraître)
+## 0.9.2 (2026-12-25)
 
 - Deux connecteurs lancés avec le même jeton sont toujours signalés. Une fois sur vingt environ,
   l'avertissement ne venait jamais ; plus rarement, relancer un connecteur plusieurs fois de
