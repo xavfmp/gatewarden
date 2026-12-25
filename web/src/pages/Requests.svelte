@@ -4,12 +4,14 @@
 -->
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
+  import Country from "../components/Country.svelte";
+  import CountrySource from "../components/CountrySource.svelte";
   import LogSettings from "../components/LogSettings.svelte";
   import { ApiError, api, type Connector, type Host, type LogSettings as Settings, type RequestDetail, type RequestPage, type SiteRequest } from "../lib/api";
   import { loadConnectors } from "../lib/connectors";
-  import { bytes, duration, integer, moment, timeZone } from "../lib/format";
+  import { bytes, countryName, duration, integer, moment, timeZone } from "../lib/format";
   import { locale, translator } from "../lib/i18n";
-  import { allSites, logWarnings, readFilters, requestsLink, slowLimit, type Filters } from "../lib/requests";
+  import { allSites, logWarnings, noCountry, readFilters, requestsLink, slowLimit, type Filters } from "../lib/requests";
 
   let { hash = "" }: { hash?: string } = $props();
   let t = $derived(translator($locale));
@@ -25,6 +27,10 @@
   let list = $state<SiteRequest[] | null>(null);
   let next = $state(0), last = 0;
   let sites = $state<string[]>([]);
+  let countries = $state<string[]>([]);
+  // Rangés par leur nom, dans la langue affichée.
+  let choices = $derived([...new Set([...countries, ...(filters.country && filters.country !== noCountry ? [filters.country.toUpperCase()] : [])])]
+    .map((code) => ({ code, name: named(code) })).sort((a, b) => a.name.localeCompare(b.name, $locale)));
   let settings = $state<Settings | null>(null);
   let configuring = $state(false);
   let error = $state<ApiError | null>(null);
@@ -46,13 +52,19 @@
     const wanted = filters;
     untrack(() => {
       form = { ...wanted, site: wanted.site === "" ? others : (wanted.site ?? every), from: local(wanted.from), to: local(wanted.to) };
-      more ||= !!(wanted.ip || wanted.member || wanted.method || wanted.from || wanted.to);
+      more ||= !!(wanted.ip || wanted.country || wanted.member || wanted.method || wanted.from || wanted.to);
       load();
     });
   });
 
   api<Host[]>("GET", "/api/hosts").then((hosts) => (sites = hosts.map((h) => h.domains[0]).sort())).catch(() => {});
+  api<string[]>("GET", "/api/countries").then((codes) => (countries = codes)).catch(() => {});
   loadSettings();
+
+  /** Nom d'un pays ; un code tapé dans l'adresse de la page peut être n'importe quoi. */
+  function named(code: string): string {
+    return /^[A-Z]{2}$/.test(code) ? countryName(code, $locale) : code;
+  }
 
   /** Relit l'état du journal. */
   function loadSettings() {
@@ -258,6 +270,14 @@
       <summary>{t("requests.more")}</summary>
       <div class="filters">
         <div><label for="f-ip">{t("requests.ip")}</label><input id="f-ip" bind:value={form.ip} placeholder="203.0.113.7, 203.0.113.0/24" /></div>
+        <div>
+          <label for="f-country">{t("requests.country")}</label>
+          <select id="f-country" value={form.country === noCountry ? noCountry : (form.country?.toUpperCase() ?? "")} onchange={(e) => (form.country = e.currentTarget.value)}>
+            <option value="">{t("requests.allCountries")}</option>
+            {#each choices as c (c.code)}<option value={c.code}>{c.name}</option>{/each}
+            <option value={noCountry}>{t("countries.none")}</option>
+          </select>
+        </div>
         <div><label for="f-member">{t("requests.member")}</label><input id="f-member" bind:value={form.member} autocapitalize="none" /></div>
         <div><label for="f-method">{t("requests.method")}</label><input id="f-method" bind:value={form.method} placeholder="GET, POST" /></div>
         <div><label for="f-from">{t("requests.from")}</label><input id="f-from" type="datetime-local" bind:value={form.from} /></div>
@@ -288,6 +308,7 @@
             <button type="button" class="line" aria-expanded={opened === r.id} aria-label={t("requests.open", { what: `${r.method} ${r.path}` })} onclick={() => open(r)}><span>{r.method}</span> {r.path}{#if r.query}<span>?{r.query}</span>{/if}</button>
             <a class="site" href={narrow({ site: r.site })}>{r.site || r.host || t("requests.others")}</a>
             <a class="ip" href={narrow({ ip: r.ip })}>{r.ip}</a>
+            {#if r.country}<a class="from" href={narrow({ country: r.country })}><Country code={r.country} /></a>{:else}<span class="from"></span>{/if}
             <span class="time">{duration(r.duration, $locale)}</span>
             {#if r.refused}<span class="refused">{refusal(r)}</span>{/if}
             {#if r.member}<a class="member" href={narrow({ member: r.member })}>{r.member}</a>{/if}
@@ -301,6 +322,7 @@
                 {#if through}<p><a href="#/connectors">{t("requests.why.connector", { name: through.name })}</a></p>{/if}
                 <dl>
                   {@render fact("requests.address", `${detail.host}${detail.path}${detail.query ? `?${detail.query}` : ""}`)}
+                  {@render fact("requests.country", detail.country && named(detail.country))}
                   {@render fact("requests.agent", detail.agent)}
                   {@render fact("requests.referer", detail.referer)}
                   {@render fact("requests.member", detail.member)}
@@ -321,6 +343,7 @@
         </li>
       {/each}
     </ul>
+    <CountrySource />
   {:else if list && !busy && !next && !error}
     <p class="empty">{t(filtered ? "requests.noMatch" : "requests.empty")}</p>
   {:else if !list}

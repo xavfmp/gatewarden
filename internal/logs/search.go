@@ -14,6 +14,7 @@ import (
 
 	"modernc.org/sqlite"
 
+	"gatewarden/internal/geoip"
 	"gatewarden/internal/store"
 	"gatewarden/internal/waf"
 )
@@ -41,6 +42,7 @@ var ErrBusy = errors.New("trop de recherches en cours")
 type Filter struct {
 	Site     *string      // premier domaine ; "" : noms inconnus ; nil : tous
 	IP       netip.Prefix // une adresse, ou un réseau
+	Country  string       // code à deux lettres, ou NoCountry
 	Member   string
 	Status   int // code exact
 	Class    int // 4 : tous les codes 4xx
@@ -65,6 +67,7 @@ type Page struct {
 
 func init() {
 	sqlite.MustRegisterDeterministicScalarFunction("gw_ip_in", 2, ipIn)
+	sqlite.MustRegisterDeterministicScalarFunction("gw_country", 1, countryOf)
 }
 
 // ipIn dit à SQLite si l'adresse args[0] est dans le réseau args[1].
@@ -81,6 +84,15 @@ func ipIn(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) 
 	}
 	return int64(1), nil
 }
+
+// countryOf donne à SQLite le pays de l'adresse args[0].
+func countryOf(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+	ip, _ := args[0].(string)
+	return geoip.Country(ip), nil
+}
+
+// NoCountry, comme pays, désigne les adresses qui n'en ont pas : réseau local, inconnues.
+const NoCountry = "none"
 
 // AllSites, comme site, désigne tous les sites, sans les noms inconnus.
 const AllSites = "*"
@@ -112,6 +124,11 @@ func (f Filter) where() (string, []any) {
 		} else {
 			add("gw_ip_in(ip, ?)", f.IP.Masked().String())
 		}
+	}
+	if f.Country == NoCountry {
+		add("gw_country(ip) = ''")
+	} else if f.Country != "" {
+		add("gw_country(ip) = ?", f.Country)
 	}
 	if f.Member != "" {
 		add("member = ? COLLATE NOCASE", f.Member)

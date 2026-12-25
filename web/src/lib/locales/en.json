@@ -1103,5 +1103,10 @@
   "error.second_factor_on": "Two-factor authentication is already on.",
   "error.second_factor_missing": "This account does not have two-factor authentication.",
   "error.second_factor_required": "Turn on two-factor authentication first.",
-  "error.enroll_expired": "Time ran out. Start again with a new QR code."
+  "error.enroll_expired": "Time ran out. Start again with a new QR code.",
+  "countries.none": "Unknown or local network",
+  "countries.help": "The country is the one declared for the address: a VPN or a hosting provider shows its own.",
+  "requests.country": "Country",
+  "requests.allCountries": "All",
+  "stats.countries": "Countries"
 }

@@ -1,6 +1,8 @@
 <!-- Requêtes que le pare-feu a refusées, ou qu'il aurait refusées, et de quoi écarter une règle qui gêne un site. -->
 <script lang="ts">
   import { untrack } from "svelte";
+  import Country from "../components/Country.svelte";
+  import CountrySource from "../components/CountrySource.svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import { ApiError, api, type Ban, type SecurityEvent, type SecurityStatus, type WafRule } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
@@ -27,7 +29,7 @@
   let direct = $state(untrack(() => search) !== "");
 
   let shown = $derived((events ?? []).filter((e) => (outcome === "all" || e.blocked === (outcome === "blocked"))
-    && `${e.ref} ${e.host} ${e.path} ${e.ip} ${e.rules.map((r) => `${r.id} ${name(r)}`).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase())));
+    && `${e.ref} ${e.host} ${e.path} ${e.ip} ${e.country} ${e.rules.map((r) => `${r.id} ${name(r)}`).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase())));
   let groups = $derived(groupEvents(shown));
   // Une ligne par groupe : sa dernière requête, ses raisons, et s'il est ouvert.
   let lines = $derived(groups.slice(0, limit).map((g) => ({ g, e: g.events[0], why: reasons(g), open: opened === g.key || (direct && groups.length === 1) })));
@@ -117,7 +119,7 @@
 
 {#snippet ban(b: BannedAddress, open: boolean)}
   <tr class={{ open }}>
-    <td><button type="button" class="line" aria-expanded={open} onclick={() => (openedBan = open ? null : b.address)}><strong>{b.address}</strong></button></td>
+    <td><button type="button" class="line" aria-expanded={open} onclick={() => (openedBan = open ? null : b.address)}><strong>{b.address}</strong><Country code={b.country} /></button></td>
     <td class="cut" title={b.reasons.join(", ")}>{b.reasons[0]}{#if b.reasons.length > 1}{" "}<span class="meta">{t("security.more", { n: b.reasons.length - 1 })}</span>{/if}</td>
     <td class="number">{new Date(b.until * 1000).toLocaleString($locale, { dateStyle: "short", timeStyle: "short" })}</td>
   </tr>
@@ -174,7 +176,7 @@
               <td><button type="button" class="line" aria-expanded={open} title={`${e.host}${e.path}`} onclick={() => { direct = false; opened = open ? null : g.key; }}><strong>{e.host || t("security.unknownSite")}</strong><span class="target">{e.path}</span></button></td>
               <td class={{ bad: e.blocked }}>{t(e.blocked ? "security.blocked" : "security.observed")}</td>
               <td class="cut" title={why.join(", ")}>{why[0] ?? ""}{#if why.length > 1}{" "}<span class="meta">{t("security.more", { n: why.length - 1 })}</span>{/if}</td>
-              <td class="cut">{#if g.ips.length === 1}<a href={requestsLink({ ip: e.ip })}>{e.ip}</a>{:else}{t("security.addresses", { n: g.ips.length })}{/if}</td>
+              <td class="cut">{#if g.ips.length === 1}<a href={requestsLink({ ip: e.ip })}>{e.ip}</a>{" "}<Country code={e.country} />{:else}{t("security.addresses", { n: g.ips.length })}{/if}</td>
               <td class="number">{integer(g.events.length, $locale)}</td>
               <td class="number" title={moment(e.at * 1000, $locale)}>{new Date(e.at * 1000).toLocaleString($locale, { dateStyle: "short", timeStyle: "short" })}</td>
             </tr>
@@ -204,7 +206,7 @@
                       {#each g.events.slice(0, perGroup) as one (one.ref)}
                         <tr>
                           <td><a href={requestsLink({ text: one.ref })} title={`${t("security.reference")} ${one.ref}`} aria-label={`${t("security.request")}, ${t("security.reference")} ${one.ref}`}>{moment(one.at * 1000, $locale)}</a></td>
-                          <td class="wrap">{one.ip}</td>
+                          <td class="wrap">{one.ip}{" "}<Country code={one.country} /></td>
                           <td class="cut" title={one.type}>{one.type || "–"}</td>
                         </tr>
                       {/each}
@@ -259,6 +261,8 @@
     {/if}
   {/if}
 {/if}
+
+{#if events?.length || banned.length}<CountrySource />{/if}
 
 {#if excluding}
   <ConfirmDialog message={t("security.excludeConfirm", { rule: excluding.rule.id, name: name(excluding.rule), site: excluding.event.host })}

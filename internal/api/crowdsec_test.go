@@ -75,7 +75,7 @@ func TestSecurityStatus(t *testing.T) {
 // TestSecurityBans : la liste, ou une erreur claire si CrowdSec est en panne.
 func TestSecurityBans(t *testing.T) {
 	c, _ := securityClient(t, fakeCrowdSec{state: crowdsec.OK})
-	if got := c.list(t, "/api/security/bans"); !strings.Contains(got, `{"address":"198.51.100.7","reason":"essai","until":5}`) {
+	if got := c.list(t, "/api/security/bans"); !strings.Contains(got, `{"address":"198.51.100.7","reason":"essai","until":5,"country":""}`) {
 		t.Error(got)
 	}
 	c, _ = securityClient(t, fakeCrowdSec{state: crowdsec.Unreachable})

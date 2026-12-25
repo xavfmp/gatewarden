@@ -19,7 +19,7 @@ const settings = { days: 30, sizeMib: 500, maskIp: false, version: 1, unavailabl
 
 /** Requête numéro id. */
 function request(id: number, more = {}) {
-  return { id, at: 1798097172000 + id, site: "a.fr", host: "a.fr", ip: "203.0.113.7", method: "GET", path: `/page-${id}`, query: "", status: 200, duration: 12,
+  return { id, at: 1798097172000 + id, site: "a.fr", host: "a.fr", ip: "203.0.113.7", country: "FR", method: "GET", path: `/page-${id}`, query: "", status: 200, duration: 12,
     received: 0, sent: 2048, proto: "HTTP/2.0", agent: "Firefox", referer: "", member: "", ref: "", refused: "", cause: "", ...more };
 }
 const page = (requests: unknown[], more = {}) => ({ requests, next: 0, last: 10, skipped: false, ...more });
@@ -34,6 +34,7 @@ function open(answer: (q: URLSearchParams) => unknown, hash = "#/requests", more
       return reply instanceof Response ? reply : new Response(JSON.stringify(reply));
     }
     if (url.pathname === "/api/requests") return new Response(JSON.stringify(answer(url.searchParams)));
+    if (url.pathname === "/api/countries") return new Response(JSON.stringify(["AU", "DE", "FR"]));
     if (url.pathname === "/api/hosts") return new Response(JSON.stringify([{ domains: ["b.fr"] }, { domains: ["a.fr"] }]));
     return new Response(JSON.stringify(settings));
   });
@@ -44,6 +45,26 @@ function open(answer: (q: URLSearchParams) => unknown, hash = "#/requests", more
 }
 
 describe("Requests", () => {
+  it("montre le pays, et filtre dessus", async () => {
+    const { searches } = open(() => page([request(2), request(1, { ip: "192.168.1.2", country: "" })]), "#/requests?country=de");
+    const code = await screen.findByTitle("France");
+    expect(code.closest("a")!.getAttribute("href")).toBe("#/requests?country=FR");
+    expect(document.querySelectorAll("a.from").length).toBe(1); // une adresse locale n'a pas de pays
+    expect(searches()).toEqual(["/api/requests?country=de"]);
+    const field = screen.getByLabelText("Pays") as HTMLSelectElement;
+    await waitFor(() => expect([...field.options].map((o) => o.text)).toEqual(["Tous", "Allemagne", "Australie", "France", "Inconnu ou réseau local"]));
+    expect(field.value).toBe("DE");
+    await fireEvent.change(field, { target: { value: "none" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Chercher" }));
+    expect(location.hash).toBe("#/requests?country=none");
+    expect(screen.getByRole("link", { name: "IP Geolocation by DB-IP" }).getAttribute("href")).toBe("https://db-ip.com");
+  });
+
+  it("supporte un pays qui n'existe pas dans l'adresse de la page", async () => {
+    open(() => page([]), "#/requests?country=1<x");
+    expect(await screen.findByText("Aucune requête ne correspond.")).toBeTruthy();
+  });
+
   it("dit pourquoi une requête n'est pas passée", async () => {
     open(() => page([request(4, { status: 403, refused: "crowdsec" }), request(3, { status: 302, refused: "access" }), request(2, { status: 403, refused: "waf" }), request(1, { status: 502, refused: "access" })]));
     const list = (await screen.findAllByRole("listitem")).map((li) => li.textContent);

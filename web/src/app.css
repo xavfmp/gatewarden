@@ -281,7 +281,7 @@ summary { cursor: pointer; font-weight: 600; }
 .panel.settings { margin-bottom: 1.5rem; }
 .requests { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font-size: 0.875rem; }
 .requests > li + li { border-top: 1px solid var(--line); }
-.request { display: grid; grid-template-columns: 9.5rem 2.25rem minmax(0, 1fr) minmax(0, 10rem) minmax(0, 8rem) 3.75rem; gap: 0 0.75rem; align-items: baseline; padding: 0.4rem 0.75rem; }
+.request { display: grid; grid-template-columns: 9.5rem 2.25rem minmax(0, 1fr) minmax(0, 10rem) minmax(0, 8rem) 1.5rem 3.75rem; gap: 0 0.75rem; align-items: baseline; padding: 0.4rem 0.75rem; }
 .request > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .request > a { color: inherit; text-decoration-color: var(--line); text-underline-offset: 0.2em; }
 .request time, .request .time { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -293,6 +293,10 @@ summary { cursor: pointer; font-weight: 600; }
 .request .line span { color: var(--muted); }
 .request .refused { grid-column: 3; color: var(--danger); }
 .request .member { grid-column: 4 / -1; }
+/* Pays d'une adresse : deux lettres, le nom au survol. */
+.country { color: var(--muted); text-decoration: none; }
+.request .from { text-decoration: none; }
+.request a.from:hover .country { text-decoration: underline; }
 .request :focus-visible { outline-offset: -2px; }
 .detail { padding: 0.25rem 0.75rem 1rem; }
 .detail dl { margin: 0; }
@@ -339,9 +343,10 @@ summary { cursor: pointer; font-weight: 600; }
 .tops { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 0 2.5rem; }
 .top { min-width: 0; }
 .top ol { list-style: none; margin: 0.5rem 0 0; padding: 0; font-size: 0.875rem; }
-.top li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 1rem; padding: 0.25rem 0; }
+.top li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 1rem; padding: 0.25rem 0; }
 .top a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration-color: var(--line); text-underline-offset: 0.2em; }
-.top span { font-variant-numeric: tabular-nums; }
+.top .country { grid-column: 2; }
+.top .count { grid-column: 3; font-variant-numeric: tabular-nums; }
 .top i { grid-column: 1 / -1; height: 3px; min-width: 2px; background: var(--chart-green); border-radius: 0 2px 2px 0; }
 /* Connecteurs : le fichier à lancer, et le résultat d'un essai. */
 .panel.wide { max-width: 52rem; }

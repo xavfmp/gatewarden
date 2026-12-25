@@ -27,6 +27,11 @@ export function moment(ms: number, locale: string): string {
   return new Date(ms).toLocaleString(locale, { dateStyle: "short", timeStyle: "medium" });
 }
 
+/** Nom d'un pays, d'après son code à deux lettres ; le code même s'il est inconnu du navigateur. */
+export function countryName(code: string, locale: string): string {
+  return new Intl.DisplayNames(locale, { type: "region" }).of(code) ?? code;
+}
+
 /** Fuseau horaire du navigateur. */
 export function timeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";

@@ -26,6 +26,7 @@ type Request struct {
 	Site     string `json:"site"` // premier domaine de l'hôte ; vide : nom inconnu
 	Host     string `json:"host"` // nom demandé
 	IP       string `json:"ip"`
+	Country  string `json:"country"` // déduit de l'adresse à la lecture, jamais enregistré ; vide : inconnu
 	Method   string `json:"method"`
 	Path     string `json:"path"`     // sans les valeurs des paramètres
 	Query    string `json:"query"`    // noms des paramètres : « q=…&page=… » ; valeurs comprises en LogValues

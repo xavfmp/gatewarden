@@ -701,7 +701,7 @@
   "stats.others": "{n} requêtes vers des noms inconnus",
   "stats.othersHelp": "ne sont pas comptées ici.",
   "stats.top": "Les plus fréquents",
-  "stats.since": "Adresses, chemins et navigateurs viennent des requêtes gardées en détail, la plus ancienne du {date}.",
+  "stats.since": "Pays, adresses, chemins et navigateurs viennent des requêtes gardées en détail, la plus ancienne du {date}.",
   "stats.noDetail": "Aucune requête n’est gardée en détail : seuls les sites sont classés.",
   "stats.lost": "Il y manque {n} requêtes sans détail, arrivées trop vite.",
   "stats.nothing": "Rien sur cette période.",
@@ -1103,5 +1103,10 @@
   "error.second_factor_on": "La double authentification est déjà active.",
   "error.second_factor_missing": "Ce compte n’a pas la double authentification.",
   "error.second_factor_required": "Activez d’abord la double authentification.",
-  "error.enroll_expired": "Le délai est passé. Recommencez avec un nouveau QR code."
+  "error.enroll_expired": "Le délai est passé. Recommencez avec un nouveau QR code.",
+  "countries.none": "Inconnu ou réseau local",
+  "countries.help": "Le pays est celui déclaré pour l’adresse : un VPN ou un hébergeur montre le sien.",
+  "requests.country": "Pays",
+  "requests.allCountries": "Tous",
+  "stats.countries": "Pays"
 }

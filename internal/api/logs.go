@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 	_ "time/tzdata" // fuseaux horaires, quelle que soit l'image
 
+	"gatewarden/internal/geoip"
 	"gatewarden/internal/logs"
 	"gatewarden/internal/store"
 )
@@ -25,6 +27,7 @@ func (rt *router) logRoutes() {
 	rt.mux.HandleFunc("GET /api/requests/{id}", rt.requireUser(rt.withLog(rt.getRequest)))
 	rt.mux.HandleFunc("GET /api/stats", rt.requireUser(rt.withLog(rt.stats)))
 	rt.mux.HandleFunc("GET /api/stats/top", rt.requireUser(rt.withLog(rt.statsTop)))
+	rt.mux.HandleFunc("GET /api/countries", rt.requireUser(rt.countries))
 	rt.mux.HandleFunc("GET /api/logs/settings", rt.requireUser(rt.logSettings))
 	rt.mux.HandleFunc("PUT /api/logs/settings", rt.requireUser(rt.withLog(rt.saveLogSettings)))
 	rt.mux.HandleFunc("DELETE /api/logs", rt.requireUser(rt.withLog(rt.clearLogs)))
@@ -65,12 +68,32 @@ func siteOf(q url.Values) *string {
 	return &site
 }
 
+// countryRE reconnaît un code de pays.
+var countryRE = regexp.MustCompile(`^[A-Z]{2}$`)
+
+// readCountry met un code de pays en majuscules ; logs.NoCountry reste tel quel.
+func readCountry(s string) string {
+	if s == logs.NoCountry {
+		return s
+	}
+	return strings.ToUpper(s)
+}
+
+// countries renvoie les codes des pays que l'on peut chercher.
+func (rt *router) countries(w http.ResponseWriter, _ *http.Request, _ store.Session) {
+	writeJSON(w, http.StatusOK, geoip.Codes())
+}
+
 // readFilter traduit les paramètres de la recherche ; code dit ce qui ne va pas.
 func readFilter(q url.Values) (f logs.Filter, code string) {
 	f = logs.Filter{Site: siteOf(q), Member: q.Get("member"), Method: strings.ToUpper(q.Get("method")), Refused: q.Get("refused"),
-		Text: q.Get("text"), Live: q.Has("after")}
+		Country: readCountry(q.Get("country")),
+		Text:    q.Get("text"), Live: q.Has("after")}
 	if len(f.Text) > 200 {
 		return f, "invalid_text"
+	}
+	if f.Country != "" && f.Country != logs.NoCountry && !countryRE.MatchString(f.Country) {
+		return f, "bad_request"
 	}
 	if ip := strings.TrimSpace(q.Get("ip")); ip != "" {
 		if a, err := netip.ParseAddr(ip); err == nil {

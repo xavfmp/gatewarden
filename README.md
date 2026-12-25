@@ -4,7 +4,7 @@
 
 Gestionnaire de reverse proxy avec interface web, sur une base Caddy.
 
-**Statut : version 0.9, jeune.** À réserver aux essais pour l'instant.
+**Statut : version 0.10, jeune.** À réserver aux essais pour l'instant.
 
 Ce qui marche aujourd'hui :
 
@@ -17,7 +17,8 @@ Ce qui marche aujourd'hui :
   pour tous les domaines ; annuaire LDAP facultatif ;
 - services d'autres machines, sans y ouvrir de port : un petit conteneur, le connecteur, y
   appelle Gatewarden par un tunnel WireGuard ;
-- recherche dans les requêtes reçues, suivi en direct et statistiques par site ;
+- recherche dans les requêtes reçues, suivi en direct, statistiques par site et pays
+  des visiteurs, sans rien envoyer à un service extérieur ;
 - alertes par e-mail, sur téléphone (ntfy) ou par webhook : site qui ne répond plus,
   connecteur muet, certificat en échec, erreurs, vague de blocages, disque plein ;
 - sauvegarde chiffrée et restauration ; chaque nuit, copie automatique vers une autre machine
@@ -38,6 +39,6 @@ Ce qui marche aujourd'hui :
 ## Licence
 
 AGPL-3.0, voir `LICENSE`. L'image contient les licences de tous ses composants dans
-`/usr/share/licenses/gatewarden`. Si vous proposez une version modifiée, indiquez
+`/usr/share/licenses/gatewarden`. Pays des adresses : [IP Geolocation by DB-IP](https://db-ip.com). Si vous proposez une version modifiée, indiquez
 l'adresse de son code avec l'argument de construction `SOURCE_URL` : l'interface
 l'affiche.

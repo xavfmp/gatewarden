@@ -395,13 +395,47 @@ func TestTop(t *testing.T) {
 	rs = append(rs, Request{At: at, Site: "b.fr", IP: "::1", Path: "/q", Status: 200}, Request{At: at, IP: "9.9.9.9", Path: "/robot", Status: 404})
 	fill(t, l, rs...)
 	top, err := l.Top(t.Context(), "24h", nil, time.UTC)
-	if err != nil || len(top.IPs) != 10 || top.IPs[0] != (Count{"10.0.0.11", 12}) || !reflect.DeepEqual(top.Paths, []Count{{"/p", 78}, {"/q", 1}}) ||
-		!reflect.DeepEqual(top.NotFound, []Count{{"/p", 78}}) || !reflect.DeepEqual(top.Agents, []Count{{"x", 78}}) {
+	if err != nil || len(top.IPs) != 10 || top.IPs[0] != (Count{Name: "10.0.0.11", Requests: 12}) || !reflect.DeepEqual(top.Paths, []Count{{Name: "/p", Requests: 78}, {Name: "/q", Requests: 1}}) ||
+		!reflect.DeepEqual(top.NotFound, []Count{{Name: "/p", Requests: 78}}) || !reflect.DeepEqual(top.Agents, []Count{{Name: "x", Requests: 78}}) {
 		t.Fatalf("%v %+v", err, top)
 	}
 	b := "b.fr"
 	if top, err = l.Top(t.Context(), "7d", &b, time.UTC); err != nil || len(top.IPs) != 1 || len(top.NotFound) != 0 || top.NotFound == nil {
 		t.Fatalf("%v %+v", err, top)
+	}
+}
+
+// TestCountries : le pays accompagne chaque requête, se cherche et se classe. Une
+// adresse locale n'en a pas, et reste comptée.
+func TestCountries(t *testing.T) {
+	l := start(t, temp(t), Options{Now: func() time.Time { return now }})
+	at := now.UnixMilli()
+	fill(t, l,
+		Request{At: at, Site: "a.fr", IP: "8.8.8.8"},
+		Request{At: at, Site: "a.fr", IP: "193.0.6.139"},
+		Request{At: at, Site: "a.fr", IP: "8.8.8.0"}, // fin effacée
+		Request{At: at, Site: "a.fr", IP: "192.168.1.2"},
+		Request{At: at, Site: "b.fr", IP: "2001:4860:4860::8888"},
+	)
+	for country, want := range map[string][]int64{"": {5, 4, 3, 2, 1}, "US": {5, 3, 1}, "NL": {2}, "FR": {}, NoCountry: {4}} {
+		p, err := l.Search(t.Context(), Filter{Country: country})
+		if err != nil || !reflect.DeepEqual(ids(p), want) {
+			t.Errorf("%q : %v %+v, attendu %v", country, err, p, want)
+		}
+	}
+	if d, err := l.Get(t.Context(), 2); err != nil || d.Country != "NL" {
+		t.Error(d, err)
+	}
+	top, err := l.Top(t.Context(), "24h", nil, time.UTC)
+	if err != nil || !reflect.DeepEqual(top.Countries, []Count{{Name: "US", Requests: 3}, {Name: "", Requests: 1}, {Name: "NL", Requests: 1}}) {
+		t.Error(top.Countries, err)
+	}
+	if len(top.IPs) != 5 || top.IPs[1] != (Count{Name: "193.0.6.139", Requests: 1, Country: "NL"}) {
+		t.Error(top.IPs)
+	}
+	site := "c.fr"
+	if top, err = l.Top(t.Context(), "24h", &site, time.UTC); err != nil || top.Countries == nil || len(top.Countries) != 0 {
+		t.Error(top, err)
 	}
 }
 
@@ -431,7 +465,7 @@ func TestSearchSpeed(t *testing.T) {
 		t.Logf("%s : %v %v", name, time.Since(start).Round(time.Millisecond), err)
 	}
 	for name, f := range map[string]Filter{"texte absent": {Text: "introuvable"}, "adresse absente": {IP: netip.MustParsePrefix("192.0.2.1/32")},
-		"réseau absent": {IP: netip.MustParsePrefix("192.0.2.0/24")}, "première page": {}, "une heure ancienne": {From: now.UnixMilli() - 15*86400_000, To: now.UnixMilli() - 15*86400_000 + 3600_000}} {
+		"pays absent": {Country: "FR"}, "réseau absent": {IP: netip.MustParsePrefix("192.0.2.0/24")}, "première page": {}, "une heure ancienne": {From: now.UnixMilli() - 15*86400_000, To: now.UnixMilli() - 15*86400_000 + 3600_000}} {
 		measure(name, func() error { _, err := l.Search(t.Context(), f); return err })
 	}
 	measure("classements 12 mois", func() error { _, err := l.Top(t.Context(), "12m", nil, time.UTC); return err })

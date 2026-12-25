@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"gatewarden/internal/geoip"
 	"gatewarden/internal/store"
 	"gatewarden/internal/waf"
 )
@@ -314,8 +315,11 @@ func (s *Store) clear(ctx context.Context) error {
 // requestColumns sont les colonnes de Request, dans l'ordre de scan.
 const requestColumns = "id, at, site, host, ip, method, path, query, status, duration, received, sent, proto, agent, referer, member, ref, refused, cause"
 
-// scan lit une ligne de requestColumns.
+// scan lit une ligne de requestColumns, et cherche le pays : ainsi les requêtes déjà
+// gardées en ont un, et il suit les corrections de la base des pays.
 func (r *Request) scan(row interface{ Scan(...any) error }) error {
-	return row.Scan(&r.ID, &r.At, &r.Site, &r.Host, &r.IP, &r.Method, &r.Path, &r.Query, &r.Status, &r.Duration, &r.Received,
+	err := row.Scan(&r.ID, &r.At, &r.Site, &r.Host, &r.IP, &r.Method, &r.Path, &r.Query, &r.Status, &r.Duration, &r.Received,
 		&r.Sent, &r.Proto, &r.Agent, &r.Referer, &r.Member, &r.Ref, &r.Refused, &r.Cause)
+	r.Country = geoip.Country(r.IP)
+	return err
 }

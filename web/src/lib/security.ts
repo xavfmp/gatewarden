@@ -65,6 +65,7 @@ export function topSite(events: SecurityEvent[]): { host: string; count: number 
 /** Adresse bannie, avec toutes ses raisons, sans le nom de leur auteur. */
 export interface BannedAddress {
   address: string;
+  country: string;
   reasons: string[];
   until: number; // fin du dernier bannissement, secondes Unix
 }
@@ -74,7 +75,7 @@ export function groupBans(bans: Ban[]): BannedAddress[] {
   const groups = new Map<string, BannedAddress>();
   for (const b of bans) {
     let g = groups.get(b.address);
-    if (!g) groups.set(b.address, (g = { address: b.address, reasons: [], until: 0 }));
+    if (!g) groups.set(b.address, (g = { address: b.address, country: b.country, reasons: [], until: 0 }));
     // « crowdsecurity/http-probing » : le début est le même presque partout.
     const reason = b.reason.replace(/^crowdsecurity\//, "");
     if (!g.reasons.includes(reason)) g.reasons.push(reason);

@@ -25,7 +25,7 @@ const stats = {
   others: 7,
   compared: null,
 };
-const top = { ips: [{ name: "203.0.113.7", requests: 9 }], paths: [{ name: "/a&b", requests: 4 }], notFound: [], agents: [{ name: "<b>Robot</b>", requests: 2 }], since: start * 1000 };
+const top = { ips: [{ name: "203.0.113.7", requests: 9, country: "FR" }], countries: [{ name: "FR", requests: 9 }, { name: "", requests: 1 }], paths: [{ name: "/a&b", requests: 4 }], notFound: [], agents: [{ name: "<b>Robot</b>", requests: 2 }], since: start * 1000 };
 
 /** Affiche la page ; replies remplace des réponses par début d'adresse. */
 function open(hash = "#/stats", replies: Record<string, () => Response> = {}) {
@@ -40,6 +40,14 @@ function open(hash = "#/stats", replies: Record<string, () => Response> = {}) {
 }
 
 describe("Stats", () => {
+  it("classe les pays par leur nom", async () => {
+    open("#/stats?site=a.fr");
+    const link = await screen.findByRole("link", { name: "France" });
+    expect(link.getAttribute("href")).toBe(`#/requests?site=a.fr&country=FR&from=${start * 1000}`);
+    expect(screen.getByRole("link", { name: "Inconnu ou réseau local" }).getAttribute("href")).toContain("country=none");
+    expect(screen.getByRole("link", { name: "IP Geolocation by DB-IP" })).toBeTruthy();
+  });
+
   it("donne les chiffres, avec un lien vers les erreurs", async () => {
     open("#/stats?site=a.fr");
     const errors = (await screen.findByText("Erreurs du serveur", { selector: "dt" })).parentElement!;

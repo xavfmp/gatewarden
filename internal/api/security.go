@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gatewarden/internal/crowdsec"
+	"gatewarden/internal/geoip"
 	"gatewarden/internal/host"
 	"gatewarden/internal/logs"
 	"gatewarden/internal/store"
@@ -51,6 +52,7 @@ type ruleView struct {
 // eventView est un événement rattaché à son hôte ; hostId vaut 0 s'il n'existe plus.
 type eventView struct {
 	waf.Event
+	Country     string     `json:"country"` // de l'adresse ; vide : inconnu
 	HostID      int64      `json:"hostId"`
 	HostVersion int        `json:"hostVersion"`
 	Rules       []ruleView `json:"rules"`
@@ -87,7 +89,7 @@ func (rt *router) securityEvents(w http.ResponseWriter, r *http.Request, _ store
 				e.IP = logs.MaskIP(e.IP)
 			}
 			h := serving(hosts, e.Host)
-			view := eventView{Event: e, HostID: h.ID, HostVersion: h.Version, Rules: []ruleView{}}
+			view := eventView{Event: e, Country: geoip.Country(e.IP), HostID: h.ID, HostVersion: h.Version, Rules: []ruleView{}}
 			for _, rule := range e.Rules {
 				view.Rules = append(view.Rules, ruleView{rule, host.CanExclude(rule.ID), slices.Contains(h.WAFExclusions, rule.ID)})
 			}
@@ -152,6 +154,12 @@ func (rt *router) securityStatus(w http.ResponseWriter, r *http.Request, _ store
 	})
 }
 
+// banView est un bannissement et le pays de son adresse, ou du début de son réseau.
+type banView struct {
+	crowdsec.Ban
+	Country string `json:"country"`
+}
+
 // securityBans renvoie les bannissements décidés par cette installation.
 func (rt *router) securityBans(w http.ResponseWriter, r *http.Request, _ store.Session) {
 	if rt.config.CrowdSec == nil {
@@ -163,7 +171,11 @@ func (rt *router) securityBans(w http.ResponseWriter, r *http.Request, _ store.S
 		fail(w, http.StatusBadGateway, "crowdsec_unavailable")
 		return
 	}
-	writeJSON(w, http.StatusOK, bans)
+	out := []banView{}
+	for _, b := range bans {
+		out = append(out, banView{b, geoip.Country(b.Address)})
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // errUnchanged interrompt un changement qui n'en est pas un.

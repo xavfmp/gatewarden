@@ -74,6 +74,7 @@ export interface SiteRequest {
   site: string;
   host: string;
   ip: string;
+  country: string; // code à deux lettres, déduit de l'adresse ; vide : inconnu
   method: string;
   path: string;
   query: string; // noms des paramètres ; leurs valeurs aussi si le site est réglé ainsi
@@ -219,11 +220,13 @@ export interface Stats {
 export interface Count {
   name: string;
   requests: number;
+  country?: string; // pays d'une adresse
 }
 
 /** Classements tirés des requêtes détaillées. */
 export interface Top {
   ips: Count[];
+  countries: Count[]; // codes à deux lettres ; vide : inconnu
   paths: Count[];
   notFound: Count[];
   agents: Count[];
@@ -304,6 +307,7 @@ export interface SecurityEvent {
   /** Type de contenu envoyé, sans ses paramètres ; vide si absent. */
   type: string;
   ip: string;
+  country: string;
   at: number;
   blocked: boolean;
   hostId: number;
@@ -320,6 +324,7 @@ export interface SecurityStatus {
 /** Adresse ou plage bannie jusqu'à until (secondes Unix). */
 export interface Ban {
   address: string;
+  country: string;
   reason: string;
   until: number;
 }

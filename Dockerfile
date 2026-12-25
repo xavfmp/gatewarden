@@ -137,6 +137,7 @@ COPY --from=build /out/gatewarden /usr/bin/gatewarden
 COPY --from=caddy-build /out/licences /usr/share/licenses/gatewarden/modules
 COPY --from=build /out/licences /usr/share/licenses/gatewarden/modules
 COPY --from=web /web/dist/licences.md /usr/share/licenses/gatewarden/interface.md
+COPY internal/geoip/LICENCE-DB-IP.md /usr/share/licenses/gatewarden/pays.md
 COPY LICENSE /usr/share/licenses/gatewarden/LICENSE
 ARG VERSION=dev
 ARG SOURCE_URL=

@@ -3,6 +3,16 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 
+## 0.10.0 (à paraître)
+
+- **Pays des visiteurs** : il s'affiche à côté de l'adresse dans « Requêtes », « Sécurité » et
+  « Statistiques », qui classe aussi les pays. « Plus de filtres » permet d'en chercher un seul.
+- Le pays se déduit de l'adresse sur votre machine, avec une base livrée dans l'image : aucune
+  adresse n'est envoyée ailleurs. Les requêtes déjà enregistrées ont le leur aussi.
+
+**À faire :** passer de `0.9` à `0.10` dans votre fichier Compose, ou dans `GATEWARDEN_VERSION`.
+La base de données ne change pas : revenir à 0.9.0 reste possible.
+
 ## 0.9.0 (2026-12-25)
 
 - **Double authentification** des administrateurs, facultative : après le mot de passe, la

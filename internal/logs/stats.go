@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"gatewarden/internal/geoip"
 )
 
 // topSize est la longueur des classements.
@@ -214,16 +216,18 @@ func (l *Service) Stats(ctx context.Context, period string, site *string, loc *t
 type Count struct {
 	Name     string `json:"name"`
 	Requests int64  `json:"requests"`
+	Country  string `json:"country,omitempty"` // pays d'une adresse
 }
 
 // Top sont les classements qui viennent du détail des requêtes : ils ne portent que
 // sur ce qui est encore gardé.
 type Top struct {
-	IPs      []Count `json:"ips"`
-	Paths    []Count `json:"paths"`
-	NotFound []Count `json:"notFound"` // chemins qui ont répondu 404
-	Agents   []Count `json:"agents"`
-	Since    int64   `json:"since"` // plus ancienne requête gardée, millisecondes Unix ; 0 : aucune
+	IPs       []Count `json:"ips"`
+	Countries []Count `json:"countries"` // codes à deux lettres ; vide : inconnu
+	Paths     []Count `json:"paths"`
+	NotFound  []Count `json:"notFound"` // chemins qui ont répondu 404
+	Agents    []Count `json:"agents"`
+	Since     int64   `json:"since"` // plus ancienne requête gardée, millisecondes Unix ; 0 : aucune
 }
 
 // Top classe les requêtes de period pour site, ou pour tous les sites si nil.
@@ -252,10 +256,14 @@ func (l *Service) Top(ctx context.Context, period string, site *string, loc *tim
 	if site != nil {
 		where, args = "id >= ? AND +at >= ? AND site = ?", append(args, *site)
 	}
+	if out.IPs, out.Countries, err = topAddresses(ctx, db, where+" AND ip <> ''", args); err != nil {
+		l.checkRead(db, err)
+		return out, err
+	}
 	for _, x := range []struct {
 		column, extra string
 		into          *[]Count
-	}{{"ip", "", &out.IPs}, {"path", "", &out.Paths}, {"path", " AND status = 404", &out.NotFound}, {"agent", "", &out.Agents}} {
+	}{{"path", "", &out.Paths}, {"path", " AND status = 404", &out.NotFound}, {"agent", "", &out.Agents}} {
 		if *x.into, err = topOf(ctx, db, x.column, where+x.extra+" AND "+x.column+" <> ''", args); err != nil {
 			l.checkRead(db, err)
 			return out, err
@@ -263,6 +271,36 @@ func (l *Service) Top(ctx context.Context, period string, site *string, loc *tim
 	}
 	out.Since, err = l.store.oldest(ctx)
 	return out, err
+}
+
+// topAddresses renvoie les adresses et les pays les plus fréquents, en une seule
+// lecture : le pays n'est cherché qu'une fois par adresse.
+func topAddresses(ctx context.Context, db *sql.DB, where string, args []any) (ips, countries []Count, err error) {
+	rows, err := db.QueryContext(ctx, "SELECT ip, count(*) AS n FROM requests WHERE "+where+" GROUP BY 1 ORDER BY n DESC, 1", args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	ips, countries = []Count{}, []Count{}
+	sums := map[string]int64{}
+	for rows.Next() {
+		var c Count
+		if err := rows.Scan(&c.Name, &c.Requests); err != nil {
+			return nil, nil, err
+		}
+		c.Country = geoip.Country(c.Name)
+		sums[c.Country] += c.Requests
+		if len(ips) < topSize {
+			ips = append(ips, c)
+		}
+	}
+	for code, n := range sums {
+		countries = append(countries, Count{Name: code, Requests: n})
+	}
+	slices.SortFunc(countries, func(a, b Count) int {
+		return cmp.Or(cmp.Compare(b.Requests, a.Requests), cmp.Compare(a.Name, b.Name))
+	})
+	return ips, countries[:min(len(countries), topSize)], rows.Err()
 }
 
 // topOf compte les valeurs de column et renvoie les plus fréquentes.

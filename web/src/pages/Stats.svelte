@@ -3,12 +3,13 @@
   import { onDestroy, untrack } from "svelte";
   import BarChart from "../components/BarChart.svelte";
   import Traffic from "../components/Traffic.svelte";
+  import CountrySource from "../components/CountrySource.svelte";
   import TopList from "../components/TopList.svelte";
   import { ApiError, api, type Host, type Stats, type Top, type Totals } from "../lib/api";
   import { periods, type Period, type Series } from "../lib/chart";
-  import { bytes, integer, moment, timeZone } from "../lib/format";
+  import { bytes, countryName, integer, moment, timeZone } from "../lib/format";
   import { locale, translator } from "../lib/i18n";
-  import { allSites, requestsLink, type Filters } from "../lib/requests";
+  import { allSites, noCountry, requestsLink, type Filters } from "../lib/requests";
 
   let { hash = "" }: { hash?: string } = $props();
   let t = $derived(translator($locale));
@@ -141,12 +142,14 @@
       <div class="tops">
         {#if site === null}<TopList title={t("stats.sites")} rows={stats.sites.slice(0, 10).map((s) => ({ name: s.site, requests: s.requests }))} link={(name) => here(name, period)} />{/if}
         {#if top}
+          <TopList title={t("stats.countries")} rows={top.countries} label={(code) => (code ? countryName(code, $locale) : t("countries.none"))} link={(code) => requests({ country: code || noCountry })} />
           <TopList title={t("stats.ips")} rows={top.ips} link={(ip) => requests({ ip })} />
           <TopList title={t("stats.paths")} rows={top.paths} link={(path) => requests({ text: path.slice(0, 200) })} />
           <TopList title={t("stats.notFound")} rows={top.notFound} link={(path) => requests({ status: "404", text: path.slice(0, 200) })} />
           <TopList title={t("stats.agents")} rows={top.agents} link={(agent) => requests({ text: agent.slice(0, 200) })} />
         {/if}
       </div>
+      {#if top?.countries.length}<CountrySource />{/if}
     {/if}
   </div>
 {/if}

@@ -40,6 +40,7 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 | `internal/waf` | Événements du pare-feu, lus dans les journaux de Caddy |
 | `internal/caddylog` | Découpe des journaux de Caddy en lignes |
 | `internal/logs` | Requêtes et statistiques : lecture, écriture par lots et recherche dans `logs.db` |
+| `internal/geoip` | Pays d'une adresse, d'après la base DB-IP Lite embarquée ; `scripts/countries.sh` la refait |
 | `internal/crowdsec` | État de CrowdSec et bannissements ; Caddy applique les refus |
 | `internal/dnsprovider` | Catalogue des fournisseurs DNS |
 | `web` | Interface Svelte, embarquée dans le binaire ; `src/portal` est le portail, construit à part |
@@ -126,10 +127,11 @@ une porte locale (socket Unix en TCP, port de `127.0.0.1` en UDP) et y relaie ce
 
 ## Publier une version
 
-1. Dans `CHANGELOG.md`, remplacez « (à venir) » par la date : `## 0.1.0 (2027-01-15)`.
-2. Pour une nouvelle version `0.Y`, changez la valeur par défaut de
+1. `sh scripts/countries.sh` refait la base des pays du mois ; lancez les tests, puis enregistrez-la.
+2. Dans `CHANGELOG.md`, remplacez « (à venir) » par la date : `## 0.1.0 (2027-01-15)`.
+3. Pour une nouvelle version `0.Y`, changez la valeur par défaut de
    `GATEWARDEN_VERSION` dans `docker-compose.yml` et dans `docs/installation.md`.
-3. Une fois les tests passés sur GitHub, poussez l'étiquette :
+4. Une fois les tests passés sur GitHub, poussez l'étiquette :
    `git tag v0.1.0 && git push origin v0.1.0`.
 
 `release.yml` rejoue tous les tests, publie `X.Y.Z` des deux images, les essaie sur les deux
