@@ -20,7 +20,7 @@ Vous vous connectez comme avant tant que vous n'avez rien activé.
 envoyer le mot de passe. La base de données change : pour revenir à 0.8.0, il faut une sauvegarde
 faite avant.
 
-## 0.8.0 (à paraître)
+## 0.8.0 (2026-12-25)
 
 - **Sauvegardes automatiques** : chaque nuit, une sauvegarde chiffrée est faite, relue, puis
   copiée vers une autre machine par SFTP (comme `scp`), un stockage S3, un dossier WebDAV
