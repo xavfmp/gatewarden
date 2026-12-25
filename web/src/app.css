@@ -214,10 +214,41 @@ a.button { display: inline-block; padding: 0.45rem 0.9rem; border-radius: 4px; b
 input[type="file"] { margin-top: 0.4rem; border-style: dashed; font-size: 0.875rem; }
 textarea { font-family: ui-monospace, monospace; font-size: 0.85rem; resize: vertical; }
 
-/* Une requête signalée : son résumé, puis une ligne par règle. */
-.rule { flex: 1 0 100%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.25rem 1rem; padding-left: 0.75rem; border-left: 3px solid var(--line); overflow-wrap: anywhere; }
-.rule > div { flex: 1 1 18rem; min-width: 0; }
-.rule small { display: block; color: var(--muted); }
+/* Requêtes signalées : une ligne par adresse demandée, ses règles et requêtes dessous. */
+.kpis.box { margin-bottom: 1.25rem; border-top: 1px solid var(--line); }
+.kpis .named strong { grid-column: 1 / -1; font-size: 1.15rem; line-height: 2.34rem; overflow: hidden; text-overflow: ellipsis; }
+.signals { table-layout: fixed; font-size: 0.875rem; }
+.signals > thead th:nth-child(2) { width: 5.75rem; }
+.signals > thead th:nth-child(3) { width: 21%; }
+.signals > thead th:nth-child(4) { width: 8.5rem; }
+.signals > thead th:nth-child(5) { width: 5.5rem; }
+.signals > thead th:nth-child(6) { width: 10rem; }
+.signals .cut { overflow: hidden; text-overflow: ellipsis; }
+.signals button.line { display: flex; gap: 0.6rem; width: 100%; padding: 0; border: 0; background: none; color: inherit; font-weight: 400; text-align: left; }
+.signals button.line::before { content: "▸"; color: var(--muted); }
+.signals button.line[aria-expanded="true"]::before { content: "▾"; }
+.signals button.line > * { overflow: hidden; text-overflow: ellipsis; }
+.signals button.line > strong { flex: 0 1 auto; }
+.signals button.line > .target { flex: 1 1 0; }
+.signals tr.open > td { border-bottom: 0; }
+.signals tr.more, .signals tr.more tr { background: none; }
+.signals .parts { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 0.75rem 2rem; align-items: start; }
+.signals .parts :is(th, td) { padding: 0.25rem 0.5rem; vertical-align: baseline; }
+.signals .parts :is(th, td):first-child { padding-left: 0; }
+.signals .parts td.wrap { min-width: 0; }
+.signals .parts small { display: inline; margin-left: 0.5rem; }
+.signals .parts .cut { max-width: 9rem; }
+.signals .advice { margin: 0 0 0.75rem; padding-left: 0.75rem; border-left: 3px solid var(--warn); white-space: normal; max-width: 60rem; }
+@media (max-width: 1250px) {
+  .signals > thead th:nth-child(2) { width: 5rem; }
+  .signals > thead th:nth-child(3) { width: 18%; }
+  .signals > thead th:nth-child(4) { width: 7rem; }
+  .signals > thead th:nth-child(5) { width: 5rem; }
+  .signals > thead th:nth-child(6) { width: 9.5rem; }
+  .signals button.line { flex-wrap: wrap; gap: 0 0.6rem; }
+  .signals button.line > .target { flex: 1 0 100%; }
+  .signals .parts { grid-template-columns: minmax(0, 1fr); }
+}
 /* Une aide sous le titre ne colle pas au bloc suivant. */
 :is(h1, .heading) + .help { margin-bottom: 1.5rem; }
 h2.next { margin-top: 2.5rem; }

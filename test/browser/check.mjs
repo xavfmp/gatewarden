@@ -1,6 +1,7 @@
 /** Parcours d'un membre dans un vrai navigateur. Lancé par run.sh. */
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
+import { request as plain } from "node:http";
 import { request } from "node:https";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -172,6 +173,25 @@ try {
   await shot("admin-tableau-sombre");
   await cdp("Emulation.setEmulatedMedia", { features: [] });
   console.log("requêtes, direct et statistiques : ok");
+
+  // --- Requêtes signalées : une caméra qui insiste, et un robot qui essaie tout.
+  const guarded = { kind: "proxy", scheme: "http", targetHost: "app", targetPort: 8080, tls: "none", enabled: true };
+  await api("POST", "/api/hosts", { ...guarded, domains: ["camera.site.test"], waf: "observe" });
+  await api("POST", "/api/hosts", { ...guarded, domains: ["blog.site.test"], waf: "block" });
+  const send = (name, path, type, body) => new Promise((ok, no) => plain({ host: "gatewarden", path, method: body ? "POST" : "GET",
+    headers: { Host: name, "User-Agent": "essai", Accept: "*/*", ...(type && { "Content-Type": type }) } }, (r) => r.resume().on("end", ok)).on("error", no).end(body));
+  const attacks = ["/?q=1%27%20OR%20%271%27=%271", "/?q=%3Cscript%3Ealert(1)%3C/script%3E", "/?f=../../../etc/passwd", "/?c=;cat%20/etc/passwd"];
+  for (let i = 0; i < 40; i++) await send("blog.site.test", `/page-${i % 28}${attacks[i % 4]}`);
+  for (let i = 0; i < 24; i++) await send("camera.site.test", "/api/envoi.php?cle=secret", "image/jpeg", Buffer.from(Array.from({ length: 40_000 }, (_, n) => (n * n * 31 + n * i * 7 + (n >> 3)) & 255)));
+  await until("requêtes signalées", async () => (await api("GET", "/api/security/events")).length === 64);
+  await open(`${ADMIN}/?6#/security`);
+  await sees("/api/envoi.php");
+  await shot("admin-securite");
+  await press("camera.site.test\n/api/envoi.php");
+  await sees("sans écarter de règle");
+  await shot("admin-securite-detail");
+  if ((await text()).includes("secret")) problems.push("valeur d'un paramètre affichée");
+  console.log("requêtes signalées, au clavier aussi : ok");
 
   // --- Connecteur : créé, lancé avec le fichier affiché, puis employé par un site.
   const fill = (selector, value) => run(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); })()`);

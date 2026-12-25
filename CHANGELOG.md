@@ -10,6 +10,9 @@ demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
 - Fiche d'un site, « Requêtes gardées » : nouveau niveau « Toutes, avec les valeurs des
   paramètres », pour voir l'adresse demandée en entier. Aucun site n'y passe tout seul : ces
   valeurs contiennent souvent des jetons ou des mots de passe.
+- Page « Sécurité » plus courte : chiffres clés, tableau d'une ligne par adresse demandée
+  (une caméra ou un robot qui insiste n'en prend qu'une), tri entre bloquées et observées.
+  Règles, conseils et dernières requêtes s'ouvrent d'un clic.
 - La page « Requêtes » disait que ces valeurs n'étaient jamais enregistrées. Les journaux du
   conteneur et celui que lit CrowdSec les contenaient déjà : la documentation le dit.
 

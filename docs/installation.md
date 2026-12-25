@@ -97,8 +97,9 @@ fichiers du serveur… Il peut se tromper : commencez en observation.
 
 1. Choisissez « Observer sans bloquer » et utilisez le site normalement quelques jours. Rien n'est
    refusé par le pare-feu.
-2. La page « Sécurité » montre ce qui aurait été bloqué. Si la requête était normale,
-   « Ne plus appliquer cette règle » l'écarte, pour ce site seulement.
+2. La page « Sécurité » montre ce qui aurait été bloqué, une ligne par adresse demandée :
+   cliquez dessus pour voir les règles et les dernières requêtes. Si elles étaient
+   normales, « Écarter » retire une règle, pour ce site seulement.
 3. Quand il ne reste que de vraies attaques, passez à « Bloquer ». Un visiteur bloqué
    voit une référence : cherchez-la dans la page « Sécurité ».
 
