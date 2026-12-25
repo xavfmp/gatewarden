@@ -35,9 +35,10 @@ func (rt *router) listUsers(w http.ResponseWriter, r *http.Request, _ store.Sess
 	writeJSON(w, http.StatusOK, users)
 }
 
-// createUser ajoute un administrateur.
+// createUser ajoute un administrateur. Le mot de passe du demandeur (current) est redemandé :
+// une session volée se donnerait sinon un compte à elle, sans double authentification.
 func (rt *router) createUser(w http.ResponseWriter, r *http.Request, s store.Session) {
-	var in struct{ Email, Password string }
+	var in struct{ Email, Password, Current, Code string }
 	if !readJSON(w, r, &in) {
 		return
 	}
@@ -48,6 +49,9 @@ func (rt *router) createUser(w http.ResponseWriter, r *http.Request, s store.Ses
 	}
 	if !auth.ValidPassword(in.Password) {
 		fail(w, http.StatusUnprocessableEntity, "weak_password")
+		return
+	}
+	if _, _, ok := rt.confirm(w, r, s, in.Current, in.Code); !ok {
 		return
 	}
 	hash := auth.HashPassword(in.Password)
@@ -69,10 +73,22 @@ func (rt *router) createUser(w http.ResponseWriter, r *http.Request, s store.Ses
 	writeJSON(w, http.StatusCreated, user)
 }
 
-// deleteUser retire un administrateur ; ses sessions tombent avec lui.
+// deleteUser retire un administrateur ; ses sessions tombent avec lui. Le mot de passe du
+// demandeur est redemandé, comme pour en ajouter un.
 func (rt *router) deleteUser(w http.ResponseWriter, r *http.Request, s store.Session) {
 	id, ok := pathID(w, r)
 	if !ok {
+		return
+	}
+	var in struct{ Password, Code string }
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if id == s.UserID {
+		fail(w, http.StatusConflict, "self_delete") // avant de consommer un code
+		return
+	}
+	if _, _, ok := rt.confirm(w, r, s, in.Password, in.Code); !ok {
 		return
 	}
 	err := rt.service.store.Tx(r.Context(), func(tx *sql.Tx) error {

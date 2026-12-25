@@ -54,8 +54,13 @@ type router struct {
 	service  *Service
 	config   RouterConfig
 	throttle *auth.Throttle
-	backup   *sync.Mutex // une seule sauvegarde ou restauration à la fois
-	mux      *http.ServeMux
+	codes    *auth.Throttle // essais de code à six chiffres, par compte
+	// tickets sont les connexions en attente d'un code, par empreinte de jeton ; enrolling
+	// les clés tirées mais pas encore actives, par session.
+	tickets   *pending[ticket]
+	enrolling *pending[string]
+	backup    *sync.Mutex // une seule sauvegarde ou restauration à la fois
+	mux       *http.ServeMux
 	// lookup résout un nom ; remplacé par les tests.
 	lookup func(ctx context.Context, network, host string) ([]netip.Addr, error)
 	// instance distingue ce processus : une sonde y reconnaît l'interface.
@@ -71,12 +76,14 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 		cfg.BackupLock = new(sync.Mutex)
 	}
 	rt := &router{service: s, config: cfg, backup: cfg.BackupLock, throttle: auth.NewThrottle(cfg.Now), mux: http.NewServeMux(),
+		codes: auth.NewThrottle(cfg.Now), tickets: newPending[ticket](cfg.Now, ticketTime), enrolling: newPending[string](cfg.Now, enrollTime),
 		lookup: net.DefaultResolver.LookupNetIP, instance: auth.NewToken()}
 	rt.mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(instanceHeader, rt.instance)
 		Health(w, r)
 	})
 	rt.authRoutes()
+	rt.secondFactorRoutes()
 	rt.hostRoutes()
 	rt.userRoutes()
 	rt.memberRoutes()

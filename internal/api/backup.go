@@ -29,7 +29,8 @@ func (rt *router) backupRoutes() {
 	rt.mux.HandleFunc("POST /api/setup/restore", rt.setupRestore)
 }
 
-// checkPassword vérifie que password est celui du compte connecté, avec la même
+// checkPassword est la première moitié de confirm, que les actions sensibles doivent
+// appeler plutôt que celle-ci. Il vérifie que password est celui du compte connecté, avec la même
 // limite d'essais qu'à la connexion : une session volée ne permet pas de le
 // deviner. En cas de refus, la réponse est écrite. id et hash sont à revérifier
 // avec store.PasswordUnchanged avant de modifier le compte.
@@ -40,6 +41,10 @@ func (rt *router) checkPassword(w http.ResponseWriter, r *http.Request, s store.
 		return 0, "", false
 	}
 	id, hash, err := rt.service.store.Credentials(r.Context(), s.Email)
+	if errors.Is(err, store.ErrNotFound) {
+		fail(w, http.StatusUnauthorized, "unauthorized") // compte supprimé à l'instant
+		return 0, "", false
+	}
 	if err != nil {
 		internalError(w, err)
 		return 0, "", false
@@ -73,7 +78,7 @@ func (rt *router) tempFile() (f *os.File, done func(), err error) {
 // createBackup renvoie une sauvegarde chiffrée. Le mot de passe est redemandé :
 // le fichier contient toutes les clés privées.
 func (rt *router) createBackup(w http.ResponseWriter, r *http.Request, s store.Session) {
-	var in struct{ Password, Passphrase string }
+	var in struct{ Password, Code, Passphrase string }
 	if !readJSON(w, r, &in) {
 		return
 	}
@@ -87,7 +92,7 @@ func (rt *router) createBackup(w http.ResponseWriter, r *http.Request, s store.S
 		return
 	}
 	defer rt.backup.Unlock()
-	if _, _, ok := rt.checkPassword(w, r, s, in.Password); !ok {
+	if _, _, ok := rt.confirm(w, r, s, in.Password, in.Code); !ok {
 		return
 	}
 	// Tout est écrit avant de répondre : un échec reste une erreur lisible, pas un
@@ -120,7 +125,7 @@ func (rt *router) createBackup(w http.ResponseWriter, r *http.Request, s store.S
 // restore remplace tout l'état par une sauvegarde, puis redémarre.
 func (rt *router) restore(w http.ResponseWriter, r *http.Request, s store.Session) {
 	rt.receiveBackup(w, r, s.Email, func(fields map[string]string) bool {
-		_, _, ok := rt.checkPassword(w, r, s, fields["password"])
+		_, _, ok := rt.confirm(w, r, s, fields["password"], fields["code"])
 		return ok
 	})
 }

@@ -8,7 +8,10 @@ import (
 )
 
 // secondBody crée le deuxième administrateur des tests.
-const secondBody = `{"email":" Bob@Exemple.FR ","password":"le secret de bob !"}`
+const secondBody = `{"email":" Bob@Exemple.FR ","password":"le secret de bob !","current":"un mot de passe long"}`
+
+// confirmBody redonne le mot de passe du compte initial.
+const confirmBody = `{"password":"un mot de passe long"}`
 
 // bob renvoie un client connecté avec le deuxième compte, créé par c.
 func bob(t *testing.T, c *client) *client {
@@ -29,12 +32,14 @@ func TestUsersCRUD(t *testing.T) {
 	c.expect(t, "POST", "/api/users", secondBody, 409, "email_taken")
 	c.expect(t, "POST", "/api/users", `{"email":"x","password":"le secret de bob !"}`, 422, "invalid_email")
 	c.expect(t, "POST", "/api/users", `{"email":"x@y.fr","password":"court"}`, 422, "weak_password")
-	want := `[{"id":1,"email":"admin@exemple.fr"},{"id":2,"email":"bob@exemple.fr"}]`
+	want := `[{"id":1,"email":"admin@exemple.fr","secondFactor":false},{"id":2,"email":"bob@exemple.fr","secondFactor":false}]`
 	if got := strings.TrimSpace(c.list(t, "/api/users")); got != want {
 		t.Fatal(got)
 	}
-	c.expect(t, "DELETE", "/api/users/2", "", 200, "")
-	c.expect(t, "DELETE", "/api/users/2", "", 404, "not_found")
+	c.expect(t, "DELETE", "/api/users/2", `{"password":"faux mot de passe"}`, 401, "invalid_credentials")
+	c.expect(t, "POST", "/api/users", `{"email":"x@y.fr","password":"le secret de x !!"}`, 401, "invalid_credentials")
+	c.expect(t, "DELETE", "/api/users/2", confirmBody, 200, "")
+	c.expect(t, "DELETE", "/api/users/2", confirmBody, 404, "not_found")
 	got := c.list(t, "/api/audit")
 	for _, w := range []string{"user.create", "user.delete", "bob@exemple.fr"} {
 		if !strings.Contains(got, w) {
@@ -49,7 +54,7 @@ func TestUsersCRUD(t *testing.T) {
 // TestCannotDeleteSelf : on ne se supprime pas ; il reste donc toujours un compte.
 func TestCannotDeleteSelf(t *testing.T) {
 	c, _, _, _ := signedIn(t)
-	c.expect(t, "DELETE", "/api/users/1", "", 409, "self_delete")
+	c.expect(t, "DELETE", "/api/users/1", confirmBody, 409, "self_delete")
 }
 
 // TestConcurrentMutualDelete : deux administrateurs se suppriment en même temps ;
@@ -63,7 +68,7 @@ func TestConcurrentMutualDelete(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			codes[i], _ = who.do(t, "DELETE", fmt.Sprintf("/api/users/%d", 2-i), "")
+			codes[i], _ = who.do(t, "DELETE", fmt.Sprintf("/api/users/%d", 2-i), []string{confirmBody, `{"password":"le secret de bob !"}`}[i])
 		}()
 	}
 	wg.Wait()
@@ -83,7 +88,7 @@ func TestConcurrentMutualDelete(t *testing.T) {
 func TestDeletedUserSessionDies(t *testing.T) {
 	c, _, _, _ := signedIn(t)
 	b := bob(t, c)
-	c.expect(t, "DELETE", "/api/users/2", "", 200, "")
+	c.expect(t, "DELETE", "/api/users/2", confirmBody, 200, "")
 	b.expect(t, "GET", "/api/me", "", 401, "unauthorized")
 }
 

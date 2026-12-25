@@ -102,3 +102,12 @@ func closeSessions(tx *sql.Tx, userID int64, keepTokenHash string) error {
 	_, err := tx.Exec("DELETE FROM sessions WHERE user_id=? AND token_hash<>?", userID, keepTokenHash)
 	return err
 }
+
+// UserEmail renvoie l'adresse du compte userID, ou ErrNotFound.
+func UserEmail(tx *sql.Tx, userID int64) (email string, err error) {
+	err = tx.QueryRow("SELECT email FROM users WHERE id=?", userID).Scan(&email)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return email, err
+}

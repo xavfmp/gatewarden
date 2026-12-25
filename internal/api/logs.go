@@ -246,11 +246,11 @@ func (rt *router) saveLogSettings(w http.ResponseWriter, r *http.Request, s stor
 
 // clearLogs efface toutes les requêtes et toutes les statistiques.
 func (rt *router) clearLogs(w http.ResponseWriter, r *http.Request, s store.Session) {
-	var in struct{ Password string }
+	var in struct{ Password, Code string }
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if _, _, ok := rt.checkPassword(w, r, s, in.Password); !ok {
+	if _, _, ok := rt.confirm(w, r, s, in.Password, in.Code); !ok {
 		return
 	}
 	// Commencé, l'effacement va au bout : une base à moitié vidée tromperait.

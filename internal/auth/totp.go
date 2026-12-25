@@ -69,6 +69,12 @@ func codeAt(key []byte, step int64) string {
 	return fmt.Sprintf("%0*d", codeDigits, n%1_000_000)
 }
 
+// CodeAt renvoie le code de la clé secret à now, ce que ferait un téléphone. Pour les tests.
+func CodeAt(secret string, now time.Time) string {
+	key, _ := keyEncoding.DecodeString(secret)
+	return codeAt(key, now.Unix()/codePeriod)
+}
+
 // withoutSpaces retire les espaces, que les applications affichent au milieu des codes.
 func withoutSpaces(s string) string {
 	return strings.Map(func(r rune) rune {

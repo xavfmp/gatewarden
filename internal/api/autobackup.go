@@ -123,6 +123,7 @@ func (rt *router) getAutoBackup(w http.ResponseWriter, r *http.Request, _ store.
 type autoBackupInput struct {
 	store.AutoBackup
 	Password       string  `json:"password"` // du compte connecté
+	Code           string  `json:"code"`     // de sa double authentification
 	Passphrase     *string `json:"passphrase"`
 	S3Secret       *string `json:"s3Secret"`
 	WebDAVPassword *string `json:"webdavPassword"`
@@ -176,6 +177,22 @@ func autoBackupDetail(a store.AutoBackup, newPhrase bool) string {
 		a.Folder.Enabled, a.SFTP.Enabled, a.S3.Enabled, a.WebDAV.Enabled, a.Hour, a.Keep.All, a.Keep.Days, a.Keep.Weeks, a.Keep.Months, newPhrase)
 }
 
+// checked renvoie les réglages saisis, s'ils sont bons et partent bien de previous.
+func (in autoBackupInput) checked(previous store.AutoBackup) (store.AutoBackup, error) {
+	a := in.settings(previous)
+	if a.Version != previous.Version {
+		return a, store.ErrStale // avant de juger une saisie dépassée
+	}
+	errs := autobackup.Check(a)
+	if a.SFTP.Enabled && autobackup.Fingerprint(a.SFTP.HostKey) == "" {
+		errs = append(errs, host.FieldError{Field: "sftp.hostKey", Code: "backup_host_key"}) // pas encore acceptée
+	}
+	if len(errs) > 0 {
+		return a, errInvalid(errs)
+	}
+	return a, nil
+}
+
 // saveAutoBackup remplace les réglages. Le mot de passe est redemandé : une session volée
 // enverrait sinon toutes les clés privées, avec sa propre phrase, à son propre serveur, ou
 // ferait effacer les anciennes copies.
@@ -184,24 +201,26 @@ func (rt *router) saveAutoBackup(w http.ResponseWriter, r *http.Request, s store
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if _, _, ok := rt.checkPassword(w, r, s, in.Password); !ok {
+	// Une faute de saisie se dit avant de consommer un code à six chiffres.
+	previous, err := rt.service.store.AutoBackup(r.Context())
+	if err == nil {
+		_, err = in.checked(previous)
+	}
+	if err != nil {
+		memberError(w, err)
+		return
+	}
+	if _, _, ok := rt.confirm(w, r, s, in.Password, in.Code); !ok {
 		return
 	}
 	var a store.AutoBackup
-	err := rt.memberChange(r, s, "backup.settings", func(tx *sql.Tx) (auditInfo, error) {
+	err = rt.memberChange(r, s, "backup.settings", func(tx *sql.Tx) (auditInfo, error) {
 		previous, err := store.AutoBackupIn(r.Context(), tx)
 		if err != nil {
 			return auditInfo{}, err
 		}
-		if a = in.settings(previous); a.Version != previous.Version {
-			return auditInfo{}, store.ErrStale // avant de juger une saisie dépassée
-		}
-		errs := autobackup.Check(a)
-		if a.SFTP.Enabled && autobackup.Fingerprint(a.SFTP.HostKey) == "" {
-			errs = append(errs, host.FieldError{Field: "sftp.hostKey", Code: "backup_host_key"}) // pas encore acceptée
-		}
-		if len(errs) > 0 {
-			return auditInfo{}, errInvalid(errs)
+		if a, err = in.checked(previous); err != nil {
+			return auditInfo{}, err
 		}
 		rt.hideBackupSecrets(a.Secrets)
 		info := auditInfo{Detail: autoBackupDetail(a, a.Secrets.Passphrase != previous.Secrets.Passphrase)}
@@ -267,14 +286,14 @@ func (rt *router) testDestination(w http.ResponseWriter, r *http.Request, _ stor
 // remplacer demande le mot de passe : les copies s'arrêteraient.
 func (rt *router) backupKey(w http.ResponseWriter, r *http.Request, s store.Session) {
 	var in struct {
-		Renew    bool
-		Password string
+		Renew          bool
+		Password, Code string
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
 	if in.Renew {
-		if _, _, ok := rt.checkPassword(w, r, s, in.Password); !ok {
+		if _, _, ok := rt.confirm(w, r, s, in.Password, in.Code); !ok {
 			return
 		}
 	}
@@ -382,11 +401,8 @@ func (rt *router) listCopies(w http.ResponseWriter, r *http.Request, _ store.Ses
 // downloadCopy renvoie une copie, telle quelle : chiffrée. Le mot de passe est redemandé,
 // comme pour une sauvegarde manuelle.
 func (rt *router) downloadCopy(w http.ResponseWriter, r *http.Request, s store.Session) {
-	var in struct{ Destination, Name, Password string }
+	var in struct{ Destination, Name, Password, Code string }
 	if !readJSON(w, r, &in) {
-		return
-	}
-	if _, _, ok := rt.checkPassword(w, r, s, in.Password); !ok {
 		return
 	}
 	a, err := rt.service.store.AutoBackup(r.Context())
@@ -397,6 +413,9 @@ func (rt *router) downloadCopy(w http.ResponseWriter, r *http.Request, s store.S
 	// Le nom entre dans un chemin : seuls ceux que Gatewarden écrit sont acceptés.
 	if !slices.Contains(a.Enabled(), in.Destination) || !autobackup.Owned(in.Name, a.Installation) {
 		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if _, _, ok := rt.confirm(w, r, s, in.Password, in.Code); !ok {
 		return
 	}
 	f, done, err := rt.tempFile()

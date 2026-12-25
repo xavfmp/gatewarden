@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"database/sql"
@@ -32,22 +33,45 @@ func (rt *router) authRoutes() {
 	rt.mux.HandleFunc("GET /api/setup", rt.setupNeeded)
 	rt.mux.HandleFunc("POST /api/setup", rt.setup)
 	rt.mux.HandleFunc("POST /api/login", rt.login)
-	rt.mux.HandleFunc("POST /api/logout", rt.requireUser(rt.logout))
+	rt.mux.HandleFunc("POST /api/logout", rt.requireSession(rt.logout))
 	rt.mux.HandleFunc("POST /api/me/password", rt.requireUser(rt.changePassword))
-	rt.mux.HandleFunc("GET /api/me", rt.requireUser(func(w http.ResponseWriter, _ *http.Request, s store.Session) {
-		writeSession(w, s.Email, s.CSRF)
+	rt.mux.HandleFunc("GET /api/me", rt.requireSession(func(w http.ResponseWriter, _ *http.Request, s store.Session) {
+		writeSession(w, s)
 	}))
 }
 
-// writeSession décrit la session ouverte et la version servie. Un visiteur non
-// connecté ne la voit pas : elle dirait quelles failles essayer.
-func writeSession(w http.ResponseWriter, email, csrf string) {
-	writeJSON(w, http.StatusOK, map[string]string{"email": email, "csrf": csrf,
-		"version": version.Version, "source": version.Source})
+// sessionView décrit la session ouverte et la version servie. Un visiteur non connecté ne la
+// voit pas : elle dirait quelles failles essayer.
+type sessionView struct {
+	Email         string `json:"email"`
+	CSRF          string `json:"csrf"`
+	Version       string `json:"version"`
+	Source        string `json:"source"`
+	SecondFactor  bool   `json:"secondFactor"`  // le compte a la double authentification
+	Required      bool   `json:"required"`      // elle est exigée de tous
+	RecoveryCodes int    `json:"recoveryCodes"` // codes de secours restants
 }
 
-// requireUser vérifie la session et, hors GET et HEAD, le jeton CSRF.
+// writeSession répond la description de s.
+func writeSession(w http.ResponseWriter, s store.Session) {
+	writeJSON(w, http.StatusOK, sessionView{s.Email, s.CSRF, version.Version, version.Source, s.SecondFactor, s.Required, s.RecoveryCodes})
+}
+
+// requireUser est requireSession, et refuse aussi un compte qui doit d'abord activer la
+// double authentification.
 func (rt *router) requireUser(next userHandler) http.HandlerFunc {
+	return rt.requireSession(func(w http.ResponseWriter, r *http.Request, s store.Session) {
+		if s.MustEnroll() {
+			fail(w, http.StatusForbidden, "second_factor_required")
+			return
+		}
+		next(w, r, s)
+	})
+}
+
+// requireSession vérifie la session et, hors GET et HEAD, le jeton CSRF. Sauf pour se
+// déconnecter ou activer la double authentification, employer requireUser.
+func (rt *router) requireSession(next userHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(cookieName)
 		if err != nil {
@@ -146,7 +170,11 @@ func (rt *router) setup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]bool{"ok": true})
 }
 
-// login ouvre une session.
+// errNeedCode : le mot de passe est bon, mais le compte a la double authentification.
+var errNeedCode = errors.New("code à demander")
+
+// login vérifie le mot de passe, puis ouvre une session ; si le compte a la double
+// authentification, il donne à la place un ticket pour POST /api/login/code.
 func (rt *router) login(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Email, Password string }
 	if !readJSON(w, r, &in) {
@@ -170,28 +198,57 @@ func (rt *router) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rt.throttle.Reset(ip)
-	token, csrf, now := auth.NewToken(), auth.NewToken(), rt.config.Now()
-	err = rt.service.store.Tx(r.Context(), func(tx *sql.Tx) error {
-		if err := store.PasswordUnchanged(tx, id, hash); err != nil {
-			return err
+	t := ticket{id, email, hash}
+	err = rt.openSession(w, r, t, func(tx *sql.Tx) error {
+		_, err := store.SecondFactorIn(tx, id)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil
 		}
-		if err := store.CreateSession(tx, auth.HashToken(token), id, csrf, now, now.Add(sessionTime)); err != nil {
-			return err
-		}
-		return store.AddAudit(tx, now, email, "user.login", email, ip)
+		return cmp.Or(err, errNeedCode)
 	})
-	if errors.Is(err, store.ErrPasswordChanged) {
+	switch {
+	case err == nil:
+	case errors.Is(err, errNeedCode):
+		token := auth.NewToken()
+		rt.tickets.put(auth.HashToken(token), t)
+		writeJSON(w, http.StatusOK, map[string]string{"next": "code", "ticket": token})
+	case errors.Is(err, store.ErrPasswordChanged):
 		fail(w, http.StatusUnauthorized, "invalid_credentials")
-		return
-	}
-	if err != nil {
+	default:
 		internalError(w, err)
-		return
+	}
+}
+
+// openSession ouvre une session à t et y répond, si son mot de passe n'a pas changé et si
+// check, appelé dans la même transaction, l'accepte. Sinon rien n'est ouvert et la réponse
+// reste à écrire.
+func (rt *router) openSession(w http.ResponseWriter, r *http.Request, t ticket, check func(*sql.Tx) error) error {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	token, csrf, now := auth.NewToken(), auth.NewToken(), rt.config.Now()
+	err := rt.service.store.Tx(r.Context(), func(tx *sql.Tx) error {
+		if err := store.PasswordUnchanged(tx, t.userID, t.hash); err != nil {
+			return err
+		}
+		if err := check(tx); err != nil {
+			return err
+		}
+		if err := store.CreateSession(tx, auth.HashToken(token), t.userID, csrf, now, now.Add(sessionTime)); err != nil {
+			return err
+		}
+		return store.AddAudit(tx, now, t.email, "user.login", t.email, ip)
+	})
+	if err != nil {
+		return err
+	}
+	s, err := rt.service.store.Session(r.Context(), auth.HashToken(token), now)
+	if err != nil {
+		return err
 	}
 	// Pas de Secure : l'interface est servie en HTTP sur le réseau local.
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTime.Seconds())})
-	writeSession(w, email, csrf)
+	writeSession(w, s)
+	return nil
 }
 
 // logout ferme la session courante.

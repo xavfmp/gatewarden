@@ -12,7 +12,7 @@ import (
 // changePassword remplace le mot de passe de l'utilisateur connecté, qui doit
 // redonner l'actuel. Ses autres sessions sont fermées.
 func (rt *router) changePassword(w http.ResponseWriter, r *http.Request, s store.Session) {
-	var in struct{ Current, New string }
+	var in struct{ Current, New, Code string }
 	if !readJSON(w, r, &in) {
 		return
 	}
@@ -20,7 +20,7 @@ func (rt *router) changePassword(w http.ResponseWriter, r *http.Request, s store
 		fail(w, http.StatusUnprocessableEntity, "weak_password")
 		return
 	}
-	id, hash, ok := rt.checkPassword(w, r, s, in.Current)
+	id, hash, ok := rt.confirm(w, r, s, in.Current, in.Code)
 	if !ok {
 		return
 	}
