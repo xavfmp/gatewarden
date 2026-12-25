@@ -88,6 +88,26 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+// TestSearchSlower : le filtre choisit exactement les requêtes que les statistiques
+// comptent comme lentes ; un WebSocket reste ouvert longtemps sans être lent.
+func TestSearchSlower(t *testing.T) {
+	l := start(t, temp(t), Options{})
+	at := now.UnixMilli()
+	fill(t, l,
+		Request{At: at, Site: "a.fr", Status: 200, Duration: 1000},
+		Request{At: at, Site: "a.fr", Status: 200, Duration: 1001},
+		Request{At: at, Site: "a.fr", Status: 101, Duration: 9_000_000},
+		Request{At: at, Site: "a.fr", Status: 200, Duration: -1},
+		Request{At: at, Site: "a.fr", Status: 0, Duration: 6000},
+	)
+	for slower, want := range map[int64][]int64{0: {5, 4, 3, 2, 1}, 1000: {5, 2}, 5000: {5}, 30000: {}} {
+		p, err := l.Search(t.Context(), Filter{Slower: slower})
+		if err != nil || !reflect.DeepEqual(ids(p), want) {
+			t.Errorf("%d ms : %v %+v, attendu %v", slower, err, p, want)
+		}
+	}
+}
+
 // TestSearchValues : une valeur gardée se retrouve, comme une valeur cachée.
 func TestSearchValues(t *testing.T) {
 	l := start(t, temp(t), Options{})

@@ -2,12 +2,16 @@
 import type { LogSettings } from "./api";
 
 /** Filtres de la page « Requêtes », dans l'ordre du formulaire. */
-export const filterNames = ["site", "status", "text", "refused", "ip", "member", "method", "from", "to"] as const;
+export const filterNames = ["site", "status", "text", "refused", "slower", "ip", "member", "method", "from", "to"] as const;
 export type FilterName = (typeof filterNames)[number];
 export type Filters = Partial<Record<FilterName, string>>;
 
 /** Valeur du filtre « site » pour tous les sites, sans les noms inconnus. */
 export const allSites = "*";
+
+/** Durée au-delà de laquelle les statistiques comptent une réponse comme lente, en
+ *  millisecondes (voir durationLimits, internal/logs/hours.go). */
+export const slowLimit = 1000;
 
 /** Lit les filtres d'une adresse « #/requests?site=a.fr ». Un site vide désigne les noms inconnus. */
 export function readFilters(hash: string): Filters {

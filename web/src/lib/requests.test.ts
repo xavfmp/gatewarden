@@ -9,7 +9,7 @@ const settings: LogSettings = { days: 30, sizeMib: 500, maskIp: false, version: 
 
 describe("filtres", () => {
   it("se relisent tels qu'ils sont écrits", () => {
-    for (const f of [{}, { site: "a.fr" }, { site: "" }, { text: "a&b=c?d #é%", status: "5xx", ip: "2001:db8::/32" }]) expect(readFilters(requestsLink(f))).toEqual(f);
+    for (const f of [{}, { site: "a.fr" }, { site: "" }, { slower: "1000" }, { text: "a&b=c?d #é%", status: "5xx", ip: "2001:db8::/32" }]) expect(readFilters(requestsLink(f))).toEqual(f);
   });
   it("ignorent le vide et l'inconnu", () => {
     expect(readFilters("#/requests?text=&autre=1")).toEqual({});

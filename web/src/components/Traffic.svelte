@@ -9,7 +9,7 @@
   import type { Period, Series } from "../lib/chart";
   import { bytes, integer } from "../lib/format";
   import { locale, translator } from "../lib/i18n";
-  import { allSites, requestsLink, type Filters } from "../lib/requests";
+  import { allSites, requestsLink, slowLimit, type Filters } from "../lib/requests";
   import { change, peak, share } from "../lib/traffic";
 
   let { stats, period, site = null }: { stats: Stats; period: Period; site?: string | null } = $props();
@@ -41,7 +41,7 @@
       color: "chart-violet", values: stats.bars.map(refused),
     },
     {
-      label: "traffic.slow", value: share(total.slow, total.timed, $locale), href: "", bad: false,
+      label: "traffic.slow", value: share(total.slow, total.timed, $locale), href: total.slow ? requests({ slower: String(slowLimit) }) : "", bad: false,
       note: [t("traffic.slowHelp"), stats.compared?.previous.timed ? t(`traffic.before.${period}`, { n: share(stats.compared.previous.slow, stats.compared.previous.timed, $locale) }) : ""].filter(Boolean).join(", "),
       color: "chart-violet", values: stats.bars.map((b) => (b.timed ? b.slow / b.timed : 0)),
     },

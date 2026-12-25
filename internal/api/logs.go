@@ -99,7 +99,7 @@ func readFilter(q url.Values) (f logs.Filter, code string) {
 	for _, x := range []struct {
 		name string
 		into *int64
-	}{{"from", &f.From}, {"to", &f.To}, {"before", &f.Before}, {"after", &f.After}} {
+	}{{"from", &f.From}, {"to", &f.To}, {"before", &f.Before}, {"after", &f.After}, {"slower", &f.Slower}} {
 		if s := q.Get(x.name); s != "" {
 			n, err := strconv.ParseInt(s, 10, 64)
 			if err != nil || n < 0 {

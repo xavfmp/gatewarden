@@ -150,6 +150,7 @@ try {
   await sees("Connexion demandée");
   await sees("jeton=…");
   if ((await text()).includes("secret")) problems.push("valeur d'un paramètre affichée");
+  await sees("Plus de 5");
   await shot("admin-requetes");
   await press("GET /dossier-29/un-chemin-assez-long-pour-ne-pas-tenir-sur-un-telephone/index.html?jeton=…");
   await sees("réservé aux membres");

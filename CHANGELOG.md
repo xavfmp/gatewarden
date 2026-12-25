@@ -10,6 +10,8 @@ demander une action, décrite ici ; une version `0.Y.Z` ne fait que corriger.
   en mode blocage, elles étaient perdues. Leur contenu reste analysé.
 - Page « Sécurité » : la règle des types de contenu porte un nom clair, et son conseil dit que
   ni le contenu ni l'adresse ne sont en cause.
+- Page « Requêtes » : nouveau filtre **« Durée »**, pour ne voir que les réponses lentes. Le
+  chiffre « Réponses lentes » du tableau de bord et des statistiques y mène d'un clic.
 
 Rien à faire pour mettre à jour depuis 0.6. Si vous aviez écarté la règle 920420 seulement
 pour cela, vous pouvez la remettre dans la fiche du site.

@@ -629,6 +629,8 @@
   "requests.agent": "Navigateur",
   "requests.referer": "Provenance",
   "requests.proto": "Protocole",
+  "requests.anyDuration": "Toutes",
+  "requests.slower": "Plus de {duration}",
   "requests.duration": "Durée",
   "requests.sent": "Envoyé",
   "requests.received": "Reçu",

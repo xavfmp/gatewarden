@@ -50,6 +50,7 @@ describe("Dashboard", () => {
     expect(screen.getByText(/^4,2\s% des requêtes, surtout à \d\d:\d\d$/)).toBeTruthy();
     expect(screen.getByText(/^pare.feu 3$/)).toBeTruthy();
     expect(screen.getByText(/^Plus d’une seconde, 5\s% la veille$/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^1\s%$/ }).getAttribute("href")).toBe("#/requests?site=*&slower=1000&from=100000");
   });
 
   it("ne compare rien quand l'historique est trop court", async () => {

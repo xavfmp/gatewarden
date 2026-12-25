@@ -63,6 +63,17 @@ describe("Requests", () => {
     expect(location.hash).toBe("#/requests?site=a.fr&status=5xx&text=a%26b");
   });
 
+  it("filtre par durée, même avec une valeur absente de la liste", async () => {
+    const { searches } = open(() => page([request(1)]), "#/requests?slower=2500");
+    await screen.findByText("/page-1");
+    expect(searches()).toEqual(["/api/requests?slower=2500"]);
+    const field = screen.getByLabelText("Durée") as HTMLSelectElement;
+    expect(field.selectedOptions[0].textContent).toMatch(/^Plus de 2,5\ss$/);
+    await fireEvent.change(field, { target: { value: "5000" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Chercher" }));
+    expect(location.hash).toBe("#/requests?slower=5000");
+  });
+
   it("ajoute un filtre d'un clic sur une adresse, un code, un site ou un membre", async () => {
     open(() => page([request(1, { member: "alice", status: 404 })]), "#/requests?text=x");
     const link = (name: string | RegExp) => screen.getByRole("link", { name }).getAttribute("href");

@@ -46,6 +46,7 @@ type Filter struct {
 	Class    int // 4 : tous les codes 4xx
 	Method   string
 	Refused  string // crowdsec, access, waf, ou any
+	Slower   int64  // plus de tant de millisecondes, WebSocket exclus comme dans les statistiques
 	Text     string // cherché tel quel dans le chemin, le nom, le navigateur et la provenance, ou référence du WAF
 	Masked   bool   // les adresses sont abrégées : une adresse vaut aussi pour son réseau
 	From, To int64  // millisecondes Unix, To exclu
@@ -130,6 +131,9 @@ func (f Filter) where() (string, []any) {
 		add("refused <> ''")
 	default:
 		add("refused = ?", f.Refused)
+	}
+	if f.Slower != 0 {
+		add("duration > ? AND status NOT BETWEEN 100 AND 199", f.Slower)
 	}
 	if f.Text != "" {
 		text := like(f.Text)

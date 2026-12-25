@@ -629,6 +629,8 @@
   "requests.agent": "Browser",
   "requests.referer": "Referrer",
   "requests.proto": "Protocol",
+  "requests.anyDuration": "Any",
+  "requests.slower": "Over {duration}",
   "requests.duration": "Duration",
   "requests.sent": "Sent",
   "requests.received": "Received",

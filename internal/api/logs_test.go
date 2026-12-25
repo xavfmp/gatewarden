@@ -49,7 +49,7 @@ func TestRequestsAPI(t *testing.T) {
 	now := time.Now().UnixMilli()
 	for query, want := range map[string]int{
 		"": 3, "site=a.fr": 3, "site=": 0, "ip=203.0.113.1": 1, "ip=203.0.113.0/31": 2, "ip=::ffff:203.0.113.1": 1, "status=404": 1, "status=4XX": 1,
-		"text=/B": 1, "text=secret": 0, "text=token": 1, "text=token%3Dautre": 1, "method=get": 3, "refused=any": 0, "before=2": 1, "after=2": 1, "after=0": 3,
+		"text=/B": 1, "text=secret": 0, "text=token": 1, "text=token%3Dautre": 1, "method=get": 3, "refused=any": 0, "slower=0": 3, "slower=1000": 0, "before=2": 1, "after=2": 1, "after=0": 3,
 		fmt.Sprintf("from=%d&to=%d", now-60000, now+60000): 3, fmt.Sprintf("from=%d", now+60000): 0,
 	} {
 		out := c.expect(t, "GET", "/api/requests?"+query, "", 200, "")
@@ -58,7 +58,7 @@ func TestRequestsAPI(t *testing.T) {
 		}
 	}
 	for query, code := range map[string]string{"ip=x": "invalid_ip", "status=700": "invalid_status", "status=6xx": "invalid_status", "refused=x": "bad_request",
-		"from=5&to=5": "invalid_period", "from=x": "bad_request", "before=-1": "bad_request", "text=" + strings.Repeat("a", 201): "invalid_text"} {
+		"from=5&to=5": "invalid_period", "from=x": "bad_request", "slower=x": "bad_request", "before=-1": "bad_request", "text=" + strings.Repeat("a", 201): "invalid_text"} {
 		c.expect(t, "GET", "/api/requests?"+query, "", 422, code)
 	}
 	if out := c.expect(t, "GET", "/api/requests/1", "", 200, ""); out["path"] != "/a" || out["query"] != "token=…" || len(out["rules"].([]any)) != 0 {

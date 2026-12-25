@@ -9,13 +9,15 @@
   import { loadConnectors } from "../lib/connectors";
   import { bytes, duration, integer, moment, timeZone } from "../lib/format";
   import { locale, translator } from "../lib/i18n";
-  import { allSites, logWarnings, readFilters, requestsLink, type Filters } from "../lib/requests";
+  import { allSites, logWarnings, readFilters, requestsLink, slowLimit, type Filters } from "../lib/requests";
 
   let { hash = "" }: { hash?: string } = $props();
   let t = $derived(translator($locale));
 
   /** Lignes affichées en direct, et délai entre deux lectures. */
   const maxLive = 200, livePeriod = 2000;
+  /** Durées proposées, en millisecondes. */
+  const durations = [200, slowLimit, 5000, 30_000];
 
   let filters = $derived(readFilters(hash));
   let form = $state<Filters & { others?: boolean }>({});
@@ -239,6 +241,13 @@
       <select id="f-refused" value={form.refused ?? ""} onchange={(e) => (form.refused = e.currentTarget.value)}>
         <option value="">{t("requests.refused.all")}</option>
         {#each ["any", "crowdsec", "access", "waf"] as r}<option value={r}>{t(`requests.refused.${r}`)}</option>{/each}
+      </select>
+    </div>
+    <div>
+      <label for="f-slower">{t("requests.duration")}</label>
+      <select id="f-slower" value={form.slower ?? ""} onchange={(e) => (form.slower = e.currentTarget.value)}>
+        <option value="">{t("requests.anyDuration")}</option>
+        {#each [...new Set([...durations, Number(filters.slower) || slowLimit])].sort((a, b) => a - b) as ms}<option value={String(ms)}>{t("requests.slower", { duration: duration(ms, $locale) })}</option>{/each}
       </select>
     </div>
     <div class="wide">
