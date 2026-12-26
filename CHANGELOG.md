@@ -3,6 +3,34 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` corrige ou ajoute sans rien demander.
 
+## 0.9.3 (à venir)
+
+Corrections issues d'un audit de sécurité de tout le projet. Aucune faille critique ou élevée
+n'a été trouvée ; la mise à jour est conseillée.
+
+- **Pare-feu applicatif :** des envois de fichiers jamais terminés pouvaient remplir le disque.
+  Ils sont refusés quand il reste moins de 1 Gio.
+- **Accès :** la session des membres n'est plus transmise à un site public qui reprend l'ancien
+  nom de la page de connexion ; changer ce nom déconnecte tout le monde. Sur un site réservé ou
+  protégé par le pare-feu, seul WebSocket peut changer de protocole. Un membre ne peut plus cacher son
+  nom à la cible. Les variantes d'un nom (accents, pleine chasse) partagent leur limite d'essais.
+- **Cibles :** elles reçoivent la vraie adresse du visiteur dans `X-Real-IP` ; `Forwarded`,
+  `X-Original-URL` et `X-Rewrite-URL` ne passent plus.
+- **Connecteurs :** saturer un site ou un stream ne coupe plus les autres du même connecteur, et
+  une cible muette rend sa place cinq minutes après le départ du visiteur.
+- **Sauvegardes :** une destination malveillante ne peut plus épuiser la mémoire, ni un lien posé
+  dans le dossier partagé faire écraser la base.
+- **Administration :** derrière Gatewarden lui-même, la limite d'essais vaut par visiteur, le
+  journal donne la bonne adresse et le cookie est réservé au HTTPS. Les essais d'un inconnu ne
+  bloquent plus un administrateur connecté.
+- **Mise à jour des pays :** un fichier piégé ne peut plus saturer la mémoire.
+- `deploy/.env.example` installait la version 0.6 au lieu de la 0.9.
+- Les fichiers Compose retirent au conteneur les droits dont il n'a pas besoin.
+
+**À faire :** si votre `.env` vient de l'exemple, vérifiez que `GATEWARDEN_VERSION` vaut `0.9`.
+Pour profiter de tout sur les connecteurs, mettez aussi à jour leur image.
+**Facultatif :** reprenez `security_opt`, `cap_drop` et `cap_add` du nouveau fichier Compose.
+
 ## 0.9.2 (2026-12-25)
 
 - Deux connecteurs lancés avec le même jeton sont toujours signalés. Une fois sur vingt environ,

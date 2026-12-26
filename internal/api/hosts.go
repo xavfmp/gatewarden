@@ -184,6 +184,9 @@ func (rt *router) updateHost(w http.ResponseWriter, r *http.Request, s store.Ses
 		if err := store.UpdateHost(tx, &h); err != nil {
 			return auditInfo{}, err
 		}
+		if err := closeLostPortal(tx, old, h.Kind, h.Domains); err != nil {
+			return auditInfo{}, err
+		}
 		return hostInfo(h, host.Diff(old, h)), checkHost(r.Context(), tx, h)
 	})
 	if err != nil {
@@ -191,6 +194,16 @@ func (rt *router) updateHost(w http.ResponseWriter, r *http.Request, s store.Ses
 		return
 	}
 	writeJSON(w, http.StatusOK, h)
+}
+
+// closeLostPortal déconnecte tous les membres si le portail old perd un de ses noms : les
+// navigateurs y envoient encore leur cookie, et un autre serveur peut le reprendre.
+func closeLostPortal(tx *sql.Tx, old host.Host, kind host.Kind, domains []string) error {
+	kept := func(name string) bool { return kind == host.KindPortal && slices.Contains(domains, name) }
+	if old.Kind != host.KindPortal || !slices.ContainsFunc(old.Domains, func(name string) bool { return !kept(name) }) {
+		return nil
+	}
+	return store.CloseAllMemberSessions(tx)
 }
 
 // deleteHost supprime un hôte.
@@ -207,6 +220,9 @@ func (rt *router) deleteHost(w http.ResponseWriter, r *http.Request, s store.Ses
 			return auditInfo{}, err
 		}
 		if err := store.DeleteHost(tx, id, version); err != nil {
+			return auditInfo{}, err
+		}
+		if err := closeLostPortal(tx, h, "", nil); err != nil {
 			return auditInfo{}, err
 		}
 		state, err := store.SnapshotIn(r.Context(), tx)

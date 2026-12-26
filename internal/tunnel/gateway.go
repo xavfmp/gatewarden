@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.zx2c4.com/wireguard/conn"
@@ -498,6 +499,11 @@ func (g *Gateway) openRelay(r Route) (*relay, error) {
 	return nil, errors.New("réseau inconnu")
 }
 
+// maxRouteTCP est le nombre de connexions relayées à la fois vers une même cible. La moitié
+// de ce que le connecteur accepte : saturer un site ne coupe pas les autres. Réglable par
+// les tests.
+var maxRouteTCP int64 = maxAgentTCP / 2
+
 // openTCP relaie une socket Unix vers la cible de r.
 func (g *Gateway) openTCP(r Route) (*relay, error) {
 	path := filepath.Join(g.dir, socketName(r))
@@ -505,6 +511,7 @@ func (g *Gateway) openTCP(r Route) (*relay, error) {
 	if err != nil {
 		return nil, err
 	}
+	var open atomic.Int64
 	go func() {
 		for {
 			c, err := listener.Accept()
@@ -516,6 +523,10 @@ func (g *Gateway) openTCP(r Route) (*relay, error) {
 			}
 			go func() {
 				defer c.Close()
+				defer open.Add(-1)
+				if open.Add(1) > maxRouteTCP {
+					return // Caddy répond 502
+				}
 				remote, err := g.dial(context.Background(), r)
 				if err != nil {
 					return // Caddy répond 502

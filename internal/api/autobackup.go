@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"os"
 	"slices"
@@ -337,13 +336,13 @@ func (rt *router) runBackup(w http.ResponseWriter, r *http.Request, _ store.Sess
 
 // checkPassphrase dit si une phrase est celle des sauvegardes, avec la même limite d'essais
 // qu'une connexion.
-func (rt *router) checkPassphrase(w http.ResponseWriter, r *http.Request, _ store.Session) {
+func (rt *router) checkPassphrase(w http.ResponseWriter, r *http.Request, s store.Session) {
 	var in struct{ Passphrase string }
 	if !readJSON(w, r, &in) {
 		return
 	}
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if !rt.throttle.Allow(ip) {
+	attempts := passwordAttempts(s)
+	if !rt.throttle.Allow(attempts) {
 		fail(w, http.StatusTooManyRequests, "throttled")
 		return
 	}
@@ -356,7 +355,7 @@ func (rt *router) checkPassphrase(w http.ResponseWriter, r *http.Request, _ stor
 		fail(w, http.StatusUnprocessableEntity, "backup_passphrase")
 		return
 	}
-	rt.throttle.Reset(ip)
+	rt.throttle.Reset(attempts)
 	writeJSON(w, http.StatusOK, done)
 }
 

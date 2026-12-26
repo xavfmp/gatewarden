@@ -42,6 +42,22 @@ func portalProxy(h host.Host, o Options, role string, extra object) object {
 // accessActive dit si h est réservé aux membres.
 func accessActive(h host.Host) bool { return h.Kind == host.KindProxy && h.Protected() }
 
+// upgradeHandler ne laisse passer qu'une demande de changement de protocole : WebSocket.
+// Après une réponse 101, Caddy relaie les octets sans les regarder : par « h2c », une
+// cible recevrait des requêtes que ni l'accès ni le pare-feu n'ont vues. Connection est
+// réécrit aussi : un visiteur y nommerait les en-têtes d'identité, que Caddy retirerait
+// avant la cible.
+func upgradeHandler() object {
+	webSocket := object{"header_regexp": object{"Upgrade": object{"pattern": `(?i)^\s*websocket\s*$`}}}
+	return object{"handler": "subroute", "routes": []any{
+		object{"handle": []any{object{"handler": "headers", "request": object{"delete": []string{"HTTP2-Settings", "Connection"}}}}},
+		object{"match": []any{webSocket}, "handle": []any{object{"handler": "headers",
+			"request": object{"set": object{"Connection": []string{"Upgrade"}}}}}},
+		object{"match": []any{object{"not": []any{webSocket}}}, "handle": []any{object{"handler": "headers",
+			"request": object{"delete": []string{"Upgrade"}}}}},
+	}}
+}
+
 // accessHandlers renvoie les handlers qui réservent h aux membres admis, ou rien si
 // le site est public. Le portail est interrogé avant chaque requête : s'il répond
 // 2xx, la chaîne continue avec l'identité du membre ; sinon sa réponse va telle

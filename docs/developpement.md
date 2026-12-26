@@ -45,6 +45,7 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 | `internal/dnsprovider` | Catalogue des fournisseurs DNS |
 | `web` | Interface Svelte, embarquée dans le binaire ; `src/portal` est le portail, construit à part |
 | `caddy/dns` | Fournisseurs DNS dont le module d'origine n'a pas de licence |
+| `caddy/disk` | Module Caddy : garde 1 Gio libre pendant l'analyse des envois de fichiers |
 | `caddy/wasi` | Module Caddy : opérateurs rapides pour le WAF, et mémoire des formulaires limitée |
 | `phase0` | Banc de validation du choix de Caddy |
 
@@ -130,7 +131,8 @@ une porte locale (socket Unix en TCP, port de `127.0.0.1` en UDP) et y relaie ce
 1. `sh scripts/countries.sh` refait la base des pays du mois ; lancez les tests, puis enregistrez-la.
 2. Dans `CHANGELOG.md`, remplacez « (à venir) » par la date : `## 0.1.0 (2027-01-15)`.
 3. Pour une nouvelle version `0.Y`, changez la valeur par défaut de
-   `GATEWARDEN_VERSION` dans `docker-compose.yml` et dans `docs/installation.md`.
+   `GATEWARDEN_VERSION` dans `docker-compose.yml`, `deploy/docker-compose.yml`,
+   `deploy/.env.example` et `docs/installation.md`.
 4. Une fois les tests passés sur GitHub, poussez l'étiquette :
    `git tag v0.1.0 && git push origin v0.1.0`.
 

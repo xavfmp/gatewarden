@@ -16,6 +16,7 @@ import (
 	"io"
 	"net"
 	"regexp"
+	"sync/atomic"
 	"time"
 )
 
@@ -137,24 +138,53 @@ type halfCloser interface {
 	CloseWrite() error
 }
 
+// halfOpen est le temps laissé sans un octet à une connexion dont un bout a fini d'envoyer ;
+// réglable par les tests.
+var halfOpen = 5 * time.Minute
+
 // pipe relaie a et b dans les deux sens jusqu'à la fin des deux, ou à une erreur, puis
-// ferme les deux. fromB lit b : une partie de ses octets a pu être lue d'avance.
+// ferme les deux. fromB lit b : une partie de ses octets a pu être lue d'avance. Quand un
+// bout a fini, l'autre peut encore répondre, mais pas se taire sans fin : une cible qui
+// ignore le départ du visiteur garderait sinon sa place pour toujours.
 func pipe(a, b halfCloser, fromB io.Reader) {
-	done := make(chan struct{})
+	defer a.Close()
+	defer b.Close()
+	var relayed atomic.Int64
+	done := make(chan bool, 2) // vrai : fin normale de ce sens
 	forward := func(dst halfCloser, src io.Reader) {
-		if _, err := io.Copy(dst, src); err != nil {
-			a.Close()
-			b.Close()
-			return
+		_, err := io.Copy(dst, counted{src, &relayed})
+		if err == nil {
+			dst.CloseWrite()
 		}
-		dst.CloseWrite()
+		done <- err == nil
 	}
-	go func() {
-		defer close(done)
-		forward(b, a)
-	}()
-	forward(a, fromB)
-	<-done
-	a.Close()
-	b.Close()
+	go forward(b, a)
+	go forward(a, fromB)
+	if !<-done {
+		return
+	}
+	for last := relayed.Load(); ; {
+		select {
+		case <-done:
+			return
+		case <-time.After(halfOpen):
+			now := relayed.Load()
+			if now == last {
+				return
+			}
+			last = now
+		}
+	}
+}
+
+// counted ajoute à n les octets lus.
+type counted struct {
+	io.Reader
+	n *atomic.Int64
+}
+
+func (c counted) Read(p []byte) (int, error) {
+	n, err := c.Reader.Read(p)
+	c.n.Add(int64(n))
+	return n, err
 }

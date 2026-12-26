@@ -220,7 +220,7 @@ func TestExactBeforeWildcard(t *testing.T) {
 // une cible HTTP.
 func TestTargetReceivesRequestedHost(t *testing.T) {
 	s := built(t, opts, []host.Host{h(1, "a.fr", func(p *host.Host) { p.Scheme = "https" })}, https...)
-	has(t, s, `"set":{"Host":["{http.request.hostport}"]}`)
+	has(t, s, `"set":{"Host":["{http.request.hostport}"],"X-Real-IP":["{http.request.remote.host}"]}`)
 }
 
 // TestSessionCookieNotForwarded : une cible ne reçoit jamais le cookie de

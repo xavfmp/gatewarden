@@ -23,6 +23,9 @@ func migrate(db *sql.DB, path string, migrations fs.FS, keepCopy bool) error {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&current); err != nil {
 		return err
 	}
+	if current < 0 {
+		return fmt.Errorf("version de base impossible : %d", current)
+	}
 	if current > len(names) {
 		return fmt.Errorf("%w : version %d, ce programme connaît la version %d ; mettez Gatewarden à jour", ErrTooNew, current, len(names))
 	}

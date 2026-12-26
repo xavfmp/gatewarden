@@ -12,7 +12,6 @@ import (
 	"compress/gzip"
 	_ "embed"
 	"encoding/binary"
-	"encoding/csv"
 	"errors"
 	"fmt"
 	"io"
@@ -139,6 +138,9 @@ func (f *family) mark(start uint64, country byte) {
 	f.starts, f.countries = append(f.starts, start), append(f.countries, country)
 }
 
+// maxRow est la longueur permise d'une ligne : deux adresses et un pays en font moins de 100.
+const maxRow = 1024
+
 // Build traduit le fichier CSV de DB-IP (première adresse, dernière, pays), trié, vers la
 // forme livrée ; month est le mois des données. Une ligne inattendue est une erreur.
 func Build(month string, in io.Reader, out io.Writer) error {
@@ -148,14 +150,16 @@ func Build(month string, in io.Reader, out io.Writer) error {
 	db := DB{Month: month, codes: []string{""}}
 	index := map[string]byte{"ZZ": 0}
 	var next [2]uint64
-	r := csv.NewReader(bufio.NewReader(in))
-	r.FieldsPerRecord, r.ReuseRecord = 3, true
-	for {
-		row, err := r.Read()
-		if err == io.EOF {
-			break
-		} else if err != nil {
-			return err
+	lines := bufio.NewScanner(in)
+	lines.Buffer(nil, maxRow)
+	for lines.Scan() {
+		// Aucune valeur ne contient de virgule ni de guillemet.
+		row := strings.Split(strings.ReplaceAll(lines.Text(), `"`, ""), ",")
+		if len(row) != 3 {
+			return fmt.Errorf("ligne inattendue : %q", lines.Text())
+		}
+		if len(db.v4.starts) > maxNetworks || len(db.v6.starts) > maxNetworks {
+			return errors.New("trop de réseaux")
 		}
 		from, err1 := netip.ParseAddr(row[0])
 		to, err2 := netip.ParseAddr(row[1])
@@ -189,6 +193,9 @@ func Build(month string, in io.Reader, out io.Writer) error {
 			return fmt.Errorf("réseaux en désordre : %s", strings.Join(row, ","))
 		}
 		*n = f.add(*n, first, last, country)
+	}
+	if err := lines.Err(); err != nil {
+		return err
 	}
 	if len(db.v4.starts) == 0 {
 		return errors.New("fichier vide")

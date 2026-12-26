@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"log"
-	"net"
 	"net/http"
 	"strconv"
 	"sync"
@@ -266,7 +265,7 @@ func (rt *router) loginCode(w http.ResponseWriter, r *http.Request) {
 // reportGuesses inscrit au journal que les codes de email sont bloqués : quelqu'un a son mot
 // de passe, et le propriétaire doit pouvoir le voir.
 func (rt *router) reportGuesses(r *http.Request, email string) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	ip := rt.clientIP(r)
 	err := rt.service.store.Tx(r.Context(), func(tx *sql.Tx) error {
 		return store.AddAudit(tx, rt.config.Now(), email, "user.2fa.blocked", email, ip)
 	})

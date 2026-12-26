@@ -8,6 +8,9 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 
 	"gatewarden/internal/auth"
 	"gatewarden/internal/directory"
@@ -16,6 +19,18 @@ import (
 
 // dummyHash sert à passer autant de temps sur un compte inconnu que sur un vrai.
 var dummyHash = auth.HashPassword("membre inexistant")
+
+// accountKey réunit les écritures d'un nom qu'un annuaire peut confondre : accents, lettres
+// pleine chasse, espaces répétées. Chacune aurait sinon sa propre limite d'essais.
+func accountKey(name string) string {
+	bare := strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return r
+	}, norm.NFKD.String(name))
+	return strings.Join(strings.Fields(strings.ToLower(bare)), " ")
+}
 
 // login connecte un membre par mot de passe. La réponse ne dit pas ce qui ne va
 // pas : ni si le nom existe, ni si le compte est désactivé ou sans mot de passe.
@@ -40,7 +55,7 @@ func (p *Portal) login(w http.ResponseWriter, r *http.Request) {
 	// l'épuise, le membre entre encore avec sa passkey.
 	// Une adresse privée peut être celle de la passerelle Docker, commune à tous les
 	// visiteurs : la limiter laisserait un inconnu les bloquer tous.
-	if !auth.IsLocal(net.JoinHostPort(r.Header.Get("X-Forwarded-For"), "0")) && !p.byAddress.Allow(address) || !p.byAccount.Allow(name) {
+	if !auth.IsLocal(net.JoinHostPort(r.Header.Get("X-Forwarded-For"), "0")) && !p.byAddress.Allow(address) || !p.byAccount.Allow(accountKey(name)) {
 		fail(w, http.StatusTooManyRequests, "throttled")
 		return
 	}

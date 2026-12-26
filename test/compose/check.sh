@@ -12,6 +12,9 @@ config() { docker compose --env-file "$dir/.env" -f "$dir/docker-compose.yml" co
 cp deploy/docker-compose.yml "$dir/"
 cp deploy/.env.example "$dir/.env"
 ! config -q 2>/dev/null || fail "accepté sans clé CrowdSec"
+# L'exemple l'emporte sur la valeur par défaut : il doit indiquer la même version.
+wanted=$(sed -n 's/.*GATEWARDEN_VERSION:-\([0-9.]*\)}.*/\1/p' deploy/docker-compose.yml)
+grep -qx "GATEWARDEN_VERSION=$wanted" deploy/.env.example || fail ".env.example n'indique pas la version $wanted"
 sed -i 's/^GATEWARDEN_CROWDSEC_KEY=.*/GATEWARDEN_CROWDSEC_KEY=cle-de-test/' "$dir/.env"
 config > "$dir/simple"
 ! grep -qE '51820|20000' "$dir/simple" || fail "ports facultatifs ouverts d'office"

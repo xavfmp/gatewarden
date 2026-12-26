@@ -8,6 +8,8 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -73,12 +75,7 @@ func (rt *router) requireUser(next userHandler) http.HandlerFunc {
 // déconnecter ou activer la double authentification, employer requireUser.
 func (rt *router) requireSession(next userHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie(cookieName)
-		if err != nil {
-			fail(w, http.StatusUnauthorized, "unauthorized")
-			return
-		}
-		s, err := rt.service.store.Session(r.Context(), auth.HashToken(cookie.Value), rt.config.Now())
+		s, err := rt.session(r)
 		if errors.Is(err, store.ErrNotFound) {
 			fail(w, http.StatusUnauthorized, "unauthorized")
 			return
@@ -94,6 +91,58 @@ func (rt *router) requireSession(next userHandler) http.HandlerFunc {
 		}
 		next(w, r, s)
 	}
+}
+
+// session renvoie la session de la demande, ou store.ErrNotFound. Un site d'un domaine
+// voisin peut poser un cookie du même nom, que le navigateur envoie avant le vrai : tous
+// sont essayés, et seul le bon reste dans la demande.
+func (rt *router) session(r *http.Request) (store.Session, error) {
+	cookies := r.CookiesNamed(cookieName)
+	for _, cookie := range cookies[:min(len(cookies), 10)] {
+		s, err := rt.service.store.Session(r.Context(), auth.HashToken(cookie.Value), rt.config.Now())
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		r.Header.Set("Cookie", cookieName+"="+cookie.Value)
+		return s, err
+	}
+	return store.Session{}, store.ErrNotFound
+}
+
+// clientIP renvoie l'adresse du visiteur. Relayé par le Caddy de Gatewarden, il l'est par
+// cette machine même : Caddy a alors écrit X-Forwarded-For, en remplaçant ce que le visiteur
+// y avait mis. Venu d'ailleurs, cet en-tête ne vaut rien.
+func (rt *router) clientIP(r *http.Request) string {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if !rt.config.AllowProxied || !ownAddress(ip) {
+		return ip
+	}
+	forwarded := r.Header.Get("X-Forwarded-For")
+	last := strings.TrimSpace(forwarded[strings.LastIndex(forwarded, ",")+1:])
+	if a, err := netip.ParseAddr(last); err == nil {
+		return a.Unmap().String()
+	}
+	return ip
+}
+
+// ownAddress dit si ip est une adresse de ce conteneur.
+func ownAddress(ip string) bool {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false
+	}
+	if a = a.Unmap(); a.IsLoopback() {
+		return true
+	}
+	addresses, _ := net.InterfaceAddrs()
+	return slices.ContainsFunc(addresses, func(x net.Addr) bool {
+		n, ok := x.(*net.IPNet)
+		if !ok {
+			return false
+		}
+		own, ok := netip.AddrFromSlice(n.IP)
+		return ok && own.Unmap() == a
+	})
 }
 
 // setupNeeded dit à l'interface s'il faut créer le premier compte.
@@ -180,7 +229,7 @@ func (rt *router) login(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	ip := rt.clientIP(r)
 	if !rt.throttle.Allow(ip) {
 		fail(w, http.StatusTooManyRequests, "throttled")
 		return
@@ -223,7 +272,7 @@ func (rt *router) login(w http.ResponseWriter, r *http.Request) {
 // check, appelé dans la même transaction, l'accepte. Sinon rien n'est ouvert et la réponse
 // reste à écrire.
 func (rt *router) openSession(w http.ResponseWriter, r *http.Request, t ticket, check func(*sql.Tx) error) error {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	ip := rt.clientIP(r)
 	token, csrf, now := auth.NewToken(), auth.NewToken(), rt.config.Now()
 	err := rt.service.store.Tx(r.Context(), func(tx *sql.Tx) error {
 		if err := store.PasswordUnchanged(tx, t.userID, t.hash); err != nil {
@@ -244,8 +293,10 @@ func (rt *router) openSession(w http.ResponseWriter, r *http.Request, t ticket, 
 	if err != nil {
 		return err
 	}
-	// Pas de Secure : l'interface est servie en HTTP sur le réseau local.
+	// Secure seulement derrière un proxy HTTPS : sur le réseau local, l'interface est servie
+	// en HTTP. Un en-tête forgé n'ajouterait qu'une protection.
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", HttpOnly: true,
+		Secure:   rt.config.AllowProxied && r.Header.Get("X-Forwarded-Proto") == "https",
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTime.Seconds())})
 	writeSession(w, s)
 	return nil

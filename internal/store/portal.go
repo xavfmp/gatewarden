@@ -62,6 +62,12 @@ func CloseMemberSessions(tx *sql.Tx, memberID, keep int64) error {
 	return err
 }
 
+// CloseAllMemberSessions ferme les sessions de tous les membres.
+func CloseAllMemberSessions(tx *sql.Tx) error {
+	_, err := tx.Exec("DELETE FROM member_sessions")
+	return err
+}
+
 // CloseMemberSession ferme la session id, sur le portail et sur tous les sites.
 func (s *Store) CloseMemberSession(ctx context.Context, id int64) error {
 	defer s.generation.Add(1)

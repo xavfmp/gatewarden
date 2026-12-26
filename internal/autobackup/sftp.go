@@ -69,8 +69,27 @@ func Fingerprint(key string) string {
 // closing borne la fermeture d'une connexion, que la bibliothèque attend du serveur.
 const closing = 3 * time.Second
 
-// open se connecte. done ferme tout.
-func (s *sftpServer) open(ctx context.Context) (client *sftp.Client, done func(), err error) {
+// maxListing borne ce qu'un serveur envoie pendant une liste : la bibliothèque garde tous les
+// noms en mémoire, et un serveur malveillant n'en finirait pas.
+const maxListing = 16 << 20
+
+// limitedConn est une connexion dont on ne lit pas plus de left octets.
+type limitedConn struct {
+	net.Conn
+	left int64
+}
+
+func (c *limitedConn) Read(p []byte) (int, error) {
+	if c.left <= 0 {
+		return 0, &Error{Code: CodeRejected}
+	}
+	n, err := c.Conn.Read(p[:min(int64(len(p)), c.left)])
+	c.left -= int64(n)
+	return n, err
+}
+
+// open se connecte, sans lire plus de limit octets en tout (0 : sans limite). done ferme tout.
+func (s *sftpServer) open(ctx context.Context, limit int64) (client *sftp.Client, done func(), err error) {
 	signer, err := ssh.ParsePrivateKey([]byte(s.key))
 	if err != nil {
 		return nil, nil, &Error{Code: CodeAuth}
@@ -103,6 +122,9 @@ func (s *sftpServer) open(ctx context.Context) (client *sftp.Client, done func()
 	if err != nil {
 		return nil, nil, failure(ctx, err)
 	}
+	if limit > 0 {
+		conn = &limitedConn{conn, limit}
+	}
 	stop := context.AfterFunc(ctx, func() { conn.Close() }) // un serveur figé rend ainsi la main
 	secured, channels, requests, err := ssh.NewClientConn(conn, address, config)
 	if err != nil {
@@ -133,10 +155,10 @@ func (s *sftpServer) open(ctx context.Context) (client *sftp.Client, done func()
 		return nil, nil, &Error{Code: CodeRejected} // connecté, mais SFTP est coupé
 	}
 	return client, func() {
-		limit := time.AfterFunc(closing, func() { conn.Close() }) // le serveur peut s'être figé
+		watchdog := time.AfterFunc(closing, func() { conn.Close() }) // le serveur peut s'être figé
 		client.Close()
 		session.Close()
-		limit.Stop()
+		watchdog.Stop()
 		stop()
 	}, nil
 }
@@ -155,7 +177,7 @@ func refused(ctx context.Context, err error) error {
 
 // Put crée le dossier s'il manque, écrit sous un nom provisoire, puis renomme.
 func (s *sftpServer) Put(ctx context.Context, name string, r io.ReadSeeker, size int64) error {
-	c, done, err := s.open(ctx)
+	c, done, err := s.open(ctx, 0)
 	if err != nil {
 		return err
 	}
@@ -208,7 +230,7 @@ func send(c *sftp.Client, name string, r io.Reader) error {
 
 // List renvoie les fichiers du dossier.
 func (s *sftpServer) List(ctx context.Context) ([]File, error) {
-	c, done, err := s.open(ctx)
+	c, done, err := s.open(ctx, maxListing)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +250,7 @@ func (s *sftpServer) List(ctx context.Context) ([]File, error) {
 
 // Get lit un fichier.
 func (s *sftpServer) Get(ctx context.Context, name string, w io.Writer) error {
-	c, done, err := s.open(ctx)
+	c, done, err := s.open(ctx, 0)
 	if err != nil {
 		return err
 	}
@@ -243,7 +265,7 @@ func (s *sftpServer) Get(ctx context.Context, name string, w io.Writer) error {
 
 // Delete efface un fichier.
 func (s *sftpServer) Delete(ctx context.Context, name string) error {
-	c, done, err := s.open(ctx)
+	c, done, err := s.open(ctx, 0)
 	if err != nil {
 		return err
 	}

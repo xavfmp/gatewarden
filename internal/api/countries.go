@@ -42,8 +42,11 @@ func (rt *router) saveCountryUpdate(w http.ResponseWriter, r *http.Request, s st
 		return
 	}
 	// Le réglage est un fichier : écrit en dernier, son échec annule l'entrée du journal.
-	err := rt.memberChange(r, s, "logs.countries", func(*sql.Tx) (auditInfo, error) {
-		return auditInfo{Detail: fmt.Sprintf("enabled: %t", in.Enabled)}, rt.config.Countries.SetEnabled(in.Enabled)
+	err := rt.service.store.Tx(r.Context(), func(tx *sql.Tx) error {
+		if err := store.AddAudit(tx, rt.config.Now(), s.Email, "logs.countries", "", fmt.Sprintf("enabled: %t", in.Enabled)); err != nil {
+			return err
+		}
+		return rt.config.Countries.SetEnabled(in.Enabled)
 	})
 	if err != nil {
 		internalError(w, err)

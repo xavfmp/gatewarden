@@ -13,7 +13,7 @@ import (
 
 const (
 	maxDatagram    = 65535
-	maxUDPSessions = 1000             // par stream
+	maxUDPSessions = maxAgentUDP / 2  // par stream : un seul ne prive pas les autres du connecteur
 	udpIdle        = 60 * time.Second // silence qui ferme une session
 	udpQueue       = 64               // paquets gardés le temps d'ouvrir la session
 )

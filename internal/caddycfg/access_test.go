@@ -40,19 +40,20 @@ func withPortal() Options {
 	return o
 }
 
-// TestAccessAbsentWhenPublic : un site public ne garde aucune trace du portail,
-// qu'il y en ait un ou non.
+// TestAccessAbsentWhenPublic : un site public ne garde du portail que le retrait de son
+// cookie, et rien s'il n'y a pas de portail.
 func TestAccessAbsentWhenPublic(t *testing.T) {
 	hosts := []host.Host{h(1, "a.fr", func(p *host.Host) { p.Protection = host.DefaultProtection() })}
 	with, err := Build(hosts, nil, withPortal())
 	if err != nil {
 		t.Fatal(err)
 	}
-	without, err := Build([]host.Host{h(1, "a.fr")}, nil, opts)
-	if err != nil || string(with) != string(without) {
-		t.Fatalf("%v\n%s\n%s", err, with, without)
+	lacks(t, string(with), "atewarden-", "Remote", "/portal")
+	without, err := Build(hosts, nil, opts)
+	if err != nil {
+		t.Fatal(err)
 	}
-	lacks(t, string(with), "atewarden-", "Remote", "portal", "__Host")
+	lacks(t, string(without), "atewarden-", "Remote", "portal", "__Host")
 }
 
 // TestAccessOrder : adresse bannie, connexion, pare-feu, puis cible.

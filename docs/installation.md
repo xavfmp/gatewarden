@@ -183,8 +183,9 @@ Avant d'activer :
   début est analysé.
 - **Fichiers envoyés par un formulaire :** 100 Mio au plus au départ, 1024 Mio au
   maximum. Ils passent par le disque de Gatewarden (`/data/tmp`) le temps de
-  l'analyse. Disque plein, ces envois échouent (erreur 500), même en observation ; le
-  tableau de bord prévient quand il reste moins de 1 Gio.
+  l'analyse. Quand il reste moins de 1 Gio libre, ces envois sont refusés (erreur 507), même
+  en observation, pour garder la place de la base et des certificats ; le tableau de bord
+  prévient.
 
 ### CrowdSec
 
@@ -255,7 +256,7 @@ d'administration, et les administrateurs ne sont pas des membres.
 - **Retirer un accès** (membre supprimé, désactivé ou sorti d'un groupe) prend effet à la
   requête suivante, sur tous les sites. Exception : une connexion WebSocket déjà ouverte
   dure 24 heures au plus ; `docker compose restart` les coupe toutes.
-- **Changer le nom de la page de connexion** rend inutilisables toutes les passkeys :
+- **Changer le nom de la page de connexion** déconnecte tous les membres et rend inutilisables toutes les passkeys :
   elles sont liées à ce nom. Gatewarden le rappelle avant d'enregistrer.
 - **Passkeys et certificat :** les navigateurs refusent les passkeys sur une page dont le
   certificat n'est pas reconnu. Avec l'autorité interne, installez-la sur chaque appareil.
@@ -789,8 +790,12 @@ passez par un tunnel SSH ou un VPN.
 Gatewarden refuse par défaut les requêtes relayées par un proxy (en-têtes
 `X-Forwarded-For`, `Via`…) : un hôte qui viserait le port 81 ne publie donc pas
 l'interface. Si vous la placez volontairement derrière un proxy HTTPS, définissez
-`GATEWARDEN_ADMIN_ALLOW_PROXY=true` ; la limite des essais de connexion est alors
-commune à tous les visiteurs de ce proxy.
+`GATEWARDEN_ADMIN_ALLOW_PROXY=true`. Si ce proxy est Gatewarden lui-même, la limite des
+essais de connexion vaut par visiteur ; avec un autre, elle est commune à tous les siens.
+
+Le portail et sa passkey ne protègent alors que ce qui passe par ce nom. Une application
+du même réseau Docker, si elle était piratée, atteindrait encore directement
+`http://gatewarden:81` : activez la [double authentification](#double-authentification).
 
 ## Sauvegarder et restaurer
 
@@ -813,6 +818,8 @@ sauvegarde redevient **public**, et un membre supprimé depuis réapparaît.
 - **Revenir en arrière :** l'état d'avant la dernière restauration reste dans
   `/data/before-restore`, en clair comme le reste de `/data` (voir plus bas).
   Supprimez-le quand vous n'en avez plus besoin.
+- **Jetons des connecteurs :** la restauration ramène ceux de la sauvegarde. Si vous avez
+  renouvelé un jeton depuis parce qu'il avait fuité, renouvelez-le de nouveau.
 - **Mémoire :** une sauvegarde ou une restauration demande 256 Mio pendant une
   seconde environ.
 - **Taille :** 64 Mio au plus pour le fichier, 512 Mio une fois ouvert. Au-delà,

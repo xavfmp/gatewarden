@@ -123,7 +123,11 @@ func complete(db *DB) bool {
 func (u *Updater) State() State {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return State{Enabled: u.state.Enabled, Month: current().Month, Running: u.running, Tried: u.state.Tried, Problem: string(u.state.Problem)}
+	s := State{Enabled: u.state.Enabled, Month: current().Month, Running: u.running, Tried: u.state.Tried, Problem: string(u.state.Problem)}
+	if s.Month >= month(u.now()) {
+		s.Problem = "" // une nouvelle version de Gatewarden a apporté la base manquante
+	}
+	return s
 }
 
 // SetEnabled active ou désactive la mise à jour. Activée, elle commence aussitôt si la
@@ -181,18 +185,30 @@ func (u *Updater) Run(ctx context.Context) {
 // round essaie une fois, si c'est le moment, et note le résultat.
 func (u *Updater) round(ctx context.Context) {
 	u.mu.Lock()
-	due := u.due()
+	due, now := u.due(), u.now()
 	u.running = due
+	before := u.state.Tried
+	if due {
+		// Noté avant d'essayer : si ce fichier faisait tomber Gatewarden, il ne serait pas
+		// repris à chaque redémarrage.
+		u.state.Tried = now.Unix()
+		if err := u.save(); err != nil {
+			log.Printf("pays des visiteurs : %v", err)
+		}
+	}
 	u.mu.Unlock()
 	if !due {
 		return
 	}
-	now := u.now()
 	err := u.update(ctx, month(now))
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.running = false
 	if ctx.Err() != nil { // arrêt de Gatewarden : ce n'est pas un échec
+		u.state.Tried = before
+		if err := u.save(); err != nil {
+			log.Printf("pays des visiteurs : %v", err)
+		}
 		return
 	}
 	var p problem

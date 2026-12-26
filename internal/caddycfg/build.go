@@ -405,13 +405,16 @@ func handlers(h host.Host, o Options) []any {
 		chain = append(chain, logPassed(h, o, guardCrowdSec)...)
 	}
 	// Avant l'analyse : une requête anonyme n'en coûte pas.
+	if h.Kind == host.KindProxy && (h.Protected() || wafActive(h)) {
+		chain = append(chain, upgradeHandler())
+	}
 	chain = append(chain, accessHandlers(h, o)...)
 	if wafActive(h) {
 		if logLevel(h, o).Detailed() {
 			// Lue une fois la requête finie : le WAF la donne en la recevant.
 			chain = append(chain, logFieldLate(fieldWAF, "{http.transaction_id}"))
 		}
-		chain = append(chain, wafHandler(h.Security))
+		chain = append(chain, diskGuard(), wafHandler(h.Security))
 		chain = append(chain, logPassed(h, o, guardWAF)...)
 	}
 	return append(chain, handler(h, o))
@@ -457,12 +460,23 @@ func proxy(h host.Host, o Options) object {
 	}
 	// La cible voit le nom demandé, en HTTPS aussi (Caddy le remplacerait par
 	// l'adresse de la cible).
-	request := object{"set": object{"Host": []string{"{http.request.hostport}"}}}
+	request := object{
+		"set": object{
+			"Host": []string{"{http.request.hostport}"},
+			// Le visiteur pourrait sinon se donner l'adresse de son choix.
+			"X-Real-IP": []string{"{http.request.remote.host}"},
+		},
+		// Des serveurs y croient plutôt qu'à la requête : fausse adresse, ou autre chemin
+		// que celui que l'accès et le pare-feu ont jugé.
+		"delete": []string{"Forwarded", "X-Original-URL", "X-Rewrite-URL"},
+	}
 	var hidden []any
 	if !o.KeepSessionCookie {
 		hidden = append(hidden, object{"search_regexp": sessionCookieRE, "replace": ""})
 	}
-	if h.Protected() {
+	// Sur un site public aussi : il peut avoir repris l'ancien nom du portail, dont les
+	// navigateurs gardent le cookie, ou avoir été réservé.
+	if o.PortalSocket != "" {
 		hidden = append(hidden, object{"search_regexp": portalCookieRE, "replace": ""})
 	}
 	if hidden != nil {

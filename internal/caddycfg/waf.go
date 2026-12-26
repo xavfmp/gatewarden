@@ -100,6 +100,14 @@ func wafHandler(s host.Security) object {
 	return object{"handler": "waf", "load_owasp_crs": true, "directives": strings.Join(lines, "\n")}
 }
 
+// diskReserve est la place, en octets, que les envois en cours d'analyse laissent libre
+// pour la base et les certificats ; réglable par les tests. Elle dépasse celle du journal
+// des requêtes (512 Mio) : des envois ne suffisent pas à l'arrêter.
+var diskReserve uint64 = 1 << 30
+
+// diskGuard renvoie le handler (voir caddy/disk) qui précède celui du pare-feu.
+func diskGuard() object { return object{"handler": "gatewarden_disk", "reserve": diskReserve} }
+
 // wafActive dit si h passe par le pare-feu applicatif.
 func wafActive(h host.Host) bool {
 	return h.Kind == host.KindProxy && (h.WAF == host.WAFObserve || h.WAF == host.WAFBlock)

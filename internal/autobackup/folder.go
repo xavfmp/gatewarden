@@ -99,9 +99,14 @@ func (f *folder) Put(ctx context.Context, name string, r io.ReadSeeker, _ int64)
 	})
 }
 
-// writeFile écrit r dans name, jusque sur le disque.
+// writeFile écrit r dans name, jusque sur le disque. Le dossier est partagé : un lien posé
+// là par une autre machine ferait écraser un fichier de Gatewarden. Il est effacé, et
+// O_EXCL refuse d'en suivre un nouveau.
 func writeFile(name string, r io.Reader) error {
-	w, err := os.OpenFile(name, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	w, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -154,7 +159,7 @@ func (f *folder) Get(ctx context.Context, name string, w io.Writer) error {
 		if err := f.ready(); err != nil {
 			return err
 		}
-		r, err := os.Open(filepath.Join(f.dir, name))
+		r, err := os.OpenInRoot(f.dir, name) // ne suit pas un lien hors du dossier
 		if err != nil {
 			return err
 		}

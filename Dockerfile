@@ -17,12 +17,15 @@
 #
 # Le module local caddy/wasi branche coraza-wasilibs dans Coraza : les mêmes
 # règles s'exécutent environ 15 fois plus vite (voir phase0/RESULTS.md).
+#
+# Le module local caddy/disk empêche les envois en cours d'analyse de remplir le disque.
 FROM --platform=$BUILDPLATFORM caddy:2.11.9-builder AS caddy-build
 ARG TARGETOS
 ARG TARGETARCH
 ENV XCADDY_GO_BUILD_FLAGS="-ldflags '-w -s' -trimpath -tags nobadger,nomysql,nopgx,coraza.disabled_operators.validateSchema"
 COPY caddy/wasi /wasi
 COPY caddy/dns /dns
+COPY caddy/disk /disk
 RUN GOOS=$TARGETOS GOARCH=$TARGETARCH xcaddy build v2.11.9 \
     --with github.com/corazawaf/coraza-caddy/v2@v2.7.1 \
     --with github.com/hslatman/caddy-crowdsec-bouncer/http@v0.15.2 \
@@ -47,6 +50,7 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH xcaddy build v2.11.9 \
     --with github.com/caddy-dns/powerdns@v1.0.2 \
     --with gatewarden.local/wasi=/wasi \
     --with gatewarden.local/dns=/dns \
+    --with gatewarden.local/disk=/disk \
     --output /out/caddy
 COPY scripts/licences.sh /licences.sh
 RUN sh /licences.sh /out/caddy /out/licences

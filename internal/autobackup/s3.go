@@ -174,11 +174,15 @@ func (b *bucket) Put(ctx context.Context, name string, r io.ReadSeeker, size int
 	return resp.Body.Close()
 }
 
+// maxPages borne une liste : un serveur qui n'en finirait pas épuiserait la mémoire. Même
+// avec les restes d'autres installations, vingt mille noms suffisent.
+const maxPages = 20
+
 // List demande les noms, par pages de mille au plus.
 func (b *bucket) List(ctx context.Context) ([]File, error) {
 	var list []File
 	token := ""
-	for {
+	for range maxPages {
 		query := url.Values{"list-type": {"2"}, "prefix": {b.folder() + prefix}, "delimiter": {"/"}}
 		if token != "" {
 			query.Set("continuation-token", token)
@@ -207,13 +211,16 @@ func (b *bucket) List(ctx context.Context) ([]File, error) {
 			return nil, &Error{Code: CodeRejected, Status: resp.StatusCode}
 		}
 		for _, c := range page.Contents {
-			list = append(list, File{strings.TrimPrefix(c.Key, b.folder()), c.Size})
+			if name := strings.TrimPrefix(c.Key, b.folder()); strings.HasPrefix(name, prefix) {
+				list = append(list, File{name, c.Size})
+			}
 		}
 		if page.NextContinuationToken == "" || page.NextContinuationToken == token {
 			return list, nil
 		}
 		token = page.NextContinuationToken
 	}
+	return nil, &Error{Code: CodeRejected}
 }
 
 // Get lit un objet.
