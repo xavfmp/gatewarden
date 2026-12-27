@@ -513,6 +513,82 @@ rien : réglez-y un délai d'environ 15 minutes.
 - **Restauration :** les réglages sont dans la sauvegarde. Une copie restaurée sur une autre
   machine enverra donc aussi des alertes, si l'ancienne tourne encore.
 
+## Superviser avec un autre outil
+
+Prometheus, Grafana, Uptime Kuma, Home Assistant… peuvent lire l'état de Gatewarden. En bas de la
+page « Alertes », cliquez sur « Activer la supervision » et copiez le jeton : il n'est montré
+qu'une fois. L'outil le présente dans l'en-tête `Authorization: Bearer <jeton>`, jamais dans
+l'adresse.
+
+| Adresse | Contenu |
+|---|---|
+| `/metrics` | mesures au format texte de Prometheus |
+| `/api/v1/status` | `ok`, ou `problem` et la liste des alertes en cours, en JSON |
+
+Pour essayer, depuis la machine de Gatewarden :
+
+```sh
+curl -H "Authorization: Bearer VOTRE_JETON" http://127.0.0.1:81/api/v1/status
+```
+
+L'outil doit pouvoir joindre l'interface d'administration : même machine, réseau local ou VPN
+(voir « Exposer l'interface au réseau local »). N'ouvrez pas l'interface à Internet pour cela.
+En HTTP, le jeton circule en clair : restez sur un réseau de confiance.
+
+### Prometheus
+
+```yaml
+scrape_configs:
+  - job_name: gatewarden
+    scrape_interval: 30s
+    authorization:
+      credentials: VOTRE_JETON
+    static_configs:
+      - targets: ["192.168.1.10:81"]
+```
+
+| Mesure | Étiquettes | Sens |
+|---|---|---|
+| `gatewarden_info` | `version` | version en service |
+| `gatewarden_problems` | `kind` | alertes en cours, par sorte |
+| `gatewarden_requests_total` | `site`, `code` | requêtes : `2xx`, `4xx`… ; `none` : visiteur parti avant la réponse |
+| `gatewarden_refused_requests_total` | `site`, `by` | refus de `waf`, `crowdsec` ou `access` (membres) |
+| `gatewarden_received_bytes_total`, `gatewarden_sent_bytes_total` | `site` | octets reçus et envoyés |
+| `gatewarden_request_duration_seconds` | `site`, `le` | durées, sans les WebSocket |
+| `gatewarden_certificate_expiry_timestamp_seconds` | `domain` | fin de validité du certificat |
+| `gatewarden_connector_up` | `connector` | 1 si le connecteur est en ligne |
+| `gatewarden_disk_free_bytes` | | place libre pour les données |
+| `gatewarden_backup_last_success_timestamp_seconds` | `destination` | dernière sauvegarde automatique ; 0 : aucune |
+
+Exemples pour Grafana : requêtes par seconde de chaque site, puis part d'erreurs 5xx.
+
+```
+sum by (site) (rate(gatewarden_requests_total[5m]))
+```
+
+```
+sum by (site) (rate(gatewarden_requests_total{code="5xx"}[5m])) / sum by (site) (rate(gatewarden_requests_total[5m]))
+```
+
+### Uptime Kuma
+
+Choisissez une sonde « HTTP(s) - JSON Query » vers `/api/v1/status`, ajoutez l'en-tête
+`{"Authorization": "Bearer VOTRE_JETON"}`, avec l'expression `status` et la valeur attendue `ok`.
+
+### À savoir
+
+- **Compteurs :** ils repartent de zéro au démarrage de Gatewarden, ce que Prometheus sait
+  gérer. Vider l'historique des requêtes n'y change rien.
+- **Sites absents :** un site désactivé, ou dont les requêtes ne sont pas gardées
+  (« Requêtes gardées : aucune »), n'a pas de compteurs. `_unknown` réunit les noms inconnus.
+- **Problèmes :** ce sont ceux de la page « Alertes ». Une alerte décochée n'y figure pas, et un
+  problème n'apparaît qu'après le même délai. La réponse reste `200` : une adresse qui ne répond
+  plus veut dire que Gatewarden lui-même est arrêté.
+- **Ce que voit le jeton :** les noms de vos sites, certificats et connecteurs, leur trafic et
+  leurs problèmes. Ni adresse de visiteur, ni page demandée, ni réglage, et il ne peut rien
+  changer. S'il fuit, « Remplacer le jeton » annule l'ancien aussitôt.
+- **Stabilité :** des mesures pourront s'ajouter ; celles-ci ne changeront pas de nom.
+
 ## Rediriger ou fermer un domaine
 
 - « Redirections » : le domaine renvoie vers une autre adresse. « Conserver le

@@ -3,6 +3,14 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` corrige ou ajoute sans rien demander.
 
+## 0.9.6 (à venir)
+
+- **Supervision par un autre outil :** Prometheus, Grafana, Uptime Kuma, Home Assistant… peuvent lire
+  `/metrics` et `/api/v1/status`, en lecture seule, avec un jeton créé en bas de la page
+  « Alertes ». Désactivée au départ. Rien sur les visiteurs n'y figure.
+
+La base change de forme : pour revenir à une version d'avant, il faut restaurer une sauvegarde.
+
 ## 0.9.5 (2026-12-27)
 
 - **Chemins sans pare-feu :** dans la fiche d'un site, onglet « Sécurité », des chemins peuvent

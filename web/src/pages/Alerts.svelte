@@ -1,6 +1,7 @@
-<!-- Alertes : problèmes en cours, historique, et réglages des envois. -->
+<!-- Alertes : problèmes en cours, historique, réglages des envois, et supervision par un outil extérieur. -->
 <script lang="ts">
   import AlertSettingsForm from "../components/AlertSettings.svelte";
+  import Monitoring from "../components/Monitoring.svelte";
   import { ApiError, api, type Alert, type AlertList, type AlertSettings, type Host } from "../lib/api";
   import { duration, integer, moment } from "../lib/format";
   import { locale, translator } from "../lib/i18n";
@@ -83,3 +84,4 @@
   <p>{t("common.loading")}</p>
 {/if}
 {#if settings}<AlertSettingsForm {settings} {hosts} {status} onsaved={saved} />{/if}
+<Monitoring />

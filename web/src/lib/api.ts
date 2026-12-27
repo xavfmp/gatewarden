@@ -502,3 +502,11 @@ export async function upload(path: string, form: FormData): Promise<void> {
 export async function instance(): Promise<string> {
   return (await send("GET", "/api/health")).headers.get("X-Gatewarden-Instance") ?? "";
 }
+
+/** Accès des outils de supervision ; les heures sont en secondes Unix, 0 pour jamais. */
+export interface Monitoring {
+  enabled: boolean;
+  created: number;
+  lastRead: number; // depuis le démarrage de Gatewarden
+  token?: string; // seulement à sa création
+}

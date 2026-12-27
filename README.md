@@ -21,6 +21,8 @@ Ce qui marche aujourd'hui :
   des visiteurs, trouvé sans envoyer leur adresse ailleurs ;
 - alertes par e-mail, sur téléphone (ntfy) ou par webhook : site qui ne répond plus,
   connecteur muet, certificat en échec, erreurs, vague de blocages, disque plein ;
+- mesures pour Prometheus et état résumé en JSON, en lecture seule, pour vos outils de
+  supervision ;
 - sauvegarde chiffrée et restauration ; chaque nuit, copie automatique vers une autre machine
   (SFTP), S3, Nextcloud ou un NAS ;
 - plusieurs administrateurs, double authentification et journal des changements ;

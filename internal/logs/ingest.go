@@ -57,6 +57,7 @@ type Service struct {
 	held     refs[waf.Event]
 	seen     refs[struct{}]
 	recent   map[string]*recentRing // par site
+	counters map[string]*Counters   // par site, depuis le démarrage
 
 	flushing sync.Mutex // une seule écriture de lot à la fois
 	wake     chan struct{}
@@ -114,6 +115,7 @@ func New(s *Store, o Options) *Service {
 		stop: make(chan struct{}), done: make(chan struct{}), searches: make(chan struct{}, maxSearches), budget: searchBudget}
 	l.next.hours = map[hourKey]*counts{}
 	l.recent = map[string]*recentRing{}
+	l.counters = map[string]*Counters{}
 	l.lines = caddylog.Lines{Max: maxLine, Line: l.line, TooLong: func([]byte) {}}
 	go l.run()
 	return l
@@ -160,6 +162,7 @@ func (l *Service) line(line []byte) {
 	}
 	c.add(r, lost)
 	l.countRecent(r)
+	l.countSinceStart(r)
 	if len(l.next.requests) >= batchSize {
 		l.signal()
 	}

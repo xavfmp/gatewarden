@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gatewarden/internal/auth"
@@ -66,6 +67,8 @@ type router struct {
 	lookup func(ctx context.Context, network, host string) ([]netip.Addr, error)
 	// instance distingue ce processus : une sonde y reconnaît l'interface.
 	instance string
+	// scraped est la dernière lecture par un outil de supervision, en secondes Unix.
+	scraped atomic.Int64
 }
 
 // NewRouter renvoie les routes de l'API.
@@ -99,6 +102,7 @@ func NewRouter(s *Service, cfg RouterConfig) http.Handler {
 	rt.logRoutes()
 	rt.countryRoutes()
 	rt.alertRoutes()
+	rt.monitoringRoutes()
 	rt.mux.HandleFunc("GET /api/certificates", rt.requireUser(rt.certificates))
 	rt.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusNotFound, "not_found") })
 	if cfg.Static != nil {

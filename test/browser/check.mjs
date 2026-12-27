@@ -298,6 +298,17 @@ try {
   await shot("ferme");
   console.log("page d'un domaine en 404 : ok");
 
+  // Supervision : activée, le jeton est montré avec les adresses à lire.
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); // sinon, changer de taille annule le défilement
+  await open(`${ADMIN}/?10b#/alerts`);
+  await sees("Comment vous prévenir");
+  await sees("La supervision est désactivée.");
+  await button("Activer la supervision");
+  await sees("il ne sera plus affiché");
+  await run(`document.querySelector("[aria-label='Jeton de supervision']").textContent = "jeton-d-exemple"; document.querySelector("[aria-label='Jeton de supervision']").scrollIntoView({ block: "center" })`);
+  await shot("admin-supervision");
+  console.log("supervision : ok");
+
   // Alertes : l'état, puis chaque moyen d'envoi ouvert, et un essai qui échoue.
   await open(`${ADMIN}/?11#/alerts`);
   await sees("Aucun problème en cours.");

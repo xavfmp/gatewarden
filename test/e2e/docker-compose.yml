@@ -30,7 +30,7 @@ services:
       - backups:/backups
     networks:
       e2e:
-        aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test, app.dns01.test, old.test, closed.test, app.import.test, own.import.test, later.test, waf.test, observe.test, crowdsec.test, free.test, auth.portal.test, photos.site-a.test, files.site-b.test, ldap.site-c.test, traffic.test, direct.test, maison.test, maison-tls.test, sni.test, bureau.test, machine.test, alert.test]
+        aliases: [internal.test, acme.test, redirect.test, down.test, app.wild.test, other.wild.test, status.test, app.dns01.test, old.test, closed.test, app.import.test, own.import.test, later.test, waf.test, observe.test, crowdsec.test, free.test, auth.portal.test, photos.site-a.test, files.site-b.test, ldap.site-c.test, traffic.test, direct.test, maison.test, maison-tls.test, sni.test, bureau.test, machine.test, alert.test, mesures.test]
 
   # Machine neuve, pour la restauration depuis l'écran d'initialisation. Les mêmes
   # réglages : elle ne doit s'adresser qu'à Pebble.

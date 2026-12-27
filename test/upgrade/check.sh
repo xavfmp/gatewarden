@@ -70,6 +70,7 @@ login "$name" # le mot de passe suffit toujours
 [ "$(call "$name" GET /api/members)" = "[]" ] || fail "membres inattendus"
 call "$name" GET /api/alerts | grep -q '"channels":0' || fail "une alerte partirait sans avoir été demandée"
 call "$name" GET /api/backup/auto | grep -q '"states":{},"next":0' || fail "une sauvegarde partirait sans avoir été demandée"
+call "$name" GET /api/monitoring | grep -q '"enabled":false' || fail "supervision ouverte sans avoir été demandée"
 # visit demande c.test à $1, et seen attend que la requête y soit enregistrée.
 visit() {
   docker run --rm --network "container:$1" curlimages/curl -sSk -o /dev/null -w '%{http_code}' --resolve c.test:443:127.0.0.1 https://c.test/avant
