@@ -3,7 +3,7 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` corrige ou ajoute sans rien demander.
 
-## 0.9.4 (à venir)
+## 0.9.4 (2026-12-27)
 
 Relecture indépendante de la 0.9.3 et mise à jour du pare-feu. La mise à jour est conseillée.
 
