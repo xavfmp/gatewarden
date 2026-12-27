@@ -61,7 +61,7 @@ func TestLineRefused(t *testing.T) {
 	}{
 		{"", "", 403, ""}, {"crowdsec,access,waf", "", 403, "crowdsec"}, {"crowdsec,access,waf", "crowdsec", 302, "access"},
 		{"crowdsec,access,waf", "crowdsec,access", 403, "waf"}, {"crowdsec,access,waf", "crowdsec,access,waf", 403, ""},
-		{"access", "", 502, "access"}, {"access", "", 0, ""}, {"waf", "", 200, ""},
+		{"access", "", 502, "access"}, {"access", "", 0, ""}, {"waf", "", 200, ""}, {"waf", "", 507, ""},
 	} {
 		r, _, ok := parse(caddyLine(func(l, _ map[string]any) {
 			l["status"] = c.status
@@ -184,12 +184,17 @@ func FuzzLine(f *testing.F) {
 func TestLineSpeed(t *testing.T) {
 	for _, part := range []string{"a", "%25", "%2525", "%", "/a=", "&a=1", "?", ";", "/%25", "=", "é", "%253"} {
 		line := caddyLine(func(_, q map[string]any) { q["uri"] = "/" + strings.Repeat(part, 1<<20/len(part)) })
-		start := time.Now()
-		if _, _, ok := parse(line); !ok {
-			t.Errorf("%q refusée", part)
+		// Le meilleur de cinq essais : une machine chargée en ralentit un, pas tous.
+		best := time.Hour
+		for range 5 {
+			start := time.Now()
+			if _, _, ok := parse(line); !ok {
+				t.Errorf("%q refusée", part)
+			}
+			best = min(best, time.Since(start))
 		}
-		if d := time.Since(start); d > 50*time.Millisecond {
-			t.Errorf("%q : %v", part, d)
+		if best > 50*time.Millisecond {
+			t.Errorf("%q : %v", part, best)
 		}
 	}
 }

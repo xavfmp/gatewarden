@@ -558,8 +558,9 @@ docker compose up -d
   publié ».
 - Gatewarden refuse un stream qui mène à sa propre interface : il s'y connecte au
   moment de l'enregistrement pour la reconnaître. C'est un garde-fou, pas une
-  barrière : un nom qui change d'adresse ensuite n'est pas revérifié. Si vous
-  retirez `GATEWARDEN_ADMIN_ALLOW_PROXY`, supprimez les streams qui y menaient.
+  barrière : un nom qui change d'adresse ensuite n'est pas revérifié. Si une
+  version avant la 0.9.4 vous en a laissé créer un, supprimez-le : ses visiteurs échappent
+  à la limite des essais de connexion.
 
 ## Publier un service d'une autre machine
 
@@ -856,7 +857,8 @@ démarrage si Gatewarden vient de démarrer.
   réaffichée. **Notez-la ailleurs**, et contrôlez votre note avec « Vérifier » : sans elle, les
   copies sont illisibles. Si vous la changez, les anciennes copies gardent l'ancienne.
 - **Copies gardées :** 7 jours, 4 semaines et 6 mois, soit 17 fichiers au plus. Seuls les
-  fichiers de cette installation sont effacés ; le dossier peut contenir autre chose.
+  fichiers de cette installation sont effacés ; le dossier peut contenir autre chose, mais pas
+  des dizaines de milliers de fichiers : sa liste ne serait plus lue.
 - **Échec :** nouvel essai après 5, 15, puis toutes les 60 minutes, sans gêner les autres
   destinations. Après 30 heures sans réussite, une [alerte](#être-prévenu) part, si vous avez
   réglé un moyen d'envoi. Le tableau de bord montre l'échec aussitôt.
@@ -1025,6 +1027,8 @@ sont conservés. La première construction de l'image est plus longue.
   la cible.
 - Connecteurs : UDP seulement ; un réseau qui le bloque ne peut pas en héberger. Un
   certificat ou un annuaire LDAP ne se joint pas à travers un connecteur.
+  Quand un client a fini d'envoyer et que la cible reste muette cinq minutes, la connexion
+  est fermée ; une connexion simplement inactive ne l'est pas.
 - Après un changement de configuration, les WebSocket ouverts sont coupés au
   bout de 24 h ; un redémarrage du conteneur les coupe aussitôt.
 - La création du premier compte et la limite des essais de connexion s'appuient

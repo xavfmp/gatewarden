@@ -22,7 +22,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -170,21 +169,8 @@ func siteName(r *http.Request) string {
 	return strings.ToLower(strings.TrimSuffix(name, "."))
 }
 
-// clientKey renvoie ce qui identifie le visiteur pour compter ses essais : son
-// adresse, ou son réseau /64 en IPv6, où changer d'adresse ne coûte rien.
-func clientKey(r *http.Request) string {
-	text := r.Header.Get("X-Forwarded-For")
-	a, err := netip.ParseAddr(text)
-	if err != nil {
-		return text
-	}
-	if a = a.Unmap(); a.Is6() {
-		if prefix, err := a.WithZone("").Prefix(64); err == nil {
-			return prefix.String()
-		}
-	}
-	return a.String()
-}
+// clientKey renvoie ce qui identifie le visiteur pour compter ses essais.
+func clientKey(r *http.Request) string { return auth.NetworkKey(r.Header.Get("X-Forwarded-For")) }
 
 // setCookie pose un cookie du portail. maxAge 0 : jusqu'à la fermeture du
 // navigateur ; négatif : effacé.

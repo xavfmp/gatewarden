@@ -1,9 +1,12 @@
 package geoip
 
 import (
+	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,5 +55,32 @@ func TestTriedFirst(t *testing.T) {
 	u.now = func() time.Time { return time.Date(2000, 1, 5, 0, 0, 0, 0, time.UTC) }
 	if s := u.State(); s.Problem != "" {
 		t.Error(s)
+	}
+}
+
+// rows écrit n réseaux IPv4, chacun d'un autre pays que le précédent.
+func rows(n int) io.Reader {
+	r, w := io.Pipe()
+	go func() {
+		b := bufio.NewWriter(w)
+		for i := range n {
+			a := netip.AddrFrom4([4]byte{byte(i >> 16), byte(i >> 8), byte(i), 0})
+			fmt.Fprintf(b, "%s,%s,%s\n", a, netip.AddrFrom4([4]byte{byte(i >> 16), byte(i >> 8), byte(i), 255}), [2]string{"FR", "DE"}[i%2])
+		}
+		b.Flush()
+		w.Close()
+	}()
+	return r
+}
+
+// TestBuildLimits : trop de réseaux sont refusés ; une ligne vide ne compte pas.
+func TestBuildLimits(t *testing.T) {
+	in := rows(maxNetworks + 10)
+	if err := Build("2026-12", in, io.Discard); err == nil || !strings.Contains(err.Error(), "trop de réseaux") {
+		t.Error(err)
+	}
+	in.(io.Closer).Close()
+	if err := Build("2026-12", strings.NewReader("1.0.0.0,1.0.0.255,AU\n\n"), io.Discard); err != nil {
+		t.Error("ligne vide :", err)
 	}
 }

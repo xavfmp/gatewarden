@@ -1039,6 +1039,7 @@
   "error.backup_host_key": "L’empreinte du serveur n’est pas encore acceptée, ou a changé. Faites un essai pour la voir.",
   "error.backup_rejected": "Le serveur a refusé l’opération.",
   "error.backup_size": "La copie relue n’est pas complète.",
+  "error.backup_crowded": "Ce dossier contient trop de fichiers pour en lire la liste : la copie est rangée, mais les anciennes ne sont ni montrées ni effacées. Choisissez un dossier réservé aux sauvegardes.",
   "error.backup_keep": "Les anciennes copies n’ont pas pu être effacées.",
   "error.backup_no_destination": "Activez d’abord une destination.",
   "error.backup_key_missing": "Créez d’abord la clé de Gatewarden.",

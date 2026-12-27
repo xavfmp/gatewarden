@@ -81,6 +81,35 @@ func TestBehindOwnProxy(t *testing.T) {
 	}
 }
 
+// TestBehindOwnProxyIPv6 : changer d'adresse dans son réseau IPv6 ne donne pas d'essais de plus.
+func TestBehindOwnProxyIPv6(t *testing.T) {
+	_, _, s, now := signedIn(t)
+	h := NewRouter(s, RouterConfig{AllowProxied: true, Now: func() time.Time { return *now }})
+	for i := range 5 {
+		behind(h, "127.0.0.1:1", "2001:db8::"+strconv.Itoa(i+1), "faux")
+	}
+	if w := behind(h, "127.0.0.1:1", "2001:db8::99", "un mot de passe long"); w.Code != 429 {
+		t.Error("limite contournée :", w.Code)
+	}
+	if w := behind(h, "127.0.0.1:1", "2001:db8:0:1::1", "un mot de passe long"); w.Code != 200 {
+		t.Error("autre réseau :", w.Code)
+	}
+}
+
+// TestStolenSessionDoesNotBlock : les essais ratés d'une session volée ne bloquent pas le
+// propriétaire dans la sienne.
+func TestStolenSessionDoesNotBlock(t *testing.T) {
+	c, _, _, _ := signedIn(t)
+	thief := *c
+	c.expect(t, "POST", "/api/login", loginBody, 200, "")
+	const change = `{"current":"%","new":"un autre mot de passe long"}`
+	for range 5 {
+		thief.expect(t, "POST", "/api/me/password", strings.Replace(change, "%", "faux", 1), 401, "invalid_credentials")
+	}
+	thief.expect(t, "POST", "/api/me/password", strings.Replace(change, "%", "un mot de passe long", 1), 429, "throttled")
+	c.expect(t, "POST", "/api/me/password", strings.Replace(change, "%", "un mot de passe long", 1), 200, "")
+}
+
 // TestSessionNotThrottledByStrangers : des essais de connexion n'empêchent pas un
 // administrateur connecté de confirmer une action.
 func TestSessionNotThrottledByStrangers(t *testing.T) {

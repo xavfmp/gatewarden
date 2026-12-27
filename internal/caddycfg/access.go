@@ -46,13 +46,13 @@ func accessActive(h host.Host) bool { return h.Kind == host.KindProxy && h.Prote
 // Après une réponse 101, Caddy relaie les octets sans les regarder : par « h2c », une
 // cible recevrait des requêtes que ni l'accès ni le pare-feu n'ont vues. Connection est
 // réécrit aussi : un visiteur y nommerait les en-têtes d'identité, que Caddy retirerait
-// avant la cible.
+// avant la cible. Upgrade l'est, car une seconde valeur suffirait à passer pour WebSocket.
 func upgradeHandler() object {
 	webSocket := object{"header_regexp": object{"Upgrade": object{"pattern": `(?i)^\s*websocket\s*$`}}}
 	return object{"handler": "subroute", "routes": []any{
 		object{"handle": []any{object{"handler": "headers", "request": object{"delete": []string{"HTTP2-Settings", "Connection"}}}}},
 		object{"match": []any{webSocket}, "handle": []any{object{"handler": "headers",
-			"request": object{"set": object{"Connection": []string{"Upgrade"}}}}}},
+			"request": object{"set": object{"Connection": []string{"Upgrade"}, "Upgrade": []string{"websocket"}}}}}},
 		object{"match": []any{object{"not": []any{webSocket}}}, "handle": []any{object{"handler": "headers",
 			"request": object{"delete": []string{"Upgrade"}}}}},
 	}}

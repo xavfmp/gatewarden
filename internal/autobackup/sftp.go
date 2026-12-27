@@ -12,6 +12,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -73,23 +74,27 @@ const closing = 3 * time.Second
 // noms en mémoire, et un serveur malveillant n'en finirait pas.
 const maxListing = 16 << 20
 
-// limitedConn est une connexion dont on ne lit pas plus de left octets.
+// limitedConn est une connexion dont on ne lit pas plus de left octets. over dit que la
+// limite a été atteinte : la bibliothèque ne rend pas l'erreur telle quelle.
 type limitedConn struct {
 	net.Conn
 	left int64
+	over *atomic.Bool
 }
 
 func (c *limitedConn) Read(p []byte) (int, error) {
 	if c.left <= 0 {
-		return 0, &Error{Code: CodeRejected}
+		c.over.Store(true)
+		return 0, &Error{Code: CodeCrowded}
 	}
 	n, err := c.Conn.Read(p[:min(int64(len(p)), c.left)])
 	c.left -= int64(n)
 	return n, err
 }
 
-// open se connecte, sans lire plus de limit octets en tout (0 : sans limite). done ferme tout.
-func (s *sftpServer) open(ctx context.Context, limit int64) (client *sftp.Client, done func(), err error) {
+// open se connecte, sans lire plus de maxListing octets en tout si over n'est pas nil ; over
+// dit alors si la limite a été atteinte. done ferme tout.
+func (s *sftpServer) open(ctx context.Context, over *atomic.Bool) (client *sftp.Client, done func(), err error) {
 	signer, err := ssh.ParsePrivateKey([]byte(s.key))
 	if err != nil {
 		return nil, nil, &Error{Code: CodeAuth}
@@ -122,8 +127,8 @@ func (s *sftpServer) open(ctx context.Context, limit int64) (client *sftp.Client
 	if err != nil {
 		return nil, nil, failure(ctx, err)
 	}
-	if limit > 0 {
-		conn = &limitedConn{conn, limit}
+	if over != nil {
+		conn = &limitedConn{conn, maxListing, over}
 	}
 	stop := context.AfterFunc(ctx, func() { conn.Close() }) // un serveur figé rend ainsi la main
 	secured, channels, requests, err := ssh.NewClientConn(conn, address, config)
@@ -177,7 +182,7 @@ func refused(ctx context.Context, err error) error {
 
 // Put crée le dossier s'il manque, écrit sous un nom provisoire, puis renomme.
 func (s *sftpServer) Put(ctx context.Context, name string, r io.ReadSeeker, size int64) error {
-	c, done, err := s.open(ctx, 0)
+	c, done, err := s.open(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -230,12 +235,16 @@ func send(c *sftp.Client, name string, r io.Reader) error {
 
 // List renvoie les fichiers du dossier.
 func (s *sftpServer) List(ctx context.Context) ([]File, error) {
-	c, done, err := s.open(ctx, maxListing)
+	var over atomic.Bool
+	c, done, err := s.open(ctx, &over)
 	if err != nil {
 		return nil, err
 	}
 	defer done()
 	entries, err := c.ReadDirContext(ctx, s.path("."))
+	if over.Load() {
+		return nil, &Error{Code: CodeCrowded}
+	}
 	if err != nil {
 		return nil, refused(ctx, err)
 	}
@@ -248,9 +257,23 @@ func (s *sftpServer) List(ctx context.Context) ([]File, error) {
 	return list, nil
 }
 
+// Size renvoie la taille d'un fichier, sans lire la liste du dossier.
+func (s *sftpServer) Size(ctx context.Context, name string) (int64, error) {
+	c, done, err := s.open(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer done()
+	info, err := c.Stat(s.path(name))
+	if err != nil {
+		return 0, refused(ctx, err)
+	}
+	return info.Size(), nil
+}
+
 // Get lit un fichier.
 func (s *sftpServer) Get(ctx context.Context, name string, w io.Writer) error {
-	c, done, err := s.open(ctx, 0)
+	c, done, err := s.open(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -265,7 +288,7 @@ func (s *sftpServer) Get(ctx context.Context, name string, w io.Writer) error {
 
 // Delete efface un fichier.
 func (s *sftpServer) Delete(ctx context.Context, name string) error {
-	c, done, err := s.open(ctx, 0)
+	c, done, err := s.open(ctx, nil)
 	if err != nil {
 		return err
 	}

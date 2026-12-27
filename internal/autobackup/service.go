@@ -264,6 +264,9 @@ func ship(ctx context.Context, d Destination, a store.AutoBackup, path, name str
 	}
 	defer f.Close()
 	files, err := Store(ctx, d, name, f, size)
+	if Code(err) == CodeCrowded {
+		return CodeCrowded, nil // la copie est bonne ; seules les anciennes restent
+	}
 	if err != nil {
 		return "", err
 	}
@@ -277,6 +280,9 @@ func ship(ctx context.Context, d Destination, a store.AutoBackup, path, name str
 			old = append(old, x)
 		}
 	}
+	// Une destination lente à effacer ne doit pas retenir la sauvegarde suivante.
+	ctx, cancel := context.WithTimeout(ctx, cleaning)
+	defer cancel()
 	for _, x := range old {
 		if x == name {
 			continue

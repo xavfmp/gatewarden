@@ -114,10 +114,10 @@ func TestStreamToAdminRefused(t *testing.T) {
 	}
 	c.expect(t, "POST", "/api/streams", to("127.0.0.1", "udp", 81), 201, "")
 	c.expect(t, "POST", "/api/streams", to("192.0.2.9", "tcp", 81), 201, "")
-	// Accès par proxy accepté : l'administrateur a choisi d'exposer l'interface.
+	// Même refus quand un proxy est accepté.
 	c.h = NewRouter(s, RouterConfig{StreamPorts: settings.PortRange{First: 20001, Last: 20001}, AdminPort: 81, AllowProxied: true})
 	c.expect(t, "POST", "/api/login", loginBody, 200, "")
-	c.expect(t, "POST", "/api/streams", strings.Replace(to("127.0.0.1", "tcp", 81), "20000", "20001", 1), 201, "")
+	c.expect(t, "POST", "/api/streams", strings.Replace(to("127.0.0.1", "tcp", 81), "20000", "20001", 1), 422, "validation")
 }
 
 // TestStreamsNeedAuth : rien n'est accessible sans session.
@@ -147,13 +147,13 @@ func TestStreamToPublishedAdminRefused(t *testing.T) {
 	c.expect(t, "POST", "/api/streams", body(other), 201, "")
 }
 
-// TestAdminStreamCanBeDisabled : un stream vers l'interface, créé quand c'était
-// permis, peut toujours être désactivé.
+// TestAdminStreamCanBeDisabled : un stream vers l'interface, créé par une version qui le
+// permettait, peut toujours être désactivé.
 func TestAdminStreamCanBeDisabled(t *testing.T) {
 	c, _, s, _ := signedIn(t)
 	ports := settings.PortRange{First: 20000, Last: 20000}
 	body := `{"name":"x","protocol":"tcp","listenPort":20000,"targetHost":"127.0.0.1","targetPort":81,"enabled":%t,"version":1}`
-	c.h = NewRouter(s, RouterConfig{StreamPorts: ports, AdminPort: 81, AllowProxied: true})
+	c.h = NewRouter(s, RouterConfig{StreamPorts: ports, AdminPort: 8181}) // ne reconnaît pas le port 81
 	c.expect(t, "POST", "/api/login", loginBody, 200, "")
 	c.expect(t, "POST", "/api/streams", fmt.Sprintf(body, true), 201, "")
 	c.h = NewRouter(s, RouterConfig{StreamPorts: ports, AdminPort: 81})

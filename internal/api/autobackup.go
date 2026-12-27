@@ -341,7 +341,7 @@ func (rt *router) checkPassphrase(w http.ResponseWriter, r *http.Request, s stor
 	if !readJSON(w, r, &in) {
 		return
 	}
-	attempts := passwordAttempts(s)
+	attempts := passwordAttempts(r)
 	if !rt.throttle.Allow(attempts) {
 		fail(w, http.StatusTooManyRequests, "throttled")
 		return

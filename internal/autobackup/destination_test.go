@@ -530,7 +530,7 @@ func TestSFTPFrozenClose(t *testing.T) {
 		server.Close()
 	}()
 	d.Port = l.Addr().(*net.TCPAddr).Port
-	_, done, err := d.open(t.Context(), 0)
+	_, done, err := d.open(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

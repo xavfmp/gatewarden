@@ -111,7 +111,8 @@ func (rt *router) session(r *http.Request) (store.Session, error) {
 
 // clientIP renvoie l'adresse du visiteur. Relayé par le Caddy de Gatewarden, il l'est par
 // cette machine même : Caddy a alors écrit X-Forwarded-For, en remplaçant ce que le visiteur
-// y avait mis. Venu d'ailleurs, cet en-tête ne vaut rien.
+// y avait mis. Venu d'ailleurs, cet en-tête ne vaut rien. Un stream vers l'interface viendrait
+// aussi de cette machine sans rien écrire : adminTarget le refuse.
 func (rt *router) clientIP(r *http.Request) string {
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 	if !rt.config.AllowProxied || !ownAddress(ip) {
@@ -229,8 +230,8 @@ func (rt *router) login(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	ip := rt.clientIP(r)
-	if !rt.throttle.Allow(ip) {
+	attempts := auth.NetworkKey(rt.clientIP(r))
+	if !rt.throttle.Allow(attempts) {
 		fail(w, http.StatusTooManyRequests, "throttled")
 		return
 	}
@@ -246,7 +247,7 @@ func (rt *router) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, "invalid_credentials")
 		return
 	}
-	rt.throttle.Reset(ip)
+	rt.throttle.Reset(attempts)
 	t := ticket{id, email, hash}
 	err = rt.openSession(w, r, t, func(tx *sql.Tx) error {
 		_, err := store.SecondFactorIn(tx, id)

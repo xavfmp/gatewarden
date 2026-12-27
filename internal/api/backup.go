@@ -3,7 +3,6 @@ package api
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"mime"
@@ -29,10 +28,17 @@ func (rt *router) backupRoutes() {
 	rt.mux.HandleFunc("POST /api/setup/restore", rt.setupRestore)
 }
 
-// passwordAttempts est la clé des essais d'un compte déjà connecté. Elle ne dépend pas de
-// l'adresse : derrière un proxy, un inconnu qui épuise les essais de connexion bloquerait
-// sinon aussi l'administrateur au travail.
-func passwordAttempts(s store.Session) string { return fmt.Sprintf("session:%d", s.UserID) }
+// passwordAttempts est la clé des essais d'une session ouverte. Elle ne dépend ni de
+// l'adresse ni du compte : un inconnu qui épuise les essais de connexion, ou le voleur d'une
+// autre session, bloquerait sinon aussi l'administrateur au travail. En ouvrir une de plus
+// demande déjà le mot de passe. rt.session n'a laissé que le bon cookie dans r.
+func passwordAttempts(r *http.Request) string {
+	c, err := r.Cookie(cookieName)
+	if err != nil {
+		return "session:"
+	}
+	return "session:" + auth.HashToken(c.Value)
+}
 
 // checkPassword est la première moitié de confirm, que les actions sensibles doivent
 // appeler plutôt que celle-ci. Il vérifie que password est celui du compte connecté, avec la même
@@ -40,7 +46,7 @@ func passwordAttempts(s store.Session) string { return fmt.Sprintf("session:%d",
 // deviner. En cas de refus, la réponse est écrite. id et hash sont à revérifier
 // avec store.PasswordUnchanged avant de modifier le compte.
 func (rt *router) checkPassword(w http.ResponseWriter, r *http.Request, s store.Session, password string) (id int64, hash string, ok bool) {
-	attempts := passwordAttempts(s)
+	attempts := passwordAttempts(r)
 	if !rt.throttle.Allow(attempts) {
 		fail(w, http.StatusTooManyRequests, "throttled")
 		return 0, "", false

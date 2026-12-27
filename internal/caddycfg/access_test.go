@@ -291,8 +291,9 @@ func TestAccess(t *testing.T) {
 // zeros est une source sans fin.
 type zeros struct{}
 
-// Read remplit p.
-func (zeros) Read(p []byte) (int, error) { return len(p), nil }
+// Read remplit p. Sans effacer, p garderait des restes d'en-têtes, qui passeraient pour des
+// séparateurs de formulaire.
+func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 
 // TestAccessWebSocket : ouvert avec une session, refusé sans.
 func TestAccessWebSocket(t *testing.T) {

@@ -3,6 +3,29 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` corrige ou ajoute sans rien demander.
 
+## 0.9.4 (à venir)
+
+Relecture indépendante de la 0.9.3 et mise à jour du pare-feu. La mise à jour est conseillée.
+
+- **Pare-feu applicatif :** Coraza 3.9.0 et règles OWASP 4.32.0, qui corrigent des failles : règles
+  contournables, mémoire et temps de calcul excessifs.
+- **Espace disque :** la place gardée libre compte aussi la seconde copie que le pare-feu fait d'un envoi,
+  et les envois simultanés. Un refus pour manque de place n'est plus attribué au pare-feu.
+- **Connexion à l'administration :** derrière Gatewarden, la limite d'essais vaut par réseau IPv6
+  et non plus par adresse. Un stream vers l'interface est refusé, même si un proxy est accepté.
+  Les essais ratés d'une session ne bloquent plus les autres sessions du compte.
+- **Connexion des membres :** un nom d'annuaire saisi avec un accent n'est plus bloqué après
+  vingt connexions réussies dans l'heure.
+- **WebSocket :** une demande qui nomme deux protocoles ne passe plus qu'en WebSocket.
+- **Sauvegardes :** en SFTP, un dossier de dizaines de milliers de fichiers ne fait plus échouer la
+  sauvegarde. Une destination lente à effacer ou un fichier spécial ne bloque plus les autres.
+- **Démarrage :** avec les droits réduits du nouveau fichier Compose, Gatewarden démarre aussi quand la
+  base appartient à un autre utilisateur.
+- **Image :** correctifs de sécurité d'Alpine.
+
+**À faire :** si vous avez créé un stream TCP vers l'interface d'administration, supprimez-le. Si
+vous avez repris `cap_add` de la 0.9.3, ajoutez-y `FOWNER`.
+
 ## 0.9.3 (2026-12-26)
 
 Corrections issues d'un audit de sécurité de tout le projet. Aucune faille critique ou élevée

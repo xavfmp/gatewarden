@@ -91,7 +91,7 @@ func makePrivate(path string) error {
 	}
 	f.Close()
 	for _, suffix := range []string{"", "-wal", "-shm"} {
-		if err := os.Chmod(path+suffix, 0o600); err != nil && !os.IsNotExist(err) {
+		if err := private(path + suffix); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 	}
@@ -100,11 +100,21 @@ func makePrivate(path string) error {
 		return err
 	}
 	for _, backup := range backups {
-		if err := os.Chmod(backup, 0o600); err != nil {
+		if err := private(backup); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// private réserve path à son propriétaire. Un fichier qui l'est déjà n'est pas touché : s'il
+// appartient à un autre utilisateur, le conteneur peut ne pas en avoir le droit.
+func private(path string) error {
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() == 0o600 {
+		return err
+	}
+	return os.Chmod(path, 0o600)
 }
 
 // Close ferme la base.

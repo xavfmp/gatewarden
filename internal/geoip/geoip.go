@@ -31,7 +31,8 @@ var embedded []byte
 const magic = "GWC2"
 
 // maxNetworks borne ce qu'un fichier abîmé ferait allouer.
-const maxNetworks = 5_000_000
+// Fin 2026, DB-IP en compte moins de 400 000 par version.
+const maxNetworks = 1_500_000
 
 // family sont les réseaux d'une version d'IP. Le réseau i va de starts[i] à
 // starts[i+1] exclu ; countries[i] est son pays dans DB.codes. Une adresse IPv6 est
@@ -153,6 +154,9 @@ func Build(month string, in io.Reader, out io.Writer) error {
 	lines := bufio.NewScanner(in)
 	lines.Buffer(nil, maxRow)
 	for lines.Scan() {
+		if lines.Text() == "" {
+			continue
+		}
 		// Aucune valeur ne contient de virgule ni de guillemet.
 		row := strings.Split(strings.ReplaceAll(lines.Text(), `"`, ""), ",")
 		if len(row) != 3 {

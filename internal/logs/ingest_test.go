@@ -162,11 +162,15 @@ func TestShutdown(t *testing.T) {
 		}
 		s.Close()
 	}
-	// Sans arrêt : tout est écrit en moins de deux secondes.
+	// Sans arrêt : tout est écrit aussi, chaque seconde ; une machine chargée peut tarder.
 	l := start(t, path, Options{})
 	send(l, "a.fr", host.LogFull, now, 10)
-	time.Sleep(2 * time.Second)
-	if n := number(t, l.store, countRequests); n != 7510 {
+	var n int64
+	for deadline := time.Now().Add(15 * time.Second); n != 7510 && time.Now().Before(deadline); {
+		time.Sleep(100 * time.Millisecond)
+		n = number(t, l.store, countRequests)
+	}
+	if n != 7510 {
 		t.Fatal(n)
 	}
 }

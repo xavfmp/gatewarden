@@ -1039,6 +1039,7 @@
   "error.backup_host_key": "The server’s fingerprint is not accepted yet, or has changed. Run a test to see it.",
   "error.backup_rejected": "The server refused the operation.",
   "error.backup_size": "The copy read back is incomplete.",
+  "error.backup_crowded": "This folder holds too many files to be listed: the copy is stored, but older ones are neither shown nor deleted. Choose a folder used only for backups.",
   "error.backup_keep": "Older copies could not be deleted.",
   "error.backup_no_destination": "Enable a destination first.",
   "error.backup_key_missing": "Create Gatewarden’s key first.",

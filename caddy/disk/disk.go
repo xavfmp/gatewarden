@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/caddyserver/caddy/v2"
@@ -18,9 +19,12 @@ import (
 
 func init() { caddy.RegisterModule(Guard{}) }
 
-// step est le nombre d'octets reçus entre deux mesures de la place libre. Des envois
-// simultanés peuvent chacun dépasser la réserve d'autant.
+// step est le nombre d'octets reçus entre deux mesures de la place libre.
 const step = 1 << 20
+
+// pending compte les octets reçus par tous les envois en cours, arrondis à step. Une fois un
+// envoi complet, Coraza recopie ses fichiers à part : il faut donc encore autant de place.
+var pending atomic.Uint64
 
 // errFull interrompt un envoi.
 var errFull = errors.New("espace disque réservé : envoi refusé")
@@ -47,6 +51,8 @@ func (g *Guard) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyhttp
 	}
 	b := &body{ReadCloser: r.Body, reserve: g.Reserve}
 	r.Body = b
+	// Coraza efface ses copies avant de rendre la main.
+	defer func() { pending.Add(-b.counted) }()
 	err := next.ServeHTTP(w, r)
 	if err != nil && b.full {
 		return caddyhttp.Error(http.StatusInsufficientStorage, errFull)
@@ -58,13 +64,17 @@ func (g *Guard) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyhttp
 type body struct {
 	io.ReadCloser
 	reserve uint64
-	left    int // octets à lire avant la prochaine mesure
+	left    int    // octets à lire avant la prochaine mesure
+	counted uint64 // part de cet envoi dans pending
 	full    bool
 }
 
 func (b *body) Read(p []byte) (int, error) {
 	if b.left <= 0 {
-		if free, ok := available(os.TempDir()); ok && free < b.reserve {
+		// Compté avant la mesure : des envois simultanés ne se croient pas seuls.
+		b.counted += step
+		needed := b.reserve + pending.Add(step)
+		if free, ok := available(os.TempDir()); ok && free < needed {
 			b.full = true
 		}
 		b.left = step
@@ -83,5 +93,5 @@ func available(dir string) (uint64, bool) {
 	if err := syscall.Statfs(dir, &s); err != nil {
 		return 0, false
 	}
-	return s.Bavail * uint64(s.Bsize), true
+	return s.Bavail * uint64(s.Frsize), true
 }

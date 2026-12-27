@@ -55,6 +55,7 @@ const (
 	CodeSize        = "backup_size"        // la copie rangée n'a pas la bonne taille
 	CodeOversize    = "backup_oversize"    // sauvegarde trop grosse pour être restaurée
 	CodeInternal    = "internal"           // échec sur cette machine ; voir les journaux
+	CodeCrowded     = "backup_crowded"     // trop de fichiers pour lire la liste
 	CodeKeep        = "backup_keep"        // avertissement : anciennes copies non effacées
 )
 
@@ -147,7 +148,9 @@ func httpClient() *http.Client {
 
 const (
 	// maxReply borne une réponse XML : mille noms y tiennent largement.
-	maxReply = 8 << 20
+	maxReply = 2 << 20
+	// cleaning borne l'effacement des anciennes copies, en tout.
+	cleaning = 5 * time.Minute
 	// quick borne ce qui n'est pas un envoi, et sending un envoi : 64 Mio à 1 Mbit/s
 	// demandent neuf minutes.
 	quick   = time.Minute
@@ -164,7 +167,8 @@ func copyFile(w io.Writer, r io.Reader) error {
 }
 
 // Store range name, puis vérifie que la destination a bien size octets sous ce nom. Elle
-// renvoie ce que la destination contient. Une copie qui ne passe pas est retirée.
+// renvoie ce que la destination contient. Une copie qui ne passe pas est retirée ; celle d'un
+// dossier trop rempli reste si sa taille est bonne, et l'erreur est alors CodeCrowded.
 func Store(ctx context.Context, d Destination, name string, r io.ReadSeeker, size int64) ([]File, error) {
 	put, cancel := context.WithTimeout(ctx, sending)
 	defer cancel()
@@ -174,6 +178,19 @@ func Store(ctx context.Context, d Destination, name string, r io.ReadSeeker, siz
 	files, err := List(ctx, d)
 	if err == nil && !slices.Contains(files, File{name, size}) {
 		err = &Error{Code: CodeSize}
+	}
+	if sized, ok := d.(interface {
+		Size(context.Context, string) (int64, error)
+	}); ok && Code(err) == CodeCrowded {
+		ctx, cancel := context.WithTimeout(ctx, quick)
+		defer cancel()
+		n, e := sized.Size(ctx, name)
+		if e == nil && n == size {
+			return nil, err
+		}
+		if err = e; e == nil {
+			err = &Error{Code: CodeSize}
+		}
 	}
 	if err != nil {
 		remove(ctx, d, name) // au mieux : une copie douteuse ne doit pas en remplacer une bonne au tri
@@ -204,6 +221,9 @@ func Try(ctx context.Context, d Destination, id string) (warning string, err err
 	const text = "Essai de Gatewarden. Ce fichier peut être effacé.\n"
 	name := prefix + id + "-test.txt"
 	if _, err := Store(ctx, d, name, strings.NewReader(text), int64(len(text))); err != nil {
+		if Code(err) == CodeCrowded {
+			d.Delete(ctx, name) // au mieux
+		}
 		return "", err
 	}
 	var back strings.Builder

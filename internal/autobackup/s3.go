@@ -174,9 +174,12 @@ func (b *bucket) Put(ctx context.Context, name string, r io.ReadSeeker, size int
 	return resp.Body.Close()
 }
 
-// maxPages borne une liste : un serveur qui n'en finirait pas épuiserait la mémoire. Même
-// avec les restes d'autres installations, vingt mille noms suffisent.
-const maxPages = 20
+// maxPages et maxNames bornent une liste : un serveur qui n'en finirait pas épuiserait la
+// mémoire. Même avec les restes d'autres installations, vingt mille noms suffisent.
+const (
+	maxPages = 20
+	maxNames = 20_000
+)
 
 // List demande les noms, par pages de mille au plus.
 func (b *bucket) List(ctx context.Context) ([]File, error) {
@@ -215,12 +218,15 @@ func (b *bucket) List(ctx context.Context) ([]File, error) {
 				list = append(list, File{name, c.Size})
 			}
 		}
+		if len(list) > maxNames {
+			return nil, &Error{Code: CodeCrowded}
+		}
 		if page.NextContinuationToken == "" || page.NextContinuationToken == token {
 			return list, nil
 		}
 		token = page.NextContinuationToken
 	}
-	return nil, &Error{Code: CodeRejected}
+	return nil, &Error{Code: CodeCrowded}
 }
 
 // Get lit un objet.

@@ -123,6 +123,9 @@ func parse(line []byte) (r Request, level host.LogLevel, ok bool) {
 			}
 		}
 	}
+	if r.Refused == "waf" && r.Status == 507 {
+		r.Refused = "" // disque presque plein : le pare-feu n'a rien reproché à la requête
+	}
 	if r.Refused == "" {
 		r.Cause = causeOf(l.Cause, r.Status)
 	}

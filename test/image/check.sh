@@ -21,6 +21,13 @@ for m in http.handlers.waf http.handlers.crowdsec crowdsec layer4 $providers; do
   echo "$modules" | grep -qx "$m" || fail "module absent : $m"
 done
 
+# Les versions du pare-feu fixées par caddy/wasi l'emportent sur celles de ses dépendances.
+built=$(docker run --rm --entrypoint caddy "$image" build-info)
+for m in coraza/v3 coraza-coreruleset/crs/v4 coraza-coreruleset/coraza/v3; do
+  v=$(awk -v m="github.com/corazawaf/$m" '$1 == m { print $2 }' caddy/wasi/go.mod)
+  echo "$built" | awk -v m="github.com/corazawaf/$m" -v v="$v" '$2 == m && $3 == v { ok = 1 } END { exit !ok }' || fail "$m n'est pas en $v"
+done
+
 licences=/usr/share/licenses/gatewarden
 docker run --rm --entrypoint sh "$image" -c "
   cd $licences &&

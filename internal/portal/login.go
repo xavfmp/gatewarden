@@ -21,10 +21,10 @@ import (
 var dummyHash = auth.HashPassword("membre inexistant")
 
 // accountKey réunit les écritures d'un nom qu'un annuaire peut confondre : accents, lettres
-// pleine chasse, espaces répétées. Chacune aurait sinon sa propre limite d'essais.
+// pleine chasse, espaces répétées, caractères invisibles. Chacune aurait sinon sa propre limite d'essais.
 func accountKey(name string) string {
 	bare := strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Mn, r) {
+		if unicode.In(r, unicode.Mn, unicode.Cf) {
 			return -1
 		}
 		return r
@@ -89,7 +89,7 @@ func (p *Portal) login(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 	default:
 		p.byAddress.Reset(address)
-		p.byAccount.Reset(name)
+		p.byAccount.Reset(accountKey(name))
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}
 }

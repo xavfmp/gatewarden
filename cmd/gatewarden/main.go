@@ -292,7 +292,7 @@ func alertSources(service *api.Service, tunnels *tunnel.Gateway, requests *logs.
 func freeDisk(dir string) (uint64, error) {
 	var fs syscall.Statfs_t
 	err := syscall.Statfs(dir, &fs)
-	return fs.Bavail * uint64(fs.Bsize), err
+	return fs.Bavail * uint64(fs.Frsize), err
 }
 
 // openRequestLog ouvre le journal des requêtes. S'il ne peut pas l'être, code dit

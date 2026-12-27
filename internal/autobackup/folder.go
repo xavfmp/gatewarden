@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 )
 
 const (
@@ -159,11 +160,20 @@ func (f *folder) Get(ctx context.Context, name string, w io.Writer) error {
 		if err := f.ready(); err != nil {
 			return err
 		}
-		r, err := os.OpenInRoot(f.dir, name) // ne suit pas un lien hors du dossier
+		root, err := os.OpenRoot(f.dir) // ne suit pas un lien hors du dossier
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		// Sans attendre : un tube posé là par une autre machine bloquerait l'ouverture.
+		r, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			return err
 		}
 		defer r.Close()
+		if info, err := r.Stat(); err != nil || !info.Mode().IsRegular() {
+			return errors.Join(err, fs.ErrNotExist)
+		}
 		return copyFile(w, r)
 	})
 }

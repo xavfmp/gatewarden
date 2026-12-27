@@ -72,10 +72,12 @@ func (rt *router) readStream(w http.ResponseWriter, r *http.Request) (stream.Str
 // adminTarget renvoie un code d'erreur si x mènerait à l'interface
 // d'administration, sinon "". Un proxy HTTP se reconnaît à ses en-têtes (voir
 // directOnly) ; un stream n'en ajoute aucun, il faut donc l'arrêter à la saisie.
+// Même quand un proxy est accepté : le visiteur d'un stream choisirait l'adresse sous
+// laquelle ses essais de connexion sont comptés (voir clientIP).
 // C'est un garde-fou contre une publication par mégarde : un nom qui changerait
 // d'adresse ensuite n'est pas suivi.
 func (rt *router) adminTarget(ctx context.Context, x stream.Stream) string {
-	if rt.config.AllowProxied || x.Protocol != "tcp" || !x.Enabled {
+	if x.Protocol != "tcp" || !x.Enabled {
 		return ""
 	}
 	// L'adresse du port d'administration ne se reconnaît que de ce côté du tunnel.
