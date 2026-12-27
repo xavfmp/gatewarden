@@ -3,7 +3,7 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` corrige ou ajoute sans rien demander.
 
-## 0.9.6 (à venir)
+## 0.9.6 (2026-12-27)
 
 - **Supervision par un autre outil :** Prometheus, Grafana, Uptime Kuma, Home Assistant… peuvent lire
   `/metrics` et `/api/v1/status`, en lecture seule, avec un jeton créé en bas de la page
