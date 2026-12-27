@@ -52,6 +52,7 @@ export interface Host {
   wafMethods: boolean;
   wafBinary: boolean;
   wafExclusions: number[];
+  wafPaths: string[]; // chemins sans pare-feu
   crowdsec: boolean;
   access: AccessMode;
   accessGroups: string[];

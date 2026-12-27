@@ -330,6 +330,8 @@
   "security.optionsHelp": "Needed by many applications and APIs, such as Nextcloud or a camera. The content of these uploads is neither inspected nor limited in size.",
   "security.exclusions": "Disabled rules",
   "security.exclusionsHelp": "Numbers separated by commas. The easiest way is to disable them from a blocked request:",
+  "security.paths": "Paths without the firewall",
+  "security.pathsHelp": "One per line, for example /seafhttp/ for Seafile uploads. Nothing is inspected there, and sizes are not limited: the application must protect itself. Use the most specific path you can.",
   "security.events": "Requests reported by the firewall",
   "security.kpi.blocked": "Blocked requests",
   "security.kpi.observed": "Observed requests",

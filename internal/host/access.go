@@ -18,8 +18,8 @@ const (
 
 // Bornes des règles d'accès.
 const (
-	maxAccess      = 100 // groupes, et membres, admis sur un site
-	maxAccessPaths = 20
+	maxAccess = 100 // groupes, et membres, admis sur un site
+	maxPaths  = 20
 )
 
 // PortalPath préfixe les adresses que le portail se réserve sur chaque site
@@ -106,14 +106,24 @@ func (h Host) validateAccess(add func(field, code string)) {
 	} else if slices.ContainsFunc(h.AccessMembers, func(id int64) bool { return id <= 0 }) {
 		add("accessMembers", "invalid")
 	}
-	if len(h.AccessPaths) > maxAccessPaths {
-		add("accessPaths", "too_many_choices")
-	} else if slices.ContainsFunc(h.AccessPaths, func(p string) bool { return !validPath(p) }) {
-		add("accessPaths", "invalid_path")
+	validatePaths("accessPaths", h.AccessPaths, add)
+}
+
+// validatePaths signale par add les chemins exemptés d'une protection qui sont refusés.
+func validatePaths(field string, paths []string, add func(field, code string)) {
+	if len(paths) > maxPaths {
+		add(field, "too_many_choices")
+	} else if slices.ContainsFunc(paths, func(p string) bool { return !validPath(p) }) {
+		add(field, "invalid_path")
 	}
 }
 
-// validPath dit si p peut être exempté de connexion.
+// AmbiguousPath est ce que ne peut pas contenir, en minuscules, l'adresse d'une requête
+// exemptée d'une protection : la cible pourrait y lire un autre chemin que nous. Une adresse
+// qui finit par « /. » est dans le même cas.
+var AmbiguousPath = []string{"..", "//", "/./", ";", `\`, "%2e", "%2f", "%5c", "%3b", "%25", "%0", "%1", "%7f"}
+
+// validPath dit si p peut être exempté d'une protection.
 func validPath(p string) bool {
 	return len(p) <= 200 && pathRE.MatchString(p) && !strings.Contains(p, "/./") && !strings.Contains(p, "/../") &&
 		!strings.HasPrefix(strings.ToLower(p), PortalPath)

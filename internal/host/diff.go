@@ -47,6 +47,7 @@ func Diff(old, new Host) string {
 	add("wafMethods", old.WAFMethods, new.WAFMethods)
 	add("wafBinary", old.WAFBinary, new.WAFBinary)
 	add("wafExclusions", old.WAFExclusions, new.WAFExclusions)
+	add("wafPaths", old.WAFPaths, new.WAFPaths)
 	add("crowdsec", old.CrowdSec, new.CrowdSec)
 	add("access", old.Access, new.Access)
 	add("accessGroups", old.AccessGroups, new.AccessGroups)

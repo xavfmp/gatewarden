@@ -330,6 +330,8 @@
   "security.optionsHelp": "Nécessaires à beaucoup d’applications et d’API, par exemple Nextcloud ou une caméra. Le contenu de ces envois binaires n’est ni analysé ni limité en taille.",
   "security.exclusions": "Règles écartées",
   "security.exclusionsHelp": "Numéros séparés par des virgules. Le plus simple est de les écarter depuis un blocage :",
+  "security.paths": "Chemins sans pare-feu",
+  "security.pathsHelp": "Un par ligne, par exemple /seafhttp/ pour les envois de Seafile. Rien n’y est analysé, ni limité en taille : l’application doit se protéger elle-même. Choisissez le chemin le plus précis possible.",
   "security.events": "Requêtes signalées par le pare-feu",
   "security.kpi.blocked": "Requêtes bloquées",
   "security.kpi.observed": "Requêtes observées",

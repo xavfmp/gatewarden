@@ -176,6 +176,12 @@ Avant d'activer :
   l'image comme du texte et croit y voir des attaques, jamais les mêmes d'une image à
   l'autre : inutile d'écarter les règles une à une. C'est à l'application qui reçoit ces
   fichiers de vérifier qui les envoie et ce qu'ils contiennent.
+- **Envois bloqués sur un chemin précis :** si une application refuse de fonctionner malgré tout,
+  indiquez ses « Chemins sans pare-feu », un par ligne (20 au plus). Pour Seafile :
+  `/seafhttp/`, car il envoie les gros fichiers en morceaux, ce que les règles OWASP refusent.
+  Rien n'est analysé ni limité en taille sous ces chemins ; la connexion demandée et CrowdSec
+  s'appliquent toujours. Majuscules et minuscules comptent. Une adresse ambiguë (`..`, `//`,
+  `%2F`…) reste analysée.
 - **Mesures d'audience :** les navigateurs les envoient souvent en texte brut
   (`text/plain`). Ce type est accepté et son contenu analysé.
 - **Données :** 1 Mio au plus par requête au départ, 16 Mio au maximum, et 5000

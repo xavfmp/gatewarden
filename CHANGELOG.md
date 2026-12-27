@@ -3,6 +3,14 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` corrige ou ajoute sans rien demander.
 
+## 0.9.5 (à venir)
+
+- **Chemins sans pare-feu :** dans la fiche d'un site, onglet « Sécurité », des chemins peuvent
+  échapper au pare-feu applicatif, par exemple `/seafhttp/` pour les envois de Seafile. Le reste
+  du site reste protégé.
+
+La base change de forme : pour revenir à une version d'avant, il faut restaurer une sauvegarde.
+
 ## 0.9.4 (2026-12-27)
 
 Relecture indépendante de la 0.9.3 et mise à jour du pare-feu. La mise à jour est conseillée.

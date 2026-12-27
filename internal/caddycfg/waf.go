@@ -3,6 +3,7 @@ package caddycfg
 import (
 	_ "embed"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -107,6 +108,25 @@ var diskReserve uint64 = 1 << 30
 
 // diskGuard renvoie le handler (voir caddy/disk) qui précède celui du pare-feu.
 func diskGuard() object { return object{"handler": "gatewarden_disk", "reserve": diskReserve} }
+
+// exemptPath reconnaît une requête sous un des chemins paths, telle que le visiteur l'a
+// écrite : même règle que le portail pour les chemins ouverts (voir portal.exempt). « /api/ »
+// vaut aussi pour « /api » ; une adresse ambiguë n'est jamais reconnue.
+func exemptPath(paths []string) object {
+	quote := func(list []string, cut string) string {
+		quoted := make([]string, len(list))
+		for i, s := range list {
+			quoted[i] = regexp.QuoteMeta(strings.TrimSuffix(s, cut))
+		}
+		return strings.Join(quoted, "|")
+	}
+	uri := func(pattern string) object {
+		return object{"vars_regexp": object{"{http.request.uri}": object{"pattern": pattern}}}
+	}
+	match := uri(`^(?:` + quote(paths, "/") + `)(?:[/?]|$)`)
+	match["not"] = []any{uri(`(?i)^[^?]*(?:` + quote(host.AmbiguousPath, "") + `|/\.(?:\?|$))`)}
+	return match
+}
 
 // wafActive dit si h passe par le pare-feu applicatif.
 func wafActive(h host.Host) bool {

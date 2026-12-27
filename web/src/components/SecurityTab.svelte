@@ -3,7 +3,7 @@
   import type { Host } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
-  let { form = $bindable(), exclusions = $bindable(), crowdsec, errors }: { form: Host; exclusions: string; crowdsec: boolean | null; errors: Record<string, string> } = $props();
+  let { form = $bindable(), exclusions = $bindable(), paths = $bindable(), crowdsec, errors }: { form: Host; exclusions: string; paths: string; crowdsec: boolean | null; errors: Record<string, string> } = $props();
   let t = $derived(translator($locale));
 
   /** Attributs reliant un champ à son message d'erreur. */
@@ -24,7 +24,7 @@
 {@render problem("waf")}
 
 <!-- Une valeur refusée reste visible, pour pouvoir la corriger. -->
-{#if form.waf !== "off" || errors.wafBodyMib || errors.wafFileMib || errors.wafExclusions}
+{#if form.waf !== "off" || errors.wafBodyMib || errors.wafFileMib || errors.wafExclusions || errors.wafPaths}
   <p class="help">{t("security.wafCost")}</p>
   <div class="row">
     <div class="grow">
@@ -48,6 +48,11 @@
   <input id="wafExclusions" bind:value={exclusions} inputmode="numeric" placeholder="942100, 920350" {...invalid("wafExclusions")} />
   <p class="help">{t("security.exclusionsHelp")} <a href="#/security" target="_blank">{t("nav.security")}</a></p>
   {@render problem("wafExclusions")}
+
+  <label for="wafPaths">{t("security.paths")}</label>
+  <textarea id="wafPaths" rows="2" bind:value={paths} placeholder="/seafhttp/" {...invalid("wafPaths")}></textarea>
+  <p class="help">{t("security.pathsHelp")}</p>
+  {@render problem("wafPaths")}
 {/if}
 
 <h3>{t("security.crowdsec")}</h3>

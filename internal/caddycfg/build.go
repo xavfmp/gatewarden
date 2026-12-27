@@ -410,11 +410,17 @@ func handlers(h host.Host, o Options) []any {
 	}
 	chain = append(chain, accessHandlers(h, o)...)
 	if wafActive(h) {
+		var waf []any
 		if logLevel(h, o).Detailed() {
 			// Lue une fois la requête finie : le WAF la donne en la recevant.
-			chain = append(chain, logFieldLate(fieldWAF, "{http.transaction_id}"))
+			waf = append(waf, logFieldLate(fieldWAF, "{http.transaction_id}"))
 		}
-		chain = append(chain, diskGuard(), wafHandler(h.Security))
+		waf = append(waf, diskGuard(), wafHandler(h.Security))
+		if len(h.WAFPaths) > 0 {
+			waf = []any{object{"handler": "subroute", "routes": []any{
+				object{"match": []any{object{"not": []any{exemptPath(h.WAFPaths)}}}, "handle": waf}}}}
+		}
+		chain = append(chain, waf...)
 		chain = append(chain, logPassed(h, o, guardWAF)...)
 	}
 	return append(chain, handler(h, o))

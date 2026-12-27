@@ -41,7 +41,8 @@ settings() {
       if (h.connectorId !== undefined && h.connectorId !== null) { console.log("connecteur inattendu", h.domains); }
       if (h.log !== undefined && h.log !== "full") { console.log("requêtes non gardées", h.domains); }
       if (h.pageTitle || h.pageMessage || h.pageHtml) { console.log("page inattendue", h.domains); }
-      for (const k of Object.keys(h)) if (k.startsWith("access") || k.startsWith("page") || k === "log" || k === "connectorId") delete h[k];
+      if (h.wafPaths?.length) { console.log("chemin sans pare-feu inattendu", h.domains); }
+      for (const k of Object.keys(h)) if (k.startsWith("access") || k.startsWith("page") || k === "log" || k === "wafPaths" || k === "connectorId") delete h[k];
       console.log(JSON.stringify(h));
     }'
 }

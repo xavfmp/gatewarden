@@ -101,16 +101,12 @@ func isPage(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "text/html")
 }
 
-// ambiguous est ce qu'un chemin exempté ne peut pas contenir : la cible pourrait y
-// lire un autre chemin que nous.
-var ambiguous = []string{"..", "//", "/./", ";", `\`, "%2e", "%2f", "%5c", "%3b", "%25", "%0", "%1", "%7f"}
-
 // exempt dit si uri, telle que le visiteur l'a écrite, est sous un des chemins
 // ouverts à tous. « /api/ » ouvre aussi « /api ».
 func exempt(paths []string, uri string) bool {
 	path, _, _ := strings.Cut(uri, "?")
 	lower := strings.ToLower(path)
-	if slices.ContainsFunc(ambiguous, func(s string) bool { return strings.Contains(lower, s) }) || strings.HasSuffix(path, "/.") {
+	if slices.ContainsFunc(host.AmbiguousPath, func(s string) bool { return strings.Contains(lower, s) }) || strings.HasSuffix(path, "/.") {
 		return false
 	}
 	return slices.ContainsFunc(paths, func(p string) bool { return strings.HasPrefix(path+"/", p) })

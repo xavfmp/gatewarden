@@ -58,7 +58,7 @@ func queryHosts(ctx context.Context, q querier, id int64) ([]host.Host, error) {
 		SELECT h.id, h.scheme, h.target_host, h.target_port, h.tls, h.force_https, h.hsts,
 		       h.http3, h.skip_target_verify, h.enabled, h.version, h.dns_account_id,
 		       h.kind, h.redirect_url, h.redirect_code, h.keep_path, h.certificate_id, h.waf, h.waf_body_mib, h.waf_file_mib,
-		       h.waf_methods, h.waf_binary, h.waf_exclusions, h.crowdsec,
+		       h.waf_methods, h.waf_binary, h.waf_exclusions, h.waf_paths, h.crowdsec,
 		       h.access, h.access_groups, h.access_members, h.access_passkey, h.access_paths, h.log, h.connector_id,
 		       h.page_title, h.page_message, h.page_html, d.domain
 		FROM hosts h JOIN host_domains d ON d.host_id = h.id
@@ -71,11 +71,11 @@ func queryHosts(ctx context.Context, q querier, id int64) ([]host.Host, error) {
 	hosts := []host.Host{}
 	for rows.Next() {
 		var h host.Host
-		var domain, exclusions, groups, members, paths string
+		var domain, exclusions, wafPaths, groups, members, paths string
 		if err := rows.Scan(&h.ID, &h.Scheme, &h.TargetHost, &h.TargetPort, &h.TLS, &h.ForceHTTPS, &h.HSTS,
 			&h.HTTP3, &h.SkipTargetVerify, &h.Enabled, &h.Version, &h.DNSAccountID,
 			&h.Kind, &h.RedirectURL, &h.RedirectCode, &h.KeepPath, &h.CertificateID, &h.WAF, &h.WAFBodyMiB, &h.WAFFileMiB,
-			&h.WAFMethods, &h.WAFBinary, &exclusions, &h.CrowdSec,
+			&h.WAFMethods, &h.WAFBinary, &exclusions, &wafPaths, &h.CrowdSec,
 			&h.Access, &groups, &members, &h.AccessPasskey, &paths, &h.Log, &h.ConnectorID,
 			&h.Title, &h.Message, &h.HTML, &domain); err != nil {
 			return nil, err
@@ -86,9 +86,9 @@ func queryHosts(ctx context.Context, q querier, id int64) ([]host.Host, error) {
 		for _, list := range []struct {
 			text string
 			into any
-		}{{groups, &h.AccessGroups}, {members, &h.AccessMembers}, {paths, &h.AccessPaths}} {
+		}{{groups, &h.AccessGroups}, {members, &h.AccessMembers}, {paths, &h.AccessPaths}, {wafPaths, &h.WAFPaths}} {
 			if err := json.Unmarshal([]byte(list.text), list.into); err != nil {
-				return nil, fmt.Errorf("hôte %d, règle d'accès : %w", h.ID, err)
+				return nil, fmt.Errorf("hôte %d, règle d'accès ou chemins : %w", h.ID, err)
 			}
 		}
 		if n := len(hosts); n == 0 || hosts[n-1].ID != h.ID {
@@ -125,13 +125,13 @@ func CreateHost(tx *sql.Tx, h *host.Host) error {
 	res, err := tx.Exec(`
 		INSERT INTO hosts (scheme, target_host, target_port, tls, force_https, hsts, http3, skip_target_verify, enabled, dns_account_id,
 		                   kind, redirect_url, redirect_code, keep_path, certificate_id,
-		                   waf, waf_body_mib, waf_file_mib, waf_methods, waf_binary, waf_exclusions, crowdsec,
+		                   waf, waf_body_mib, waf_file_mib, waf_methods, waf_binary, waf_exclusions, waf_paths, crowdsec,
 		                   access, access_groups, access_members, access_passkey, access_paths, log, connector_id,
 		                   page_title, page_message, page_html)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled, h.DNSAccountID,
 		h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath, h.CertificateID,
-		h.WAF, h.WAFBodyMiB, h.WAFFileMiB, h.WAFMethods, h.WAFBinary, listJSON(h.WAFExclusions), h.CrowdSec,
+		h.WAF, h.WAFBodyMiB, h.WAFFileMiB, h.WAFMethods, h.WAFBinary, listJSON(h.WAFExclusions), listJSON(h.WAFPaths), h.CrowdSec,
 		accessMode(h), listJSON(h.AccessGroups), listJSON(h.AccessMembers), h.AccessPasskey, listJSON(h.AccessPaths), logLevel(h), h.ConnectorID,
 		h.Title, h.Message, h.HTML)
 	if err != nil {
@@ -160,13 +160,13 @@ func UpdateHost(tx *sql.Tx, h *host.Host) error {
 		UPDATE hosts SET scheme=?, target_host=?, target_port=?, tls=?, force_https=?, hsts=?,
 		       http3=?, skip_target_verify=?, enabled=?, dns_account_id=?,
 		       kind=?, redirect_url=?, redirect_code=?, keep_path=?, certificate_id=?,
-		       waf=?, waf_body_mib=?, waf_file_mib=?, waf_methods=?, waf_binary=?, waf_exclusions=?, crowdsec=?,
+		       waf=?, waf_body_mib=?, waf_file_mib=?, waf_methods=?, waf_binary=?, waf_exclusions=?, waf_paths=?, crowdsec=?,
 		       access=?, access_groups=?, access_members=?, access_passkey=?, access_paths=?, log=?, connector_id=?,
 		       page_title=?, page_message=?, page_html=?, version=version+1
 		WHERE id=? AND version=?`,
 		h.Scheme, h.TargetHost, h.TargetPort, h.TLS, h.ForceHTTPS, h.HSTS, h.HTTP3, h.SkipTargetVerify, h.Enabled, h.DNSAccountID,
 		h.Kind, h.RedirectURL, h.RedirectCode, h.KeepPath, h.CertificateID,
-		h.WAF, h.WAFBodyMiB, h.WAFFileMiB, h.WAFMethods, h.WAFBinary, listJSON(h.WAFExclusions), h.CrowdSec,
+		h.WAF, h.WAFBodyMiB, h.WAFFileMiB, h.WAFMethods, h.WAFBinary, listJSON(h.WAFExclusions), listJSON(h.WAFPaths), h.CrowdSec,
 		accessMode(h), listJSON(h.AccessGroups), listJSON(h.AccessMembers), h.AccessPasskey, listJSON(h.AccessPaths), logLevel(h), h.ConnectorID,
 		h.Title, h.Message, h.HTML, h.ID, h.Version)
 	if err != nil {

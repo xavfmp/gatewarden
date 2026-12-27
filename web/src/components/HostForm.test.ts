@@ -165,13 +165,14 @@ describe("HostForm", () => {
     expect(size.value).toBe("1");
     await fireEvent.input(size, { target: { value: "99" } });
     await fireEvent.input(screen.getByLabelText("Règles écartées"), { target: { value: "942100, 920350" } });
+    await fireEvent.input(screen.getByLabelText("Chemins sans pare-feu"), { target: { value: " /seafhttp/\n\n/envoi/ " } });
     await fireEvent.click(screen.getByLabelText("Autoriser PUT, PATCH et DELETE"));
     await fireEvent.click(screen.getByRole("tab", { name: "Détails" }));
     await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     await waitFor(() => expect(size.getAttribute("aria-invalid")).toBe("true"));
     expect(tab.getAttribute("aria-selected")).toBe("true");
     expect(size.value).toBe("99");
-    expect(JSON.parse(spy.mock.calls[0][1].body)).toMatchObject({ waf: "block", wafBodyMib: 99, wafFileMib: 100, wafMethods: true, wafBinary: false, wafExclusions: [942100, 920350] });
+    expect(JSON.parse(spy.mock.calls[0][1].body)).toMatchObject({ waf: "block", wafBodyMib: 99, wafFileMib: 100, wafMethods: true, wafBinary: false, wafExclusions: [942100, 920350], wafPaths: ["/seafhttp/", "/envoi/"] });
   });
 
   it.each([["proxy", true], ["portal", false]] as const)("garder les valeurs des paramètres : %s, %s", async (kind, offered) => {

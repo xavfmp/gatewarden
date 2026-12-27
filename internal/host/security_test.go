@@ -16,7 +16,7 @@ func TestSecurityDefaults(t *testing.T) {
 		t.Fatalf("%+v", h.Security)
 	}
 	data, _ := json.Marshal(h)
-	for _, want := range []string{`"waf":"off"`, `"wafBodyMib":1`, `"wafFileMib":100`, `"wafMethods":false`, `"wafBinary":false`, `"wafExclusions":[]`, `"crowdsec":false`} {
+	for _, want := range []string{`"waf":"off"`, `"wafBodyMib":1`, `"wafFileMib":100`, `"wafMethods":false`, `"wafBinary":false`, `"wafExclusions":[]`, `"wafPaths":[]`, `"crowdsec":false`} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("%s absent de %s", want, data)
 		}
@@ -57,6 +57,8 @@ func TestValidateSecurity(t *testing.T) {
 		{"règle de décision", func(h *Host) { h.WAFExclusions = []int{949110} }, "wafExclusions", "invalid_rule"},
 		{"règle d'initialisation", func(h *Host) { h.WAFExclusions = []int{901001} }, "wafExclusions", "invalid_rule"},
 		{"règle de taille", func(h *Host) { h.WAFExclusions = []int{1001} }, "wafExclusions", "invalid_rule"},
+		{"chemin", func(h *Host) { h.WAFPaths = []string{"/api"} }, "wafPaths", "invalid_path"},
+		{"trop de chemins", func(h *Host) { h.WAFPaths = manyPaths(21) }, "wafPaths", "too_many_choices"},
 		{"trop de règles", func(h *Host) { h.WAFExclusions = many }, "wafExclusions", "too_many"},
 	}
 	for _, tc := range cases {

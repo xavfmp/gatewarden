@@ -20,13 +20,14 @@
   const start: Host = untrack(() => host) ?? {
     id: 0, kind: untrack(() => kind), redirectUrl: "", redirectCode: 301, keepPath: true, domains: [], scheme: "http", targetHost: "", targetPort: 80, connectorId: null, tls: "acme",
     forceHttps: true, hsts: false, http3: true, skipTargetVerify: false, enabled: true, version: 0, dnsAccountId: null, certificateId: null,
-    waf: "off", wafBodyMib: 1, wafFileMib: 100, wafMethods: false, wafBinary: false, wafExclusions: [], crowdsec: false,
+    waf: "off", wafBodyMib: 1, wafFileMib: 100, wafMethods: false, wafBinary: false, wafExclusions: [], wafPaths: [], crowdsec: false,
     access: "public", accessGroups: [], accessMembers: [], accessPasskey: false, accessPaths: [], log: "full",
     pageTitle: "", pageMessage: "", pageHtml: "",
   };
   let form = $state({ ...start });
   let domains = $state(start.domains.join(", "));
   let exclusions = $state((start.wafExclusions ?? []).join(", "));
+  let wafPaths = $state((start.wafPaths ?? []).join("\n"));
   let otherGroups = $state("");
   let paths = $state((start.accessPaths ?? []).join("\n"));
   let confirming = $state(false); // changement de nom du portail
@@ -44,13 +45,18 @@
   const redirectCodes = [301, 302, 308, 307];
   // Une redirection ou un 404 n'a rien à protéger.
   let tabs = $derived(kind === "proxy" ? (["details", "ssl", "access", "security"] as const) : (["details", "ssl"] as const));
-  const securityFields = ["waf", "wafBodyMib", "wafFileMib", "wafExclusions", "crowdsec"];
+  const securityFields = ["waf", "wafBodyMib", "wafFileMib", "wafExclusions", "wafPaths", "crowdsec"];
   const accessFields = ["access", "accessGroups", "accessMembers", "accessPaths"];
   const sslFields = ["tls", "dnsAccountId", "certificateId", "forceHttps", "hsts", "http3"];
 
   /** Domaines saisis. */
   function names() {
     return domains.split(",").map((d) => d.trim()).filter(Boolean);
+  }
+
+  /** Lignes non vides de text. */
+  function lines(text: string) {
+    return text.split("\n").map((line) => line.trim()).filter(Boolean);
   }
 
   /** Enregistre, après confirmation si des passkeys doivent y rester : elles ne
@@ -80,7 +86,8 @@
       wafBodyMib: Number(form.wafBodyMib),
       wafFileMib: Number(form.wafFileMib),
       accessGroups: [...(form.accessGroups ?? []), ...otherGroups.split(",").map((g) => g.trim()).filter(Boolean)],
-      accessPaths: paths.split("\n").map((p) => p.trim()).filter(Boolean),
+      accessPaths: lines(paths),
+      wafPaths: lines(wafPaths),
       // Une saisie qui n'est pas un nombre devient 0, que le serveur refuse.
       wafExclusions: exclusions.split(/[\s,;]+/).filter(Boolean).map((id) => (/^\d{1,9}$/.test(id) ? Number(id) : 0)),
     };
@@ -218,7 +225,7 @@
 
   {#if kind === "proxy"}
     <div hidden={tab !== "access"}><AccessTab bind:form bind:otherGroups bind:paths {members} {portal} {errors} /></div>
-    <div hidden={tab !== "security"}><SecurityTab bind:form bind:exclusions {crowdsec} {errors} /></div>
+    <div hidden={tab !== "security"}><SecurityTab bind:form bind:exclusions bind:paths={wafPaths} {crowdsec} {errors} /></div>
   {/if}
 
   <div class="actions">

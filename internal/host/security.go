@@ -24,21 +24,22 @@ const (
 	firstRule, lastRule = 911100, 944999
 )
 
-// Security rassemble les réglages de sécurité d'un proxy. Ils ne contiennent rien
-// de propre à un site : deux hôtes réglés de la même façon partagent un WAF.
+// Security rassemble les réglages de sécurité d'un proxy. Deux hôtes réglés de la même
+// façon, chemins mis à part, partagent un WAF.
 type Security struct {
-	WAF           WAFMode `json:"waf"`
-	WAFBodyMiB    int     `json:"wafBodyMib"`    // corps le plus gros, hors fichiers
-	WAFFileMiB    int     `json:"wafFileMib"`    // requête la plus grosse, fichiers compris
-	WAFMethods    bool    `json:"wafMethods"`    // autorise PUT, PATCH et DELETE
-	WAFBinary     bool    `json:"wafBinary"`     // autorise fichiers bruts, images, vidéos et sons, sans les analyser
-	WAFExclusions []int   `json:"wafExclusions"` // règles écartées, par numéro
-	CrowdSec      bool    `json:"crowdsec"`      // refuse les adresses bannies
+	WAF           WAFMode  `json:"waf"`
+	WAFBodyMiB    int      `json:"wafBodyMib"`    // corps le plus gros, hors fichiers
+	WAFFileMiB    int      `json:"wafFileMib"`    // requête la plus grosse, fichiers compris
+	WAFMethods    bool     `json:"wafMethods"`    // autorise PUT, PATCH et DELETE
+	WAFBinary     bool     `json:"wafBinary"`     // autorise fichiers bruts, images, vidéos et sons, sans les analyser
+	WAFExclusions []int    `json:"wafExclusions"` // règles écartées, par numéro
+	WAFPaths      []string `json:"wafPaths"`      // chemins qui ne passent pas par le pare-feu
+	CrowdSec      bool     `json:"crowdsec"`      // refuse les adresses bannies
 }
 
 // DefaultSecurity renvoie les réglages d'un hôte neuf : rien n'est activé.
 func DefaultSecurity() Security {
-	return Security{WAF: WAFOff, WAFBodyMiB: 1, WAFFileMiB: 100, WAFExclusions: []int{}}
+	return Security{WAF: WAFOff, WAFBodyMiB: 1, WAFFileMiB: 100, WAFExclusions: []int{}, WAFPaths: []string{}}
 }
 
 // CanExclude dit si la règle id peut être écartée pour un site.
@@ -61,6 +62,7 @@ func (s *Security) normalize() {
 	s.WAFExclusions = append([]int{}, s.WAFExclusions...)
 	slices.Sort(s.WAFExclusions)
 	s.WAFExclusions = slices.Compact(s.WAFExclusions)
+	s.WAFPaths = cleanList(s.WAFPaths)
 }
 
 // validate signale par add les réglages refusés.
@@ -78,4 +80,5 @@ func (s Security) validate(add func(field, code string)) {
 	} else if slices.ContainsFunc(s.WAFExclusions, func(id int) bool { return !CanExclude(id) }) {
 		add("wafExclusions", "invalid_rule")
 	}
+	validatePaths("wafPaths", s.WAFPaths, add)
 }
