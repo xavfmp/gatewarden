@@ -738,6 +738,18 @@ func TestCrowdSecBanned(t *testing.T) {
 	if r := s.refused(t, "crowdsec.test", "crowdsec"); r.Status != 403 {
 		t.Errorf("requête refusée : %+v", r)
 	}
+	// Autorisé, le réseau banni passe aussitôt ; retiré de la liste, il est refusé de nouveau.
+	code, out := s.call(t, "POST", "/api/security/allowed", map[string]any{"address": os.Getenv("BANNED"), "note": "banc"})
+	if code != 201 {
+		t.Fatalf("autorisation : %d %v", code, out)
+	}
+	if err := answers("crowdsec.test", 200); err != nil {
+		t.Error(err)
+	}
+	if code, out := s.call(t, "DELETE", fmt.Sprintf("/api/security/allowed/%v", out["id"]), nil); code != 200 {
+		t.Fatalf("retrait : %d %v", code, out)
+	}
+	eventually(t, 30*time.Second, func() error { return answers("crowdsec.test", 403) })
 }
 
 // TestCrowdSecDown : CrowdSec arrêté, le site répond et l'interface le signale.

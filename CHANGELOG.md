@@ -3,6 +3,17 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` corrige ou ajoute sans rien demander.
 
+## 0.9.7 (à venir)
+
+- **Adresses jamais bannies :** page « Sécurité », une liste d'adresses et de plages que CrowdSec ne
+  refuse sur aucun site. « Toujours autoriser », sur une adresse bannie, la débloque aussitôt.
+- **Chemins ignorés par CrowdSec :** dans la fiche d'un site, onglet « Sécurité », les requêtes sous ces
+  chemins ne peuvent plus faire bannir une adresse. Pour Seafile, `/seafhttp/` : une grosse
+  synchronisation ressemble à l'aspiration d'un site.
+- **Journal d'activité :** la création et le retrait du jeton de supervision s'y lisent en clair.
+
+La base change de forme : pour revenir à une version d'avant, il faut restaurer une sauvegarde.
+
 ## 0.9.6 (2026-12-27)
 
 - **Supervision par un autre outil :** Prometheus, Grafana, Uptime Kuma, Home Assistant… peuvent lire

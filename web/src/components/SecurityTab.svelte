@@ -3,7 +3,7 @@
   import type { Host } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
 
-  let { form = $bindable(), exclusions = $bindable(), paths = $bindable(), crowdsec, errors }: { form: Host; exclusions: string; paths: string; crowdsec: boolean | null; errors: Record<string, string> } = $props();
+  let { form = $bindable(), exclusions = $bindable(), paths = $bindable(), quietPaths = $bindable(), crowdsec, errors }: { form: Host; exclusions: string; paths: string; quietPaths: string; crowdsec: boolean | null; errors: Record<string, string> } = $props();
   let t = $derived(translator($locale));
 
   /** Attributs reliant un champ à son message d'erreur. */
@@ -61,3 +61,9 @@
   <input type="checkbox" bind:checked={form.crowdsec} disabled={crowdsec === false && !form.crowdsec} />{t("security.crowdsecOn")}
 </label>
 <p class="help">{t(crowdsec === false ? "security.crowdsecMissing" : "security.crowdsecHelp")}</p>
+{#if form.crowdsec || errors.crowdsecPaths}
+  <label for="crowdsecPaths">{t("security.quietPaths")}</label>
+  <textarea id="crowdsecPaths" rows="2" bind:value={quietPaths} placeholder="/seafhttp/" {...invalid("crowdsecPaths")}></textarea>
+  <p class="help">{t("security.quietPathsHelp")}</p>
+  {@render problem("crowdsecPaths")}
+{/if}

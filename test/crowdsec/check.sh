@@ -43,7 +43,7 @@ api POST /api/setup "{\"token\":\"$token\",$account}" "" >/dev/null
 reply=$(api POST /api/login "{$account}" -S 2>&1)
 cookie=$(echo "$reply" | sed -n 's/.*[Ss]et-[Cc]ookie: \([^;]*\);.*/\1/p')
 csrf=$(echo "$reply" | sed -n 's/.*"csrf":"\([^"]*\)".*/\1/p')
-api POST /api/hosts '{"domains":["site.test"],"scheme":"http","targetHost":"127.0.0.1","targetPort":9,"tls":"none","enabled":true,"crowdsec":true}' "" >/dev/null
+api POST /api/hosts '{"domains":["site.test"],"scheme":"http","targetHost":"127.0.0.1","targetPort":9,"tls":"none","enabled":true,"crowdsec":true,"crowdsecPaths":["/blocs/"]}' "" >/dev/null
 
 # CrowdSec suit le fichier depuis sa fin : il doit être prêt avant les requêtes.
 i=0
@@ -53,6 +53,8 @@ done
 sleep 3
 for n in $(seq 20); do
   docker compose exec -T gatewarden wget -q -O /dev/null --header "Host: site.test" "http://127.0.0.1/page-$n" 2>/dev/null || true
+  # Chemin ignoré : aucune de ces requêtes ne doit parvenir à CrowdSec.
+  docker compose exec -T gatewarden wget -q -O /dev/null --header "Host: site.test" "http://127.0.0.1/blocs/$n" 2>/dev/null || true
 done
 # Lignes lues, puis comprises.
 i=0
@@ -64,6 +66,7 @@ while :; do
   i=$((i + 1)); [ "$i" -lt 30 ] || { echo "lues : ${read:-0}, attendu 20 ; $metrics" >&2; exit 1; }
   sleep 1
 done
+[ "$read" -eq 20 ] || { echo "lues : $read au lieu de 20, chemin ignoré compris" >&2; exit 1; }
 [ "${parsed:-0}" -eq "$read" ] || { echo "lues : $read, comprises : ${parsed:-0}" >&2; exit 1; }
 docker compose exec -T crowdsec sh -c 'test ! -e /data' || { echo "/data visible de CrowdSec" >&2; exit 1; }
 status=$(docker compose exec -T gatewarden wget -q -O - --header "Cookie: $cookie" http://127.0.0.1:81/api/security/status)

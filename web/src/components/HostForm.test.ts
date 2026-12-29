@@ -175,6 +175,23 @@ describe("HostForm", () => {
     expect(JSON.parse(spy.mock.calls[0][1].body)).toMatchObject({ waf: "block", wafBodyMib: 99, wafFileMib: 100, wafMethods: true, wafBinary: false, wafExclusions: [942100, 920350], wafPaths: ["/seafhttp/", "/envoi/"] });
   });
 
+  it("propose les chemins ignorés par CrowdSec une fois CrowdSec coché", async () => {
+    setLocale("fr");
+    const spy = vi.fn(async (_: string, _init: RequestInit) => new Response("{}"));
+    vi.stubGlobal("fetch", spy);
+    const host = { id: 1, kind: "proxy", domains: ["a.fr"], scheme: "http", targetHost: "x", targetPort: 80, tls: "none", enabled: true, version: 1, waf: "off", crowdsec: false, crowdsecPaths: ["/blocs/"] };
+    render(HostForm, { props: { host: host as never, onsaved: () => {}, oncancel: () => {} } });
+    await fireEvent.click(screen.getByRole("tab", { name: "Sécurité" }));
+    expect(screen.queryByLabelText("Chemins ignorés par CrowdSec")).toBeNull();
+    await fireEvent.click(screen.getByLabelText("Refuser les adresses bannies par CrowdSec"));
+    const paths = screen.getByLabelText("Chemins ignorés par CrowdSec") as HTMLTextAreaElement;
+    expect(paths.value).toBe("/blocs/");
+    await fireEvent.input(paths, { target: { value: "/blocs/\n /seafhttp/ " } });
+    await fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    const sent = await waitFor(() => { const c = spy.mock.calls.find(([, i]) => i.method === "PUT"); expect(c).toBeTruthy(); return c!; });
+    expect(JSON.parse(String(sent[1].body))).toMatchObject({ crowdsec: true, crowdsecPaths: ["/blocs/", "/seafhttp/"] });
+  });
+
   it.each([["proxy", true], ["portal", false]] as const)("garder les valeurs des paramètres : %s, %s", async (kind, offered) => {
     setLocale("fr");
     render(HostForm, { props: { kind, host: null, onsaved: () => {}, oncancel: () => {} } });

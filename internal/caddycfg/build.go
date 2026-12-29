@@ -31,6 +31,7 @@ type Options struct {
 	DNSAccounts       map[int64]DNSAccount  // comptes désignés par les hôtes
 	Certificates      map[int64]Certificate // certificats importés désignés par les hôtes
 	CrowdSec          *CrowdSec             // nil : aucun hôte n'est protégé par CrowdSec
+	Allowed           []string              // adresses et plages que CrowdSec ne refuse jamais
 	DNSResolvers      []string              // vérification de propagation ; vide : ceux du système
 	PortalSocket      string                // socket Unix du portail ; vide : aucun site réservé
 	// Remote donne l'adresse locale de chaque cible à joindre par un connecteur.
@@ -130,7 +131,7 @@ func Build(hosts []host.Host, streams []stream.Stream, o Options) ([]byte, error
 		}
 		add(&secure, &secureWild, append(chain, handlers(h, o)...)...)
 		if h.ForceHTTPS {
-			add(&plain, &plainWild, append(logHead(h, o, false), object{
+			add(&plain, &plainWild, append(append(logHead(h, o, false), unwatched(h, o)...), object{
 				"handler": "static_response", "status_code": 308,
 				"headers": object{"Location": []string{"https://{http.request.host}{http.request.uri}"}},
 			})...)
@@ -398,10 +399,10 @@ func responseHeaders(h host.Host, serverHasHTTP3 bool) any {
 
 // handlers renvoie la chaîne qui traite une requête pour h, protections comprises.
 func handlers(h host.Host, o Options) []any {
-	chain := logHead(h, o, true)
+	chain := append(logHead(h, o, true), unwatched(h, o)...)
 	// En premier : une adresse bannie ne coûte ni analyse, ni appel à la cible.
 	if crowdsecActive(h, o) {
-		chain = append(chain, object{"handler": "crowdsec"})
+		chain = append(chain, crowdsecHandler(o))
 		chain = append(chain, logPassed(h, o, guardCrowdSec)...)
 	}
 	// Avant l'analyse : une requête anonyme n'en coûte pas.
@@ -417,8 +418,7 @@ func handlers(h host.Host, o Options) []any {
 		}
 		waf = append(waf, diskGuard(), wafHandler(h.Security))
 		if len(h.WAFPaths) > 0 {
-			waf = []any{object{"handler": "subroute", "routes": []any{
-				object{"match": []any{object{"not": []any{exemptPath(h.WAFPaths)}}}, "handle": waf}}}}
+			waf = []any{when([]any{object{"not": []any{exemptPath(h.WAFPaths)}}}, waf...)}
 		}
 		chain = append(chain, waf...)
 		chain = append(chain, logPassed(h, o, guardWAF)...)

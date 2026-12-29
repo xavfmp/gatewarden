@@ -16,8 +16,8 @@ import (
 	"gatewarden/internal/store"
 )
 
-// optionsWith complète les options de génération avec les comptes DNS et les
-// certificats importés : les
+// optionsWith complète les options de génération avec les comptes DNS, les
+// certificats importés et les adresses jamais bannies : les
 // réglages saisis comme fichiers sont écrits sur disque et remplacés par leur
 // chemin, et les secrets sont confiés au masque avant que Caddy les voie.
 func (s *Service) optionsWith(state store.Snapshot) (caddycfg.Options, error) {
@@ -47,6 +47,9 @@ func (s *Service) optionsWith(state store.Snapshot) (caddycfg.Options, error) {
 			}
 		}
 		o.DNSAccounts[a.ID] = caddycfg.DNSAccount{Provider: a.Provider, Settings: settings}
+	}
+	for _, a := range state.Allowed {
+		o.Allowed = append(o.Allowed, a.Address)
 	}
 	o.Certificates = map[int64]caddycfg.Certificate{}
 	for _, c := range state.Certificates {

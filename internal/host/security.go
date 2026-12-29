@@ -35,11 +35,12 @@ type Security struct {
 	WAFExclusions []int    `json:"wafExclusions"` // règles écartées, par numéro
 	WAFPaths      []string `json:"wafPaths"`      // chemins qui ne passent pas par le pare-feu
 	CrowdSec      bool     `json:"crowdsec"`      // refuse les adresses bannies
+	CrowdSecPaths []string `json:"crowdsecPaths"` // chemins dont CrowdSec ne voit pas les requêtes
 }
 
 // DefaultSecurity renvoie les réglages d'un hôte neuf : rien n'est activé.
 func DefaultSecurity() Security {
-	return Security{WAF: WAFOff, WAFBodyMiB: 1, WAFFileMiB: 100, WAFExclusions: []int{}, WAFPaths: []string{}}
+	return Security{WAF: WAFOff, WAFBodyMiB: 1, WAFFileMiB: 100, WAFExclusions: []int{}, WAFPaths: []string{}, CrowdSecPaths: []string{}}
 }
 
 // CanExclude dit si la règle id peut être écartée pour un site.
@@ -62,7 +63,7 @@ func (s *Security) normalize() {
 	s.WAFExclusions = append([]int{}, s.WAFExclusions...)
 	slices.Sort(s.WAFExclusions)
 	s.WAFExclusions = slices.Compact(s.WAFExclusions)
-	s.WAFPaths = cleanList(s.WAFPaths)
+	s.WAFPaths, s.CrowdSecPaths = cleanList(s.WAFPaths), cleanList(s.CrowdSecPaths)
 }
 
 // validate signale par add les réglages refusés.
@@ -81,4 +82,5 @@ func (s Security) validate(add func(field, code string)) {
 		add("wafExclusions", "invalid_rule")
 	}
 	validatePaths("wafPaths", s.WAFPaths, add)
+	validatePaths("crowdsecPaths", s.CrowdSecPaths, add)
 }

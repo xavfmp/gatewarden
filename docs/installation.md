@@ -221,6 +221,18 @@ vous utilisez déjà un autre fichier Compose, par exemple pour les streams, ajo
   société) reçoit les adresses des attaquants repérés chez vous.
 - **Lever un bannissement :** la page « Sécurité » donne la commande à copier pour
   chaque adresse. L'effet prend jusqu'à 15 secondes.
+- **Ne plus jamais bannir une adresse :** page « Sécurité », ajoutez-la aux « Adresses jamais
+  bannies », seule ou en plage (`203.0.113.7`, `203.0.113.0/24`, `2001:db8:1::/48`), 100 au plus.
+  Sur une adresse déjà bannie, « Toujours autoriser » la débloque aussitôt. CrowdSec ne la refuse
+  plus sur aucun site, même si la liste de la communauté la bannit ; le pare-feu et la connexion
+  demandée s'appliquent toujours. N'y mettez que des adresses fixes et de confiance.
+- **Application prise pour un robot :** un client de synchronisation demande des dizaines
+  d'adresses par seconde, ce que CrowdSec prend pour une aspiration du site
+  (`http-crawl-non_statics`). Dans la fiche du site, onglet « Sécurité », indiquez ses « Chemins
+  ignorés par CrowdSec », un par ligne (20 au plus). Pour Seafile : `/seafhttp/`. CrowdSec ne voit
+  plus rien de ce qui s'y passe, erreurs comprises : choisissez le chemin le plus précis possible,
+  jamais une page de connexion. Une adresse déjà bannie y reste refusée, et une adresse ambiguë
+  (`..`, `//`, `%2F`…) compte toujours. Ces requêtes restent dans la page « Requêtes ».
 - **En panne :** vos sites restent accessibles et le tableau de bord prévient. Les
   adresses déjà bannies restent refusées jusqu'au prochain changement de
   configuration ou redémarrage.
@@ -232,7 +244,8 @@ vous utilisez déjà un autre fichier Compose, par exemple pour les streams, ajo
   `docker compose exec crowdsec cscli bouncers delete gatewarden`, puis
   `docker compose restart crowdsec`.
 - **Journal d'accès :** adresses et pages demandées, dans le volume `logs`, pour les
-  seuls sites protégés par CrowdSec.
+  seuls sites protégés par CrowdSec. Les requêtes des adresses jamais bannies et des chemins
+  ignorés n'y sont pas.
 
 ## Réserver un site à des personnes
 

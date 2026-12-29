@@ -54,6 +54,7 @@ export interface Host {
   wafExclusions: number[];
   wafPaths: string[]; // chemins sans pare-feu
   crowdsec: boolean;
+  crowdsecPaths: string[]; // chemins dont CrowdSec ne voit pas les requêtes
   access: AccessMode;
   accessGroups: string[];
   accessMembers: number[];
@@ -337,6 +338,14 @@ export interface Ban {
   country: string;
   reason: string;
   until: number;
+  allowed: boolean; // sans effet : l'administrateur a autorisé cette adresse
+}
+
+/** Adresse ou plage que CrowdSec ne refuse jamais. */
+export interface AllowedAddress {
+  id: number;
+  address: string;
+  note: string;
 }
 
 /** Port TCP ou UDP relayé vers une cible. */

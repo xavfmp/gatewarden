@@ -40,6 +40,7 @@ func (rt *router) securityRoutes() {
 	rt.mux.HandleFunc("GET /api/security/status", rt.requireUser(rt.securityStatus))
 	rt.mux.HandleFunc("GET /api/security/bans", rt.requireUser(rt.securityBans))
 	rt.mux.HandleFunc("POST /api/hosts/{id}/waf-exclusions", rt.requireUser(rt.excludeRule))
+	rt.allowedRoutes()
 }
 
 // ruleView est une règle, avec ce qu'on peut en faire pour ce site.
@@ -154,10 +155,12 @@ func (rt *router) securityStatus(w http.ResponseWriter, r *http.Request, _ store
 	})
 }
 
-// banView est un bannissement et le pays de son adresse, ou du début de son réseau.
+// banView est un bannissement, le pays de son adresse, ou du début de son réseau, et s'il
+// est sans effet parce que l'administrateur a autorisé cette adresse.
 type banView struct {
 	crowdsec.Ban
 	Country string `json:"country"`
+	Allowed bool   `json:"allowed"`
 }
 
 // securityBans renvoie les bannissements décidés par cette installation.
@@ -171,9 +174,15 @@ func (rt *router) securityBans(w http.ResponseWriter, r *http.Request, _ store.S
 		fail(w, http.StatusBadGateway, "crowdsec_unavailable")
 		return
 	}
+	allowed, err := rt.service.store.Allowed(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	out := []banView{}
 	for _, b := range bans {
-		out = append(out, banView{b, geoip.Country(b.Address)})
+		free := slices.ContainsFunc(allowed, func(a host.AllowedAddress) bool { return a.Covers(b.Address) })
+		out = append(out, banView{b, geoip.Country(b.Address), free})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

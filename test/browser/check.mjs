@@ -219,6 +219,11 @@ try {
   await sees("/page-11/"); // la liste du dessus, qui pousserait celle-ci
   await run("document.querySelector('h2.next').scrollIntoView()");
   await shot("admin-crowdsec");
+  // Autorisée pour toujours, l'adresse rejoint la liste du bas.
+  await button("Toujours autoriser");
+  await sees("Retirer");
+  await run("document.querySelector('.allowed').scrollIntoView()");
+  await shot("admin-adresses-autorisees");
   await cdp("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   console.log("adresses bannies, au clavier aussi : ok");
 

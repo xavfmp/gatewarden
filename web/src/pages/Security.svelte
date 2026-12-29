@@ -1,10 +1,11 @@
 <!-- Requêtes que le pare-feu a refusées, ou qu'il aurait refusées, et de quoi écarter une règle qui gêne un site. -->
 <script lang="ts">
   import { untrack } from "svelte";
+  import AllowedAddresses from "../components/AllowedAddresses.svelte";
   import Country from "../components/Country.svelte";
   import CountrySource from "../components/CountrySource.svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
-  import { ApiError, api, type Ban, type SecurityEvent, type SecurityStatus, type WafRule } from "../lib/api";
+  import { ApiError, api, type AllowedAddress, type Ban, type SecurityEvent, type SecurityStatus, type WafRule } from "../lib/api";
   import { locale, translator } from "../lib/i18n";
   import { integer, moment } from "../lib/format";
   import { requestsLink } from "../lib/requests";
@@ -16,6 +17,7 @@
   let events = $state<SecurityEvent[] | null>(null);
   let status = $state<SecurityStatus | null>(null);
   let bans = $state<Ban[] | null>(null); // null : liste indisponible
+  let allowed = $state<AllowedAddress[]>([]); // adresses jamais bannies
   let search = $state(new URLSearchParams(untrack(() => hash).split("?")[1]).get("ref") ?? "");
   let error = $state<ApiError | null>(null);
   let excluding = $state<{ event: SecurityEvent; rule: WafRule } | null>(null);
@@ -91,7 +93,7 @@
   /** Relit l'état des protections, et les bannissements si CrowdSec répond. */
   async function loadStatus() {
     try {
-      status = await api<SecurityStatus>("GET", "/api/security/status");
+      [status, allowed] = await Promise.all([api<SecurityStatus>("GET", "/api/security/status"), api<AllowedAddress[]>("GET", "/api/security/allowed")]);
       bans = status.crowdsec.state === "ok" ? await api<Ban[]>("GET", "/api/security/bans") : null;
     } catch {
       bans = null;
@@ -101,6 +103,17 @@
   /** Commande qui lève un bannissement. */
   function unban(address: string): string {
     return `docker compose exec crowdsec cscli decisions delete ${address.includes("/") ? "--range" : "--ip"} ${address}`;
+  }
+
+  /** Autorise address pour toujours, malgré son bannissement. */
+  async function allow(address: string) {
+    error = null;
+    try {
+      await api("POST", "/api/security/allowed", { address, note: "" });
+    } catch (e) {
+      error = e as ApiError;
+    }
+    await loadStatus();
   }
 
   /** Écarte la règle confirmée pour son site. */
@@ -119,14 +132,19 @@
 
 {#snippet ban(b: BannedAddress, open: boolean)}
   <tr class={{ open }}>
-    <td><button type="button" class="line" aria-expanded={open} onclick={() => (openedBan = open ? null : b.address)}><strong>{b.address}</strong><Country code={b.country} /></button></td>
+    <td><button type="button" class="line" aria-expanded={open} onclick={() => (openedBan = open ? null : b.address)}><strong>{b.address}</strong><Country code={b.country} />{#if b.allowed}<span class="meta">{t("allowed.mark")}</span>{/if}</button></td>
     <td class="cut" title={b.reasons.join(", ")}>{b.reasons[0]}{#if b.reasons.length > 1}{" "}<span class="meta">{t("security.more", { n: b.reasons.length - 1 })}</span>{/if}</td>
     <td class="number">{new Date(b.until * 1000).toLocaleString($locale, { dateStyle: "short", timeStyle: "short" })}</td>
   </tr>
   {#if open}
     <tr class="more"><td colspan="3">
       {#if b.reasons.length > 1}<p>{b.reasons.join(", ")}</p>{/if}
-      <p>{t("crowdsec.unban")} <code>{unban(b.address)}</code></p>
+      {#if b.allowed}
+        <p>{t("allowed.already")}</p>
+      {:else}
+        <p><button type="button" class="quiet" onclick={() => allow(b.address)}>{t("allowed.always")}</button> {t("allowed.alwaysHelp")}</p>
+        <p>{t("crowdsec.unban")} <code>{unban(b.address)}</code></p>
+      {/if}
       <p><a href={requestsLink({ ip: b.address })}>{t("crowdsec.requests")}</a></p>
     </td></tr>
   {/if}
@@ -259,6 +277,7 @@
     {:else if bans}
       <p class="empty">{t("crowdsec.noBans")}</p>
     {/if}
+    <AllowedAddresses list={allowed} onchange={loadStatus} />
   {/if}
 {/if}
 

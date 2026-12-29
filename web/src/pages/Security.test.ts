@@ -138,7 +138,7 @@ describe("Security", () => {
 
   /** Affiche la page avec l'état de CrowdSec donné. */
   function openWith(crowdsec: object, bans: unknown[] = []) {
-    const replies: Record<string, unknown> = { "/api/security/events": [], "/api/security/status": { ...status, crowdsec: { ...status.crowdsec, ...crowdsec } }, "/api/security/bans": bans };
+    const replies: Record<string, unknown> = { "/api/security/events": [], "/api/security/status": { ...status, crowdsec: { ...status.crowdsec, ...crowdsec } }, "/api/security/bans": bans, "/api/security/allowed": [] };
     const spy = vi.fn().mockImplementation(async (path: string) => new Response(JSON.stringify(replies[path])));
     vi.stubGlobal("fetch", spy);
     render(Security);
@@ -158,6 +158,20 @@ describe("Security", () => {
     expect(screen.getByText("sonde, essai")).toBeTruthy();
     expect(screen.getByText("docker compose exec crowdsec cscli decisions delete --range 203.0.113.0/24")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("autorise pour toujours une adresse bannie", async () => {
+    const spy = openWith({}, [{ address: "198.51.100.7", reason: "essai", until: 1798097172, allowed: false }, { address: "192.0.2.9", reason: "essai", until: 1798097172, allowed: true }]);
+    await fireEvent.click(await screen.findByRole("button", { name: "198.51.100.7" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Toujours autoriser" }));
+    await waitFor(() => expect(spy.mock.calls.filter(([path]) => path === "/api/security/bans").length).toBe(2)); // relue
+    const [path, init] = spy.mock.calls.find(([, i]) => i.method === "POST")!;
+    expect(path).toBe("/api/security/allowed");
+    expect(JSON.parse(init.body)).toEqual({ address: "198.51.100.7", note: "" });
+    // Déjà autorisée : rien de plus à faire.
+    await fireEvent.click(screen.getByRole("button", { name: /^192\.0\.2\.9/ }));
+    expect(screen.getByText(/ce bannissement est sans effet/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Toujours autoriser" })).toBeNull();
   });
 
   it("limite la liste des adresses bannies, et la cherche", async () => {

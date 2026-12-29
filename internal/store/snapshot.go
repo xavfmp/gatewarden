@@ -15,6 +15,7 @@ type Snapshot struct {
 	Streams      []stream.Stream
 	Accounts     []DNSAccount
 	Certificates []Certificate
+	Allowed      []host.AllowedAddress // adresses jamais bannies
 	// Connectors et ConnectorSettings règlent les tunnels, et non Caddy.
 	Connectors        []connector.Connector
 	ConnectorSettings connector.Settings
@@ -48,6 +49,9 @@ func querySnapshot(ctx context.Context, q querier) (out Snapshot, err error) {
 		return out, err
 	}
 	if out.Certificates, err = queryCertificates(ctx, q); err != nil {
+		return out, err
+	}
+	if out.Allowed, err = queryAllowed(ctx, q); err != nil {
 		return out, err
 	}
 	if out.Connectors, err = queryConnectors(ctx, q); err != nil {
