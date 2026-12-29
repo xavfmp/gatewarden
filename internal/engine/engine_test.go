@@ -76,14 +76,25 @@ func apply(e *Engine, cfg []byte) error {
 	return e.Apply(ctx, cfg)
 }
 
+// request interroge addr. Une connexion ouverte à l'instant d'un changement peut tomber sur
+// l'ancien serveur, qui se ferme : un navigateur réessaie, request aussi, une fois.
+func request(t *testing.T, c *http.Client, addr string) *http.Response {
+	t.Helper()
+	resp, err := c.Get("http://" + addr + "/")
+	if err != nil {
+		resp, err = c.Get("http://" + addr + "/")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
 // get lit la réponse d'une nouvelle connexion à addr.
 func get(t *testing.T, addr string) string {
 	t.Helper()
 	c := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
-	resp, err := c.Get("http://" + addr + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
+	resp := request(t, c, addr)
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	return string(body)
@@ -136,10 +147,7 @@ func TestApplyDoesNotWaitForOpenRequests(t *testing.T) {
 	if err := apply(e, config(socket, addr, relay)); err != nil {
 		t.Fatal(err)
 	}
-	resp, err := http.Get("http://" + addr + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
+	resp := request(t, http.DefaultClient, addr)
 	defer resp.Body.Close()
 	lines := bufio.NewReader(resp.Body)
 	if _, err := lines.ReadString('\n'); err != nil {
