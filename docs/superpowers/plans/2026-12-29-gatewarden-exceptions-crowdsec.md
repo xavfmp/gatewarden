@@ -57,7 +57,7 @@ nouvelle dépendance ; pas de publication sans accord.
   un faux CrowdSec qui bannit 127.0.0.1.
 - [x] **3. Interface.** Champ dans `SecurityTab`, composant `AllowedAddresses`, bouton
   « Toujours autoriser » sur un bannissement.
-- [ ] **4. Bout en bout.** Avec un vrai CrowdSec : il ne lit pas les requêtes sous un chemin ignoré
+- [x] **4. Bout en bout.** Avec un vrai CrowdSec : il ne lit pas les requêtes sous un chemin ignoré
   (`test/crowdsec/check.sh`) ; une adresse autorisée passe malgré son bannissement
   (`TestCrowdSecBanned`). Le bannissement par une vraie aspiration ne s'essaie pas sur le banc :
   CrowdSec ignore les adresses privées.

@@ -223,6 +223,7 @@ try {
   await button("Toujours autoriser");
   await sees("Retirer");
   await run("document.querySelector('.allowed').scrollIntoView()");
+  if (await run("(() => { const p = document.querySelector('.allowed'); return p.scrollWidth > p.clientWidth; })()")) problems.push("adresses autorisées hors du cadre");
   await shot("admin-adresses-autorisees");
   await cdp("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   console.log("adresses bannies, au clavier aussi : ok");

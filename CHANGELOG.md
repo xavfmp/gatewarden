@@ -10,6 +10,9 @@ demander une action, décrite ici ; une version `0.Y.Z` corrige ou ajoute sans r
 - **Chemins ignorés par CrowdSec :** dans la fiche d'un site, onglet « Sécurité », les requêtes sous ces
   chemins ne peuvent plus faire bannir une adresse. Pour Seafile, `/seafhttp/` : une grosse
   synchronisation ressemble à l'aspiration d'un site.
+- **Connecteurs :** restaurer une sauvegarde d'une autre installation pendant qu'un connecteur
+  échangeait des données pouvait faire redémarrer Gatewarden. Un connecteur qu'on arrête pouvait
+  aussi se terminer sur une erreur. Corrigé dans les deux programmes.
 - **Journal d'activité :** la création et le retrait du jeton de supervision s'y lisent en clair.
 
 La base change de forme : pour revenir à une version d'avant, il faut restaurer une sauvegarde.

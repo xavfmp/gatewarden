@@ -84,6 +84,8 @@
 <style>
   .allowed { margin: 1.5rem 0; }
   table { margin-top: 1rem; }
+  /* Une longue adresse IPv6 passe à la ligne plutôt que de sortir du cadre. */
+  td:first-child { white-space: normal; overflow-wrap: anywhere; }
   h3 { margin-top: 0; }
   form { margin-top: 1rem; }
   .row { align-items: end; }
