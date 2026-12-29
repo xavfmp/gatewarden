@@ -3,7 +3,7 @@
 Gatewarden suit la forme `X.Y.Z`. Tant que `X` vaut 0, une version `0.Y.0` peut
 demander une action, décrite ici ; une version `0.Y.Z` corrige ou ajoute sans rien demander.
 
-## 0.9.7 (à venir)
+## 0.9.7 (2026-12-29)
 
 - **Adresses jamais bannies :** page « Sécurité », une liste d'adresses et de plages que CrowdSec ne
   refuse sur aucun site. « Toujours autoriser », sur une adresse bannie, la débloque aussitôt.
