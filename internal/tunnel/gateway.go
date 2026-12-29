@@ -19,7 +19,6 @@ import (
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
-	"golang.zx2c4.com/wireguard/tun/netstack"
 
 	"gatewarden/internal/connector"
 )
@@ -58,7 +57,7 @@ type Gateway struct {
 
 	mu     sync.Mutex
 	dev    *device.Device // nil tant qu'aucun connecteur n'existe
-	net    *netstack.Net
+	net    *network
 	key    connector.Key
 	links  map[int64]*link
 	relays map[Route]*relay
@@ -169,7 +168,7 @@ func (g *Gateway) start(s State) error {
 	if g.dev != nil { // la clé a changé : aucun tunnel ne survit
 		g.stopDevice()
 	}
-	tun, network, err := netstack.CreateNetTUN([]netip.Addr{connector.GatewayAddress}, nil, mtu)
+	tun, network, err := newNetwork(connector.GatewayAddress)
 	if err != nil {
 		return err
 	}
@@ -276,7 +275,7 @@ func (g *Gateway) Status() map[int64]Status {
 // link est le tunnel vers un connecteur, et ce qu'on sait de lui.
 type link struct {
 	connector connector.Connector
-	net       *netstack.Net
+	net       *network
 	received  func() int64 // octets reçus de lui
 	cancel    context.CancelFunc
 	conns     connSet
@@ -293,7 +292,7 @@ type link struct {
 }
 
 // newLink surveille le connecteur c.
-func newLink(network *netstack.Net, c connector.Connector, received func() int64) *link {
+func newLink(network *network, c connector.Connector, received func() int64) *link {
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &link{connector: c, net: network, received: received, cancel: cancel, changed: make(chan struct{}), downSince: time.Now(), instances: map[string]time.Time{}}
 	go l.watch(ctx)
@@ -451,7 +450,7 @@ func (l *link) dial(ctx context.Context, network, target string) (*remoteConn, e
 func (l *link) request(ctx context.Context, req request) (*remoteConn, error) {
 	ctx, cancel := context.WithTimeout(ctx, answerDelay)
 	defer cancel()
-	raw, err := l.net.DialContextTCPAddrPort(ctx, netip.AddrPortFrom(l.connector.Address, agentPort))
+	raw, err := l.net.dialTCP(ctx, netip.AddrPortFrom(l.connector.Address, agentPort))
 	if err != nil {
 		return nil, &TargetError{CodeOffline}
 	}

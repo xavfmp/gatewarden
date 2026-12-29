@@ -14,7 +14,6 @@ import (
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
-	"golang.zx2c4.com/wireguard/tun/netstack"
 
 	"gatewarden/internal/auth"
 	"gatewarden/internal/connector"
@@ -41,7 +40,7 @@ type Agent struct {
 	// Resolver résout le nom des cibles et celui de Gatewarden ; celui du système si nil.
 	Resolver *net.Resolver
 
-	net      *netstack.Net
+	net      *network
 	received func() int64 // octets reçus de Gatewarden
 	conns    connSet
 	lastSeen atomic.Int64 // date Unix en nanosecondes ; 0 : jamais
@@ -64,7 +63,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	}
 	a.maxTCP, a.maxUDP = cmp.Or(a.maxTCP, maxAgentTCP), cmp.Or(a.maxUDP, maxAgentUDP)
 	a.instance = auth.NewToken()[:16]
-	tun, network, err := netstack.CreateNetTUN([]netip.Addr{a.Token.Address}, nil, mtu)
+	tun, network, err := newNetwork(a.Token.Address)
 	if err != nil {
 		return err
 	}
@@ -79,7 +78,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	if err := dev.Up(); err != nil {
 		return err
 	}
-	listener, err := network.ListenTCP(&net.TCPAddr{Port: agentPort})
+	listener, err := network.listenTCP(agentPort)
 	if err != nil {
 		return err
 	}
@@ -249,7 +248,7 @@ func (a *Agent) serveUDP(ctx context.Context, c halfCloser, address string, answ
 	}
 	defer target.Close()
 	defer a.conns.add(target)()
-	inside, err := a.net.ListenUDP(&net.UDPAddr{IP: a.Token.Address.AsSlice()})
+	inside, err := a.net.listenUDP(a.Token.Address)
 	if err != nil {
 		return
 	}

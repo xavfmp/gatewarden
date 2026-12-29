@@ -125,7 +125,7 @@ func (x *udpRelay) run(ctx context.Context, s *udpSession, from netip.AddrPort) 
 	if l == nil || control.answer.Port == 0 {
 		return
 	}
-	remote, err := l.net.DialUDPAddrPort(netip.AddrPort{}, netip.AddrPortFrom(l.connector.Address, uint16(control.answer.Port)))
+	remote, err := l.net.dialUDP(netip.AddrPortFrom(l.connector.Address, uint16(control.answer.Port)))
 	if err != nil {
 		return
 	}

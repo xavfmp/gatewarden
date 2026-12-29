@@ -20,7 +20,6 @@ import (
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
-	"golang.zx2c4.com/wireguard/tun/netstack"
 
 	"gatewarden/internal/connector"
 )
@@ -322,7 +321,7 @@ func TestIsolation(t *testing.T) {
 	n, _ := strconv.Atoi(adminPort)
 	b.stop[1]()
 	for _, from := range []netip.Addr{b.token[1].Address, b.token[2].Address} {
-		tun, network, err := netstack.CreateNetTUN([]netip.Addr{from}, nil, mtu)
+		tun, network, err := newNetwork(from)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -340,7 +339,7 @@ func TestIsolation(t *testing.T) {
 				wg.Go(func() {
 					ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
 					defer cancel()
-					if c, err := network.DialContextTCPAddrPort(ctx, netip.AddrPortFrom(to, uint16(port))); err == nil {
+					if c, err := network.dialTCP(ctx, netip.AddrPortFrom(to, uint16(port))); err == nil {
 						c.Close()
 						t.Errorf("%s joint %s:%d", from, to, port)
 					}
