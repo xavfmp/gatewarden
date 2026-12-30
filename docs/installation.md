@@ -63,6 +63,8 @@ administrateur (mot de passe de 12 caractères au moins). Il n'y a aucun mot de
 passe par défaut. Un nouveau jeton est tiré à chaque démarrage tant qu'aucun
 compte n'existe.
 
+![Premier écran de Gatewarden : jeton d'initialisation, adresse e-mail et mot de passe du compte administrateur](screenshots/setup.fr.webp)
+
 ## Plusieurs administrateurs
 
 La page « Utilisateurs » permet d'en ajouter et d'en retirer. Tous ont les mêmes
@@ -82,6 +84,8 @@ téléphone : un mot de passe volé ne suffit plus. Elle ne concerne que l'admin
    et saisissez le code affiché par l'application.
 3. **Notez les dix codes de secours** ailleurs que sur ce téléphone. Chacun remplace un code,
    une seule fois. Ils ne seront plus jamais affichés ; vous pourrez les refaire.
+
+![Carte « Double authentification » avec le QR code à scanner et le champ du code à six chiffres](screenshots/2fa.fr.webp)
 
 Le code est ensuite redemandé partout où le mot de passe l'est : sauvegarder, restaurer, changer
 de mot de passe, gérer les administrateurs, effacer les requêtes. **Un code ne sert qu'une
@@ -145,10 +149,14 @@ connaissez, cliquez sur votre adresse dans l'interface.
 cible, certificat (onglet SSL). Si la cible est un autre conteneur, mettez-le sur
 le même réseau Docker que Gatewarden et indiquez son nom.
 
+![Fiche d'un nouvel hôte, onglet « Détails » : nom de domaine, adresse et port de la cible](screenshots/host-new.fr.webp)
+
 ## Protéger un site
 
 Deux protections, désactivées par défaut, se règlent dans la fiche de chaque site,
 onglet « Sécurité ».
+
+![Fiche d'un site, onglet « Sécurité » : pare-feu réglé sur « Bloquer », limites de taille et règles écartées](screenshots/host-security.fr.webp)
 
 ### Pare-feu applicatif (WAF)
 
@@ -162,6 +170,8 @@ fichiers du serveur… Il peut se tromper : commencez en observation.
    normales, « Écarter » retire une règle, pour ce site seulement.
 3. Quand il ne reste que de vraies attaques, passez à « Bloquer ». Un visiteur bloqué
    voit une référence : cherchez-la dans la page « Sécurité ».
+
+![Page « Sécurité » : requêtes bloquées et observées, avec le site, la raison et l'adresse](screenshots/security.fr.webp)
 
 Avant d'activer :
 
@@ -268,6 +278,10 @@ d'administration, et les administrateurs ne sont pas des membres.
    seul. Un membre sans passkey peut en créer une avec son mot de passe : pour un site
    sensible, vérifiez que chacun a déjà la sienne.
 
+![Fiche d'un site, onglet « Accès » : site ouvert au seul groupe « famille »](screenshots/host-access.fr.webp)
+
+![Page de connexion vue par un visiteur : passkey, ou nom et mot de passe](screenshots/signin.fr.webp)
+
 À savoir :
 
 - **La cible doit rester privée.** Gatewarden protège le chemin qui passe par lui. Si le
@@ -343,6 +357,8 @@ s'en servent.
 clic sur une adresse, un code ou un site ne garde que ses requêtes. L'adresse de la page
 contient la recherche : vous pouvez l'enregistrer ou la donner à un autre administrateur.
 
+![Page « Requêtes » : filtres, puis une ligne par requête avec le code, le site, l'adresse et le pays](screenshots/requests.fr.webp)
+
 - **Un site répond mal :** cherchez le code `5xx`. 502 ou 504 : la cible n'a pas répondu ;
   le détail de la requête dit pourquoi (connexion refusée, nom introuvable, délai
   dépassé…). Les requêtes d'avant la 0.6.3 n'ont pas cette précision. 500 vient presque toujours de la cible : lisez ses propres
@@ -355,6 +371,8 @@ contient la recherche : vous pouvez l'enregistrer ou la donner à un autre admin
 **« Statistiques »** compte les requêtes, les erreurs, les refus et les données envoyées
 par heure, jour ou mois, pour un site ou pour tous, et classe pays, adresses, chemins et
 navigateurs.
+
+![Page « Statistiques » : requêtes par heure sur 24 heures, erreurs, refus et données envoyées](screenshots/stats.fr.webp)
 
 ### Pays des visiteurs
 
@@ -430,6 +448,8 @@ Pour en garder moins :
 
 La page « Alertes » montre les problèmes en cours et passés. Pour recevoir un message, activez
 un moyen d'envoi, cliquez sur « Envoyer un essai », puis « Enregistrer ».
+
+![Page « Alertes » : problèmes en cours, problèmes réglés et moyens d'envoi](screenshots/alerts.fr.webp)
 
 | Alerte | Quand |
 |---|---|
@@ -535,6 +555,8 @@ page « Alertes », cliquez sur « Activer la supervision » et copiez le jeton 
 qu'une fois. L'outil le présente dans l'en-tête `Authorization: Bearer <jeton>`, jamais dans
 l'adresse.
 
+![Carte de supervision activée : les deux adresses à lire et le jeton, montré une seule fois](screenshots/monitoring.fr.webp)
+
 | Adresse | Contenu |
 |---|---|
 | `/metrics` | mesures au format texte de Prometheus |
@@ -619,6 +641,8 @@ Choisissez une sonde « HTTP(s) - JSON Query » vers `/api/v1/status`, ajoutez l
   aucun fichier. N'y collez que du code de confiance, les visiteurs l'exécutent. Un nom qui
   n'a aucune fiche garde une réponse 404 vide.
 
+![Page « Redirections » : un ancien domaine renvoyé vers le blog, chemin conservé](screenshots/redirects.fr.webp)
+
 Un nom n'appartient qu'à une seule fiche, quelle que soit la page.
 
 ## Streams TCP et UDP
@@ -658,6 +682,8 @@ docker compose up -d
   barrière : un nom qui change d'adresse ensuite n'est pas revérifié. Si une
   version avant la 0.9.4 vous en a laissé créer un, supprimez-le : ses visiteurs échappent
   à la limite des essais de connexion.
+
+![Page « Streams TCP/UDP » : un serveur Minecraft en TCP et un serveur Mumble en UDP](screenshots/streams.fr.webp)
 
 ## Publier un service d'une autre machine
 
@@ -708,6 +734,10 @@ personne d'autre qu'à vos connecteurs.
    `docker-compose.yml`, dans un dossier vide. Il contient un secret et n'est montré
    qu'une fois.
 3. Dans ce dossier : `docker compose up -d`. La page passe à « Connecté ».
+
+![Fichier docker-compose.yml d'un nouveau connecteur, à copier ou à télécharger](screenshots/connector-file.fr.webp)
+
+![Page « Connecteurs » : le connecteur « bureau » est connecté et sert un site](screenshots/connectors.fr.webp)
 
 Ensuite, dans la fiche d'un site ou d'un stream : « Où est la cible ? », puis
 « Derrière le connecteur … ». **L'adresse de la cible est celle que voit le connecteur.**
@@ -791,6 +821,8 @@ certificats génériques comme `*.exemple.fr`.
    ses identifiants.
 2. Dans la fiche d'un hôte, onglet SSL : certificat « Let’s Encrypt », puis
    « Validation du certificat » : « Par DNS : *votre compte* ».
+
+![Fiche d'un hôte, onglet SSL : certificat Let’s Encrypt validé par DNS avec un compte OVH](screenshots/host-ssl.fr.webp)
 
 Les noms doivent aussi pointer vers la machine (enregistrement A ou AAAA) pour
 que les visiteurs l'atteignent.
@@ -949,6 +981,8 @@ une sauvegarde chiffrée, la **relit entièrement**, la copie vers chaque destin
 vérifie que la copie est complète, puis seulement efface les anciennes. Rien n'est actif au
 départ. La première a lieu dans la minute qui suit l'enregistrement, ou dix minutes après le
 démarrage si Gatewarden vient de démarrer.
+
+![Sauvegardes automatiques : dernière réussite, destinations, heure, nombre de copies et phrase secrète](screenshots/backup.fr.webp)
 
 - **Phrase secrète :** enregistrée sur le serveur, en clair dans `/data`, et jamais
   réaffichée. **Notez-la ailleurs**, et contrôlez votre note avec « Vérifier » : sans elle, les

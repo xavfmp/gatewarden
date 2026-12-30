@@ -1,4 +1,4 @@
-<!-- translated-from: docs/installation.md ec82e67d9fdad389c9551a13dc73ac824aaf489b -->
+<!-- translated-from: docs/installation.md 708806698de74c4cfe18e51bb021ab5205234a03 -->
 # Installing Gatewarden
 
 [Français](installation.md) · **English**
@@ -61,6 +61,8 @@ Open http://127.0.0.1:81, enter the token, then create the administrator account
 least 12 characters). There is no default password. A new token is drawn at every start for as
 long as no account exists.
 
+![First Gatewarden screen: setup token, email address and password of the administrator account](screenshots/setup.en.webp)
+
 ## Several administrators
 
 The “Users” page lets you add and remove them. They all have the same rights; nobody can delete
@@ -79,6 +81,8 @@ have passkeys.
    app.
 3. **Write down the ten recovery codes** somewhere other than on that phone. Each one replaces a
    code, once only. They will never be shown again; you can generate new ones.
+
+![“Two-factor authentication” card with the QR code to scan and the six-digit code field](screenshots/2fa.en.webp)
 
 The code is then asked for wherever the password is: backing up, restoring, changing password,
 managing administrators, deleting requests. **A code works only once**: to do two of these in a
@@ -139,9 +143,13 @@ sessions are closed. To change it when you know it, click your address in the in
 tab). If the target is another container, put it on the same Docker network as Gatewarden and enter
 its name.
 
+![New host form, “Details” tab: domain name, target address and port](screenshots/host-new.en.webp)
+
 ## Protecting a site
 
 Two protections, off by default, are set in each site's settings, “Security” tab.
+
+![Site settings, “Security” tab: firewall set to “Block”, size limits and excluded rules](screenshots/host-security.en.webp)
 
 ### Web application firewall (WAF)
 
@@ -155,6 +163,8 @@ It can be wrong, so start by observing.
    that site only.
 3. When only real attacks are left, switch to “Block”. A blocked visitor sees a reference: look it
    up on the “Security” page.
+
+![“Security” page: blocked and observed requests, with the site, the reason and the address](screenshots/security.en.webp)
 
 Before turning it on:
 
@@ -246,6 +256,10 @@ A restricted site requires signing in before it lets anything through. The peopl
    “Require a passkey” refuses sign-ins with a password alone. A member without a passkey can create
    one with their password: for a sensitive site, check that everyone already has theirs.
 
+![Site settings, “Access” tab: site open to the “family” group only](screenshots/host-access.en.webp)
+
+![Sign-in page as a visitor sees it: passkey, or name and password](screenshots/signin.en.webp)
+
 Good to know:
 
 - **The target must stay private.** Gatewarden protects the path that goes through it. If the
@@ -316,6 +330,8 @@ Every request received by your sites is recorded, unless you set it otherwise. T
 site to keep only its requests. The page's address contains the search: you can save it or give it to
 another administrator.
 
+![“Requests” page: filters, then one line per request with the code, site, address and country](screenshots/requests.en.webp)
+
 - **A site responds badly:** search for code `5xx`. 502 or 504: the target did not respond; the request
   details say why (connection refused, name not found, timeout…). Requests from before 0.6.3 do not have
   this detail. 500 almost always comes from the target: read its own logs at the time shown.
@@ -326,6 +342,8 @@ another administrator.
 
 **“Statistics”** counts requests, errors, refusals and data sent per hour, day or month, for one site or
 for all, and ranks countries, addresses, paths and browsers.
+
+![“Statistics” page: requests per hour over 24 hours, errors, refusals and data sent](screenshots/stats.en.webp)
 
 ### Visitor countries
 
@@ -395,6 +413,8 @@ To keep less:
 
 The “Alerts” page shows current and past problems. To receive a message, turn on a delivery method, click
 “Send a test”, then “Save”.
+
+![“Alerts” page: current problems, solved problems and delivery methods](screenshots/alerts.en.webp)
 
 | Alert | When |
 |---|---|
@@ -495,6 +515,8 @@ Prometheus, Grafana, Uptime Kuma, Home Assistant… can read the state of Gatewa
 “Alerts” page, click “Turn on monitoring” and copy the token: it is shown only once. The tool presents it in the
 `Authorization: Bearer <token>` header, never in the address.
 
+![Monitoring card once turned on: the two addresses to read and the token, shown only once](screenshots/monitoring.en.webp)
+
 | Address | Content |
 |---|---|
 | `/metrics` | metrics in Prometheus text format |
@@ -576,6 +598,8 @@ Choose an “HTTP(s) - JSON Query” monitor pointing to `/api/v1/status`, add t
   in the code (`data:`) or is loaded from another site: the domain serves no file. Only paste code you trust:
   visitors run it. A name with no entry at all keeps an empty 404 response.
 
+![“Redirects” page: an old domain sent to the blog, path kept](screenshots/redirects.en.webp)
+
 A name belongs to a single entry, whatever the page.
 
 ## TCP and UDP streams
@@ -609,6 +633,8 @@ docker compose up -d
 - Gatewarden refuses a stream that leads to its own interface: it connects to the target when you save, to recognize
   it. This is a safeguard, not a barrier: a name that changes address afterwards is not checked again. If a version
   before 0.9.4 let you create one, delete it: its visitors escape the limit on sign-in attempts.
+
+![“TCP/UDP streams” page: a Minecraft server over TCP and a Mumble server over UDP](screenshots/streams.en.webp)
 
 ## Publishing a service on another machine
 
@@ -652,6 +678,10 @@ hosting provider if it has a firewall. It responds to nobody but your connectors
 2. Save the file shown on the remote machine, under the name `docker-compose.yml`, in an empty folder. It contains a
    secret and is shown only once.
 3. In that folder: `docker compose up -d`. The page changes to “Connected”.
+
+![docker-compose.yml file of a new connector, to copy or download](screenshots/connector-file.en.webp)
+
+![“Connectors” page: the “office” connector is connected and serves one site](screenshots/connectors.en.webp)
 
 Then, in the settings of a site or a stream: “Where is the target?”, then “Behind the connector …”. **The target's address
 is the one the connector sees.** “Try” says whether it can reach it, and if not, why.
@@ -719,6 +749,8 @@ DNS validation (DNS-01) needs no open port and allows wildcard certificates such
 1. “DNS” page: “Add an account”, choose the provider and enter its credentials.
 2. In a host's settings, SSL tab: “Let’s Encrypt” certificate, then “Certificate validation”: through DNS, with *your
    account*.
+
+![Host settings, SSL tab: Let’s Encrypt certificate validated through DNS with an OVH account](screenshots/host-ssl.en.webp)
 
 The names must also point to the machine (A or AAAA record) for visitors to reach it.
 
@@ -845,6 +877,8 @@ The format is that of [age](https://age-encryption.org): `age -d file.age | tar 
 The “Backup” page sets them up. Every night at 3 a.m. (you can choose the time), Gatewarden makes an encrypted backup, **reads it back in
 full**, copies it to each destination that is turned on, checks that the copy is complete, and only then deletes the old ones. Nothing is on
 at first. The first one takes place within a minute of saving, or ten minutes after startup if Gatewarden has just started.
+
+![Automatic backups: last success, destinations, time, number of copies and passphrase](screenshots/backup.en.webp)
 
 - **Passphrase:** stored on the server, in clear text in `/data`, and never shown again. **Write it down elsewhere**, and verify your note with
   “Check”: without it, the copies are unreadable. If you change it, old copies keep the old one.

@@ -1,4 +1,4 @@
-<!-- translated-from: README.md 3aedba89deea8828a037c4d5db465c5ecc5b0a8c -->
+<!-- translated-from: README.md bbc2374679ea6647f41d929568b38dd47fbecc5c -->
 <img src="web/public/favicon.svg" alt="" width="72">
 
 # Gatewarden
@@ -8,6 +8,8 @@
 A reverse proxy manager with a web interface, built on Caddy.
 
 **Status: version 0.9, early stage.** For testing only for now.
+
+![Gatewarden dashboard: requests of the last 24 hours, errors and busiest sites](docs/screenshots/dashboard.en.webp)
 
 What works today:
 
