@@ -8,6 +8,8 @@ Gestionnaire de reverse proxy avec interface web, sur une base Caddy.
 
 **Statut : version 0.9, jeune.** À réserver aux essais pour l'instant.
 
+![Tableau de bord de Gatewarden : requêtes des dernières 24 heures, erreurs et sites les plus demandés](docs/screenshots/dashboard.fr.webp)
+
 Ce qui marche aujourd'hui :
 
 - hôtes proxy, redirections, domaines en 404, streams TCP et UDP ;
