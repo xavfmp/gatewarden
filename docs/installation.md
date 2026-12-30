@@ -1,5 +1,7 @@
 # Installer Gatewarden
 
+**Français** · [English](installation.en.md)
+
 Version 0.9, jeune : à réserver aux essais.
 
 ## Prérequis
